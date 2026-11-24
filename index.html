@@ -5,7 +5,7 @@
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
   <meta name="theme-color" content="#111820">
   <title>BBB Logistics</title>
-  <link rel="stylesheet" href="styles.css?v=20261123-five-star-load-history">
+  <link rel="stylesheet" href="styles.css?v=20261124-portal-links">
 </head>
 <body>
   <header class="topbar">
@@ -170,6 +170,7 @@
         <p id="dirtworksSignInStatus">Sign-in for Dirtworks is not set up yet.</p>
       </div>
       <form id="dirtworksForemanAuthForm" class="panel auth-panel hidden">
+        <p class="helper">Bookmark this page in your browser to return directly to sign-in.</p>
         <div id="dirtworksEmailLogin">
           <label for="dirtworksForemanEmail">Email</label>
           <input id="dirtworksForemanEmail" type="email" autocomplete="username" required>
@@ -196,6 +197,7 @@
         <button id="exitDirtworksCrew" class="button button-secondary" type="button">Sign Out</button>
       </div>
       <p id="dirtworksCrewWelcome" class="helper"></p>
+      <p class="helper"><a href="?page=dirtworks-crew">Open the Dirtworks crew sign-in page to bookmark it</a></p>
       <div class="home-role-grid dirtworks-foreman-grid">
         <button class="home-role-button company-role-bubble dirtworks-load-history" type="button" data-dirtworks-crew-kind="Log Load">Log Load</button>
         <button class="home-role-button company-role-bubble dirtworks-equipment" type="button" data-dirtworks-crew-kind="Operator">Operator</button>
@@ -544,6 +546,7 @@
     <section id="fiveStarCrewAuthScreen" class="screen hidden">
       <div class="intro"><h2>Five Star Crew Sign In</h2></div>
       <form id="fiveStarCrewAuthForm" class="panel auth-panel">
+        <p class="helper">Bookmark this page in your browser to return directly to crew sign-in.</p>
         <label for="fiveStarCrewLoginUsername">Username</label><input id="fiveStarCrewLoginUsername" type="text" autocomplete="username" required>
         <label for="fiveStarCrewLoginPin">Four-digit PIN</label><input id="fiveStarCrewLoginPin" type="password" inputmode="numeric" pattern="([0-9]{4}|[0-9]{6})" maxlength="6" autocomplete="current-password" required aria-describedby="fiveStarCrewLoginPinHelp">
         <p id="fiveStarCrewLoginPinHelp" class="helper">Existing six-digit PINs still work until reset.</p>
@@ -589,6 +592,7 @@
         <button class="home-role-button five-star-admin-bubble five-star-admin-foreman" type="button" data-five-star-admin-action="Foreman">Foreman</button>
       </div>
       <p id="fiveStarAdminMenuStatus" class="helper five-star-note" aria-live="polite"></p>
+      <p id="fiveStarCrewBookmark" class="helper hidden"><a href="?page=five-star-crew">Open the Five Star crew sign-in page to bookmark it</a></p>
       <section id="fiveStarTodoPanel" class="panel hidden">
         <div class="section-heading"><h3>Today's to-dos</h3><button id="refreshFiveStarTodos" class="button button-secondary" type="button">Refresh</button></div>
         <p id="fiveStarTodoStatus" class="helper" role="status" aria-live="polite"></p>
@@ -746,6 +750,17 @@
           <button id="printFiveStarFinancials" class="button button-primary" type="button" disabled>Print / Save as PDF</button>
         </div>
         <p id="financialStatus" class="helper" role="status" aria-live="polite"></p>
+      </div>
+      <div class="panel">
+        <h3>Share the customer portal</h3>
+        <p class="helper">Customers can request a quote or find an invoice. Online payment is not available yet.</p>
+        <div id="fiveStarPortalQr" aria-label="QR code for the Five Star customer portal"></div>
+        <p><a id="fiveStarPortalLink"></a></p>
+        <div class="report-actions">
+          <button id="shareFiveStarPortal" class="button button-primary" type="button" disabled>Share QR code</button>
+          <a id="downloadFiveStarPortalQr" class="button button-secondary hidden" download="five-star-portal-qr.png">Download QR code</a>
+        </div>
+        <p id="fiveStarPortalShareStatus" class="helper" role="status" aria-live="polite"></p>
       </div>
       <div id="fiveStarFinancialReport"></div>
     </section>
@@ -907,6 +922,7 @@
   <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
   <script src="five-star-config.js"></script>
   <script src="dirtworks-config.js"></script>
-  <script src="app.js?v=20261123-five-star-load-history"></script>
+  <script src="https://cdn.jsdelivr.net/npm/qrcode-generator@1.4.4/qrcode.js"></script>
+  <script src="app.js?v=20261124-portal-links"></script>
 </body>
 </html>

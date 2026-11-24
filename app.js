@@ -123,6 +123,14 @@ function makeId() {
 }
 
 function showScreen(screenId) {
+  const page = screenId === "fiveStarScreen" ? "five-star"
+    : screenId === "fiveStarCrewAuthScreen" ? "five-star-crew"
+    : screenId === "dirtworksSignInScreen" ? `dirtworks-${dirtworksSignInRole.toLowerCase()}`
+    : "";
+  const url = new URL(window.location.href);
+  if (page) url.searchParams.set("page", page);
+  else url.searchParams.delete("page");
+  history.replaceState(history.state, "", url);
   dirtworksDataEpoch++;
   if (screenId !== "dirtworksLoadHistoryScreen") {
     dirtworksLoadHistorySequence++;
@@ -542,6 +550,7 @@ function showFiveStarMenu() {
     ? ""
     : "No sections are assigned. Ask the Admin for access.";
   $("fiveStarTodoPanel").classList.toggle("hidden", !fiveStarWorkerSignedIn);
+  $("fiveStarCrewBookmark").classList.toggle("hidden", !fiveStarWorkerSignedIn);
   showScreen("fiveStarAdminScreen");
   if (fiveStarSignedIn) startFiveStarAlerts();
   if (fiveStarWorkerSignedIn) refreshFiveStarTodos();
@@ -4404,4 +4413,68 @@ $("dirtworksCommentForm").addEventListener("submit", event => {
   saveDirtworksRow({ table: "dirtworks_crew", id: dirtworksCrewViewing, values: { comment: $("dirtworksCrewComment").value }, errorId: "dirtworksCommentError", formId: "dirtworksCrewView", kind: "crew", buttonId: "saveDirtworksComment" });
 });
 
-showScreen("companyScreen");
+const fiveStarPortalUrl = "https://bbblogistics.org/?page=five-star";
+const fiveStarPortalLink = $("fiveStarPortalLink");
+fiveStarPortalLink.href = fiveStarPortalUrl;
+fiveStarPortalLink.textContent = fiveStarPortalUrl;
+let fiveStarPortalQrFile = null;
+try {
+  if (typeof qrcode !== "function") throw new Error("QR generator did not load.");
+  const qr = qrcode(0, "M");
+  qr.addData(fiveStarPortalUrl);
+  qr.make();
+  const scale = 8;
+  const margin = 4;
+  const canvas = document.createElement("canvas");
+  canvas.width = canvas.height = (qr.getModuleCount() + margin * 2) * scale;
+  const context = canvas.getContext("2d");
+  if (!context) throw new Error("Canvas is unavailable.");
+  context.fillStyle = "#fff";
+  context.fillRect(0, 0, canvas.width, canvas.height);
+  context.fillStyle = "#000";
+  for (let row = 0; row < qr.getModuleCount(); row++) {
+    for (let column = 0; column < qr.getModuleCount(); column++) {
+      if (qr.isDark(row, column)) context.fillRect((column + margin) * scale, (row + margin) * scale, scale, scale);
+    }
+  }
+  canvas.setAttribute("role", "img");
+  canvas.setAttribute("aria-label", "QR code for the Five Star customer portal");
+  canvas.style.maxWidth = "100%";
+  canvas.style.height = "auto";
+  $("fiveStarPortalQr").appendChild(canvas);
+  canvas.toBlob(blob => {
+    if (!blob) {
+      $("fiveStarPortalShareStatus").textContent = "Could not create the QR image. Share the portal link above instead.";
+      return;
+    }
+    fiveStarPortalQrFile = new File([blob], "five-star-portal-qr.png", { type: "image/png" });
+    $("downloadFiveStarPortalQr").href = URL.createObjectURL(blob);
+    $("downloadFiveStarPortalQr").classList.remove("hidden");
+    $("shareFiveStarPortal").disabled = false;
+  }, "image/png");
+} catch (error) {
+  console.error("Could not create the Five Star portal QR code.", error);
+  $("fiveStarPortalShareStatus").textContent = "Could not create the QR code. Share the portal link above instead.";
+}
+$("shareFiveStarPortal").addEventListener("click", async () => {
+  const status = $("fiveStarPortalShareStatus");
+  if (!navigator.share || !navigator.canShare || !navigator.canShare({ files: [fiveStarPortalQrFile] })) {
+    status.textContent = "Sharing a QR image is not supported on this device. Download the QR code or share the portal link above.";
+    return;
+  }
+  try {
+    await navigator.share({ title: "Five Star customer portal", text: "Scan this code to visit the Five Star customer portal.", files: [fiveStarPortalQrFile] });
+    status.textContent = "";
+  } catch (error) {
+    if (error.name === "AbortError") return;
+    console.error("Could not share the Five Star portal QR code.", error);
+    status.textContent = "Could not share the QR code. Download it or share the portal link above instead.";
+  }
+});
+
+const initialPage = new URL(window.location.href).searchParams.get("page");
+if (initialPage === "five-star") showScreen("fiveStarScreen");
+else if (initialPage === "five-star-crew") $("fiveStarOpenCrewLogin").click();
+else if (initialPage === "dirtworks-crew" || initialPage === "dirtworks-foreman") {
+  document.querySelector(`[data-dirtworks-role="${initialPage === "dirtworks-crew" ? "Crew" : "Foreman"}"]`).click();
+} else showScreen("companyScreen");
