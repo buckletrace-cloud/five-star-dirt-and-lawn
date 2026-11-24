@@ -1,0 +1,5 @@
+[functions.five-star-crew-auth]
+verify_jwt = false
+
+[functions.dirtworks-crew-auth]
+verify_jwt = false

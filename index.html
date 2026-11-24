@@ -1,0 +1,912 @@
+<!DOCTYPE html>
+<html lang="en-US">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <meta name="theme-color" content="#111820">
+  <title>BBB Logistics</title>
+  <link rel="stylesheet" href="styles.css?v=20261123-five-star-load-history">
+</head>
+<body>
+  <header class="topbar">
+    <div>
+      <h1 class="brand-title">BBB Logistics</h1>
+    </div>
+    <div class="topbar-actions">
+      <button id="homeButton" class="button button-quiet" type="button">Home</button>
+      <button id="fiveStarSignIn" class="button five-star-sign-in hidden" type="button">Sign In</button>
+    </div>
+  </header>
+
+  <main class="app-shell">
+    <p id="connectionStatus" class="connection-status hidden" role="status" aria-live="polite"></p>
+    <div id="fiveStarAlerts" class="five-star-alerts hidden">
+      <nav class="five-star-alert-buttons" aria-label="Five Star inbox shortcuts">
+        <button id="fiveStarQuoteShortcut" class="five-star-alert five-star-alert-quotes" type="button" data-five-star-admin-action="Quotes">Quotes <span id="fiveStarQuoteCount" class="five-star-alert-count hidden"></span></button>
+        <button id="fiveStarMessageShortcut" class="five-star-alert five-star-alert-messages" type="button" data-five-star-admin-action="Messages">Messages <span id="fiveStarMessageCount" class="five-star-alert-count hidden"></span></button>
+      </nav>
+      <p id="fiveStarAlertsStatus" class="five-star-alert-status" role="status" aria-live="polite"></p>
+    </div>
+    <section id="companyScreen" class="screen">
+      <div class="intro">
+        <h2>Welcome to BBB Logistics</h2>
+        <p>Choose your company to continue.</p>
+      </div>
+      <div class="company-grid">
+        <button class="company-bubble company-five-star" type="button" data-company="Five Star Lawn Care" aria-label="Five Star Lawn Care">
+          <span>Five <span class="company-star" aria-hidden="true">★</span></span>
+          <span>Lawn Care</span>
+        </button>
+        <button class="company-bubble company-dirtworks" type="button" data-company="Dirtworks">Dirtworks</button>
+        <button class="company-bubble company-ground-breakers" type="button" data-company="Ground Breakers Construction LLC" aria-label="Ground Breakers Construction LLC">
+          <span>Ground Breakers</span>
+          <span>Construction</span>
+          <span>LLC</span>
+        </button>
+      </div>
+    </section>
+
+    <section id="groundBreakersScreen" class="screen hidden">
+      <div class="intro">
+        <h2>Ground Breakers Construction LLC</h2>
+        <p>Choose Foreman or Crew.</p>
+      </div>
+      <div class="home-role-grid company-role-grid">
+        <button class="home-role-button company-role-bubble company-foreman" type="button" data-ground-breakers-role="Foreman">Foreman</button>
+        <button class="home-role-button company-role-bubble company-crew" type="button" data-ground-breakers-role="Crew">Crew</button>
+      </div>
+      <button id="backFromGroundBreakers" class="button button-secondary company-back-button" type="button">Back to Companies</button>
+    </section>
+
+    <section id="groundBreakersForemanScreen" class="screen hidden">
+      <div class="intro">
+        <h2>Ground Breakers Foreman</h2>
+        <p>Preview only: sign-in and company data are not set up yet.</p>
+      </div>
+      <div class="home-role-grid ground-breakers-menu">
+        <button class="home-role-button company-role-bubble ground-breakers-centered ground-breakers-dashboard" type="button" data-ground-breakers-section="Dashboard">Dashboard</button>
+        <button class="home-role-button company-role-bubble ground-breakers-crew" type="button" data-ground-breakers-section="Crew Management"><span>Crew<br>Management</span></button>
+        <button class="home-role-button company-role-bubble ground-breakers-resources" type="button" data-ground-breakers-section="Resources">Resources</button>
+        <button class="home-role-button company-role-bubble ground-breakers-financials" type="button" data-ground-breakers-section="Financials">Financials</button>
+        <button class="home-role-button company-role-bubble ground-breakers-work" type="button" data-ground-breakers-section="Work">Work</button>
+        <button class="home-role-button company-role-bubble ground-breakers-centered ground-breakers-reports" type="button" data-ground-breakers-section="Reports">Reports</button>
+      </div>
+      <button id="backFromGroundBreakersForeman" class="button button-secondary company-back-button" type="button">Back to Ground Breakers</button>
+    </section>
+
+    <section id="groundBreakersCrewManagementScreen" class="screen hidden">
+      <div class="section-heading">
+        <h2>Crew Management</h2>
+        <button id="backFromGroundBreakersCrewManagement" class="button button-secondary" type="button">Back to Foreman</button>
+      </div>
+      <div class="panel">
+        <p class="helper">Preview only: entries disappear when this page is reloaded. Do not enter real personal information until secure company storage and sign-in are set up.</p>
+        <div class="lawn-table-wrap">
+          <table class="report-table ground-breakers-crew-table">
+            <thead><tr><th scope="col">Last name</th><th scope="col">First name</th><th scope="col">Truck #</th><th scope="col">DOT #</th><th scope="col">Phone number</th><th scope="col">Company</th></tr></thead>
+            <tbody id="groundBreakersCrewRows"><tr><td colspan="6">No crew members added to this preview.</td></tr></tbody>
+          </table>
+        </div>
+        <button id="addGroundBreakersCrew" class="button add-crew-button" type="button">Add Crew Member</button>
+      </div>
+      <form id="groundBreakersCrewForm" class="panel hidden">
+        <h3>Add crew member to preview</h3>
+        <div class="two-column">
+          <div><label for="groundBreakersCrewLast">Last name</label><input id="groundBreakersCrewLast" maxlength="100" required></div>
+          <div><label for="groundBreakersCrewFirst">First name</label><input id="groundBreakersCrewFirst" maxlength="100" required></div>
+          <div><label for="groundBreakersCrewTruck">Truck #</label><input id="groundBreakersCrewTruck" maxlength="60"></div>
+          <div><label for="groundBreakersCrewDot">DOT #</label><input id="groundBreakersCrewDot" maxlength="60"></div>
+          <div><label for="groundBreakersCrewPhone">Phone number</label><input id="groundBreakersCrewPhone" type="tel" maxlength="100"></div>
+          <div><label for="groundBreakersCrewCompany">Company</label><input id="groundBreakersCrewCompany" maxlength="200"></div>
+        </div>
+        <p id="groundBreakersCrewFormError" class="five-star-auth-error hidden" role="alert"></p>
+        <div class="crew-edit-actions">
+          <button class="button button-primary" type="submit">Add to preview</button>
+          <button id="cancelGroundBreakersCrew" class="button button-secondary" type="button">Cancel</button>
+        </div>
+      </form>
+    </section>
+
+    <section id="groundBreakersWorkScreen" class="screen hidden">
+      <div class="section-heading">
+        <h2>Work Orders</h2>
+        <button id="backFromGroundBreakersWork" class="button button-secondary" type="button">Back to Foreman</button>
+      </div>
+      <div class="panel">
+        <p class="helper">Preview only: Ground Breakers work order storage is not connected yet.</p>
+        <div class="lawn-table-wrap">
+          <table class="report-table ground-breakers-work-table">
+            <thead><tr><th scope="col">W.O.#</th><th scope="col">Job Name</th><th scope="col">Status</th><th scope="col">Address</th></tr></thead>
+            <tbody><tr><td colspan="4">Current work orders are unavailable until setup is complete.</td></tr></tbody>
+          </table>
+        </div>
+      </div>
+    </section>
+
+    <section id="groundBreakersSectionScreen" class="screen hidden">
+      <div class="intro">
+        <h2 id="groundBreakersSectionTitle"></h2>
+        <p>This Ground Breakers section is not set up yet.</p>
+      </div>
+      <button id="backToGroundBreakersForeman" class="button button-secondary company-back-button" type="button">Back to Foreman</button>
+    </section>
+
+    <section id="groundBreakersCrewScreen" class="screen hidden">
+      <div class="intro">
+        <h2>Ground Breakers Crew</h2>
+        <p>Preview only: sign-in and company data are not set up yet.</p>
+      </div>
+      <div class="home-role-grid ground-breakers-menu">
+        <button class="home-role-button company-role-bubble ground-breakers-dashboard" type="button" data-ground-breakers-crew-section="Work Order's"><span>Work<br>Order's</span></button>
+        <button class="home-role-button company-role-bubble ground-breakers-crew" type="button" data-ground-breakers-crew-section="Add Work">Add Work</button>
+        <button class="home-role-button company-role-bubble ground-breakers-centered ground-breakers-work" type="button" data-ground-breakers-crew-section="Add Load">Add Load</button>
+      </div>
+      <button id="backToGroundBreakers" class="button button-secondary company-back-button" type="button">Back to Ground Breakers</button>
+    </section>
+
+    <section id="groundBreakersCrewSectionScreen" class="screen hidden">
+      <div class="intro">
+        <h2 id="groundBreakersCrewSectionTitle"></h2>
+        <p>This Ground Breakers section is not set up yet.</p>
+      </div>
+      <button id="backToGroundBreakersCrew" class="button button-secondary company-back-button" type="button">Back to Crew</button>
+    </section>
+
+    <section id="dirtworksScreen" class="screen hidden">
+      <div class="intro">
+        <h2 class="dirtworks-title">Dirtworks</h2>
+        <p>Choose how you would like to sign in.</p>
+      </div>
+      <div class="home-role-grid company-role-grid">
+        <button class="home-role-button company-role-bubble company-foreman" type="button" data-dirtworks-role="Foreman">Foreman</button>
+        <button class="home-role-button company-role-bubble company-crew" type="button" data-dirtworks-role="Crew">Crew</button>
+      </div>
+      <button id="backFromDirtworks" class="button button-secondary company-back-button" type="button">Back to Companies</button>
+    </section>
+
+    <section id="dirtworksSignInScreen" class="screen hidden">
+      <div class="intro">
+        <h2 id="dirtworksSignInTitle" class="dirtworks-title">Dirtworks Sign In</h2>
+        <p id="dirtworksSignInStatus">Sign-in for Dirtworks is not set up yet.</p>
+      </div>
+      <form id="dirtworksForemanAuthForm" class="panel auth-panel hidden">
+        <div id="dirtworksEmailLogin">
+          <label for="dirtworksForemanEmail">Email</label>
+          <input id="dirtworksForemanEmail" type="email" autocomplete="username" required>
+          <label for="dirtworksForemanPassword">Password</label>
+          <input id="dirtworksForemanPassword" type="password" autocomplete="current-password" required>
+        </div>
+        <div id="dirtworksPinLogin" class="hidden">
+          <label for="dirtworksLoginUsername">Username</label>
+          <input id="dirtworksLoginUsername" autocomplete="username" maxlength="32" disabled required>
+          <label for="dirtworksLoginPin">4-digit PIN</label>
+          <input id="dirtworksLoginPin" type="password" inputmode="numeric" pattern="[0-9]{4}" maxlength="4" autocomplete="current-password" disabled required>
+        </div>
+        <label id="dirtworksLegacyLoginLabel" class="hidden"><input id="dirtworksLegacyLogin" type="checkbox"> Use existing email sign-in</label>
+        <p id="dirtworksForemanAuthError" class="five-star-auth-error hidden" role="alert"></p>
+        <button id="dirtworksForemanSubmit" class="button button-primary" type="submit">Sign In</button>
+      </form>
+      <button id="previewDirtworksForeman" class="button button-secondary company-back-button hidden" type="button">Preview Foreman Menu</button>
+      <button id="backToDirtworks" class="button button-secondary company-back-button" type="button">Back to Dirtworks</button>
+    </section>
+
+    <section id="dirtworksCrewHomeScreen" class="screen hidden">
+      <div class="section-heading">
+        <div><div class="eyebrow">DIRTWORKS</div><h2 class="dirtworks-title">Crew</h2></div>
+        <button id="exitDirtworksCrew" class="button button-secondary" type="button">Sign Out</button>
+      </div>
+      <p id="dirtworksCrewWelcome" class="helper"></p>
+      <div class="home-role-grid dirtworks-foreman-grid">
+        <button class="home-role-button company-role-bubble dirtworks-load-history" type="button" data-dirtworks-crew-kind="Log Load">Log Load</button>
+        <button class="home-role-button company-role-bubble dirtworks-equipment" type="button" data-dirtworks-crew-kind="Operator">Operator</button>
+      </div>
+    </section>
+    <section id="dirtworksCrewLogScreen" class="screen hidden">
+      <div class="section-heading">
+        <div><div class="eyebrow">DIRTWORKS CREW</div><h2 id="dirtworksCrewLogTitle" class="dirtworks-title"></h2></div>
+        <button id="backFromDirtworksCrewLog" class="button button-secondary" type="button">Back to Crew</button>
+      </div>
+      <form id="dirtworksCrewLogForm" class="panel">
+        <p id="dirtworksCrewLogAssignment" class="helper" role="status"></p>
+        <label for="dirtworksCrewLogDetails">Log details</label>
+        <textarea id="dirtworksCrewLogDetails" maxlength="2000" required></textarea>
+        <p id="dirtworksCrewLogError" class="five-star-auth-error hidden" role="alert"></p>
+        <button id="saveDirtworksCrewLog" class="button button-primary" type="submit" disabled>Save Log</button>
+        <button id="refreshDirtworksOperator" class="button button-secondary" type="button">Refresh connection</button>
+      </form>
+      <form id="dirtworksLoadForm" class="panel hidden">
+        <p class="helper">Your driver name and assigned truck come from your crew profile.</p>
+        <div class="two-column">
+          <div><label for="dirtworksLoadDriver">Truck driver</label><input id="dirtworksLoadDriver" readonly></div>
+          <div><label for="dirtworksLoadTruck">Assigned truck</label><input id="dirtworksLoadTruck" readonly></div>
+        </div>
+        <fieldset id="dirtworksLoadFields" disabled>
+          <label for="dirtworksLoadPickup">Pickup PID</label>
+          <select id="dirtworksLoadPickup" required><option value="">Loading properties...</option></select>
+          <label for="dirtworksLoadPickupDestination">Pickup destination</label>
+          <select id="dirtworksLoadPickupDestination" required><option value="">Loading properties...</option></select>
+          <label for="dirtworksLoadPickupTime">Pickup date and time</label>
+          <div class="stamp-row"><input id="dirtworksLoadPickupTime" type="datetime-local" required><button id="dirtworksStampPickup" class="button button-secondary" type="button">Set to Now</button></div>
+          <label for="dirtworksLoadDropoff">Drop-off PID</label>
+          <select id="dirtworksLoadDropoff" required><option value="">Loading properties...</option></select>
+          <label for="dirtworksLoadDropoffDestination">Drop-off destination</label>
+          <select id="dirtworksLoadDropoffDestination" required><option value="">Loading properties...</option></select>
+          <label for="dirtworksLoadDropoffTime">Drop-off date and time</label>
+          <div class="stamp-row"><input id="dirtworksLoadDropoffTime" type="datetime-local" required><button id="dirtworksStampDropoff" class="button button-secondary" type="button">Set to Now</button></div>
+          <label for="dirtworksLoadMaterial">Material hauled</label>
+          <select id="dirtworksLoadMaterial" required><option value="">Loading materials...</option></select>
+        </fieldset>
+        <p id="dirtworksLoadStatus" class="helper" role="status" aria-live="polite"></p>
+        <p id="dirtworksLoadError" class="five-star-auth-error hidden" role="alert"></p>
+        <button id="saveDirtworksLoad" class="button button-primary" type="submit" disabled>Submit Load</button>
+        <button id="refreshDirtworksLoad" class="button button-secondary" type="button">Refresh destinations</button>
+      </form>
+      <h3>My logs</h3>
+      <p id="dirtworksCrewLogStatus" class="helper" role="status"></p>
+      <div id="dirtworksCrewLogList"></div>
+    </section>
+
+    <section id="dirtworksForemanScreen" class="screen hidden">
+      <div class="section-heading">
+        <div><div class="eyebrow">DIRTWORKS</div><h2 class="dirtworks-title">Foreman</h2></div>
+        <button id="exitDirtworksForeman" class="button button-secondary" type="button">Sign Out</button>
+      </div>
+      <p id="dirtworksForemanStatus" class="helper dirtworks-note" role="status"></p>
+      <div class="home-role-grid dirtworks-foreman-grid">
+        <button class="home-role-button company-role-bubble dirtworks-crew-management" type="button" data-dirtworks-section="Crew Management"><span>Crew<br>Management</span></button>
+        <button class="home-role-button company-role-bubble dirtworks-load-history" type="button" data-dirtworks-section="Load History"><span>Load<br>History</span></button>
+        <button class="home-role-button company-role-bubble dirtworks-equipment" type="button" data-dirtworks-section="Equipment Management"><span>Equipment<br>Management</span></button>
+        <button class="home-role-button company-role-bubble dirtworks-properties" type="button" data-dirtworks-section="Property Management"><span>Property<br>Management</span></button>
+        <button class="home-role-button company-role-bubble dirtworks-resources" type="button" data-dirtworks-section="Resources">Resources</button>
+      </div>
+    </section>
+
+    <section id="dirtworksLoadHistoryScreen" class="screen hidden">
+      <div class="section-heading">
+        <div><div class="eyebrow">DIRTWORKS</div><h2 class="dirtworks-title">Load History</h2></div>
+        <button id="backFromDirtworksLoadHistory" class="button button-secondary" type="button">Back to Foreman</button>
+      </div>
+      <div class="panel">
+        <label for="dirtworksLoadHistoryDate">Pickup date</label>
+        <input id="dirtworksLoadHistoryDate" type="date" required>
+        <button id="refreshDirtworksLoadHistory" class="button button-secondary" type="button">Refresh</button>
+        <p class="helper">Loads are grouped by driver and pickup or drop-off PID. Each PID has its own print / PDF button. Earlier notes-only logs remain in crew profiles.</p>
+        <p id="dirtworksLoadHistoryStatus" class="helper" role="status" aria-live="polite"></p>
+        <div id="dirtworksLoadHistoryList"></div>
+      </div>
+      <div id="dirtworksLoadPrint" class="hidden"></div>
+    </section>
+
+    <section id="dirtworksPropertiesScreen" class="screen hidden">
+      <div class="section-heading">
+        <div><div class="eyebrow">DIRTWORKS</div><h2 class="dirtworks-title">Property Management</h2></div>
+        <button id="backFromDirtworksProperties" class="button button-secondary" type="button">Back to Foreman</button>
+      </div>
+      <button id="addDirtworksProperty" class="button five-star-crew-add" type="button" disabled>+ Add Property</button>
+      <button id="refreshDirtworksProperties" class="button button-secondary" type="button">Refresh</button>
+      <p id="dirtworksPropertiesStatus" class="helper" role="status" aria-live="polite"></p>
+      <div id="dirtworksPropertiesList" class="lawn-table-wrap"></div>
+      <form id="dirtworksPropertyForm" class="panel hidden">
+        <h3 id="dirtworksPropertyFormTitle"></h3>
+        <div class="dirtworks-property-identifiers">
+          <div><label for="dirtworksPropertyPid">PID (6 digits)</label><input id="dirtworksPropertyPid" inputmode="numeric" pattern="[0-9]{6}" maxlength="6" required><p id="dirtworksPropertyPidHelp" class="helper"></p></div>
+          <div><label for="dirtworksPropertyStatus">Status</label><select id="dirtworksPropertyStatus" class="dirtworks-property-status" required><option>Active</option><option>Unactive</option><option>Not set</option></select></div>
+        </div>
+        <label for="dirtworksPropertyName">Property name</label><input id="dirtworksPropertyName" maxlength="200" required>
+        <label for="dirtworksPropertyOwner">Owner</label><input id="dirtworksPropertyOwner" maxlength="200">
+        <label for="dirtworksPropertyPhone">Phone</label><input id="dirtworksPropertyPhone" type="tel" maxlength="40">
+        <label for="dirtworksPropertyEmail">Email</label><input id="dirtworksPropertyEmail" type="email" maxlength="254">
+        <label for="dirtworksPropertyAddress">Address</label><input id="dirtworksPropertyAddress" maxlength="500">
+        <label for="dirtworksPropertyFormComment">Comment (optional)</label><textarea id="dirtworksPropertyFormComment" aria-describedby="dirtworksPropertyFormCommentCount"></textarea>
+        <p id="dirtworksPropertyFormCommentCount" class="helper">0 / 250 words</p>
+        <p id="dirtworksPropertyFormError" class="five-star-auth-error hidden" role="alert"></p>
+        <div class="crew-edit-actions"><button id="saveDirtworksProperty" class="button button-primary" type="submit">Save</button><button id="cancelDirtworksProperty" class="button button-secondary" type="button">Cancel</button></div>
+        <h4>Previous comments</h4>
+        <p id="dirtworksPropertyFormCommentsStatus" class="helper" role="status"></p>
+        <div id="dirtworksPropertyFormComments"></div>
+      </form>
+      <section id="dirtworksPropertyView" class="panel hidden">
+        <h3>Property details</h3>
+        <div id="dirtworksPropertyViewDetails"></div>
+        <h4>Comments</h4>
+        <form id="dirtworksPropertyCommentForm">
+          <label for="dirtworksPropertyComment">Add a comment</label><textarea id="dirtworksPropertyComment" aria-describedby="dirtworksPropertyCommentCount" required></textarea>
+          <p id="dirtworksPropertyCommentCount" class="helper">0 / 250 words</p>
+          <p id="dirtworksPropertyCommentError" class="five-star-auth-error hidden" role="alert"></p>
+          <div class="crew-edit-actions"><button id="postDirtworksPropertyComment" class="button button-primary" type="submit" disabled>Post Comment</button><button id="closeDirtworksPropertyView" class="button button-secondary" type="button">Close</button></div>
+        </form>
+        <p id="dirtworksPropertyCommentsStatus" class="helper" role="status"></p>
+        <div id="dirtworksPropertyComments"></div>
+      </section>
+    </section>
+
+    <section id="dirtworksEquipmentScreen" class="screen hidden">
+      <div class="section-heading">
+        <div><div class="eyebrow">DIRTWORKS</div><h2 class="dirtworks-title">Equipment Management</h2></div>
+        <button id="backFromDirtworksEquipment" class="button button-secondary" type="button">Back to Foreman</button>
+      </div>
+      <button id="refreshDirtworksEquipment" class="button button-secondary" type="button">Refresh</button>
+      <p id="dirtworksEquipmentStatus" class="helper" role="status" aria-live="polite"></p>
+      <section class="panel" id="dirtworksTruckGroup">
+        <div class="section-heading"><h3>Trucks</h3><button id="addDirtworksGroupTruck" class="button five-star-crew-add" type="button" disabled>+ Add Truck</button></div>
+        <div id="dirtworksGroupTruckList" class="lawn-table-wrap"></div>
+      </section>
+      <section class="panel" id="dirtworksEquipmentGroup">
+        <div class="section-heading"><h3>Equipment</h3><button id="addDirtworksEquipmentItem" class="button five-star-crew-add" type="button" disabled>+ Add Equipment</button></div>
+        <div id="dirtworksEquipmentList" class="lawn-table-wrap"></div>
+      </section>
+      <section class="panel" id="dirtworksMiscGroup">
+        <div class="section-heading"><h3>Miscellaneous</h3><button id="addDirtworksMiscItem" class="button five-star-crew-add" type="button" disabled>+ Add Miscellaneous</button></div>
+        <div id="dirtworksMiscList" class="lawn-table-wrap"></div>
+      </section>
+      <form id="dirtworksItemForm" class="panel hidden">
+        <h3 id="dirtworksItemFormTitle"></h3>
+        <label for="dirtworksItemName">Equipment type</label><input id="dirtworksItemName" maxlength="100" required>
+        <label for="dirtworksItemBrand">Brand</label><input id="dirtworksItemBrand" maxlength="100">
+        <label for="dirtworksItemModel">Model</label><input id="dirtworksItemModel" maxlength="100">
+        <label for="dirtworksItemSerial">Serial number</label><input id="dirtworksItemSerial" maxlength="100">
+        <label for="dirtworksItemRemark">Service comment (optional)</label><textarea id="dirtworksItemRemark" aria-describedby="dirtworksItemRemarkCount"></textarea>
+        <p id="dirtworksItemRemarkCount" class="helper">0 / 250 words</p>
+        <p id="dirtworksItemFormError" class="five-star-auth-error hidden" role="alert"></p>
+        <div class="crew-edit-actions"><button id="saveDirtworksItem" class="button button-primary" type="submit">Save</button><button id="cancelDirtworksItem" class="button button-secondary" type="button">Cancel</button></div>
+      </form>
+      <section id="dirtworksItemView" class="panel hidden">
+        <h3 id="dirtworksItemViewTitle"></h3>
+        <div id="dirtworksItemViewDetails"></div>
+        <h4>Service comments</h4>
+        <p id="dirtworksItemCommentsStatus" class="helper" role="status"></p>
+        <div id="dirtworksItemComments"></div>
+        <form id="dirtworksItemCommentForm">
+          <label for="dirtworksItemNewComment">Add a service comment</label><textarea id="dirtworksItemNewComment" aria-describedby="dirtworksItemNewCommentCount" required></textarea>
+          <p id="dirtworksItemNewCommentCount" class="helper">0 / 250 words</p>
+          <p id="dirtworksItemCommentError" class="five-star-auth-error hidden" role="alert"></p>
+          <div class="crew-edit-actions"><button id="saveDirtworksItemComment" class="button button-primary" type="submit" disabled>Post Comment</button><button id="closeDirtworksItemView" class="button button-secondary" type="button">Close</button></div>
+        </form>
+      </section>
+    </section>
+
+    <section id="dirtworksCrewScreen" class="screen hidden">
+      <div class="section-heading">
+        <div><div class="eyebrow">DIRTWORKS</div><h2 class="dirtworks-title">Crew Management</h2></div>
+        <button id="backFromDirtworksCrew" class="button button-secondary" type="button">Back to Foreman</button>
+      </div>
+      <button id="addDirtworksCrew" class="button five-star-crew-add" type="button" disabled>+ Add Crew</button>
+      <button id="refreshDirtworksCrew" class="button button-secondary" type="button">Refresh</button>
+      <p id="dirtworksCrewStatus" class="helper" role="status" aria-live="polite"></p>
+      <div id="dirtworksCrewList" class="lawn-table-wrap"></div>
+      <form id="dirtworksCrewForm" class="panel hidden">
+        <h3 id="dirtworksCrewFormTitle"></h3>
+        <label for="dirtworksCrewLast">Last name</label><input id="dirtworksCrewLast" maxlength="100" required>
+        <label for="dirtworksCrewFirst">First name</label><input id="dirtworksCrewFirst" maxlength="100" required>
+        <label for="dirtworksCrewPhone">Phone number</label><input id="dirtworksCrewPhone" type="tel" maxlength="40">
+        <label for="dirtworksCrewCategory">Crew category</label>
+        <select id="dirtworksCrewCategory" required><option value="">Select category</option><option>Operator</option><option>Truck Driver</option></select>
+        <label for="dirtworksCrewCompany">Company</label>
+        <select id="dirtworksCrewCompany" required><option value="">Select company</option><option>Dirtworks</option><option>Contractor</option></select>
+        <label for="dirtworksCrewTruck">Truck number</label><select id="dirtworksCrewTruck"><option value="">No truck assigned</option></select>
+        <label for="dirtworksCrewDot">DOT number</label><input id="dirtworksCrewDot" readonly>
+        <label for="dirtworksCrewEquipment">Equipment resource</label><select id="dirtworksCrewEquipment"><option value="">No equipment assigned</option></select>
+        <p id="dirtworksCrewFormError" class="five-star-auth-error hidden" role="alert"></p>
+        <div class="crew-edit-actions"><button id="saveDirtworksCrew" class="button button-primary" type="submit">Save</button><button id="cancelDirtworksCrew" class="button button-secondary" type="button">Cancel</button></div>
+      </form>
+      <section id="dirtworksCrewView" class="panel hidden">
+        <h3 id="dirtworksCrewViewName"></h3>
+        <div id="dirtworksCrewViewDetails"></div>
+        <form id="dirtworksCommentForm">
+          <label for="dirtworksCrewComment">Comment</label><textarea id="dirtworksCrewComment" maxlength="2000"></textarea>
+          <p id="dirtworksCommentError" class="five-star-auth-error hidden" role="alert"></p>
+          <div class="crew-edit-actions"><button id="saveDirtworksComment" class="button button-primary" type="submit">Save Comment</button><button id="closeDirtworksCrewView" class="button button-secondary" type="button">Close</button></div>
+        </form>
+        <section id="dirtworksCrewAdminPanel" class="hidden">
+          <h4>Crew sign-in</h4>
+          <p class="helper">Create a username and four-digit PIN for this crew member. Leave the PIN blank to keep an existing PIN.</p>
+          <form id="dirtworksCrewPinForm">
+            <label for="dirtworksCrewUsername">Username</label><input id="dirtworksCrewUsername" maxlength="32" autocomplete="off" required>
+            <label for="dirtworksCrewPin">4-digit PIN</label><input id="dirtworksCrewPin" type="password" inputmode="numeric" pattern="[0-9]{4}" maxlength="4" autocomplete="new-password">
+            <p id="dirtworksCrewPinError" class="five-star-auth-error hidden" role="alert"></p>
+            <button id="saveDirtworksCrewPin" class="button button-primary" type="submit" disabled>Save Crew Sign-in</button>
+          </form>
+          <h4>Crew logs</h4>
+          <p id="dirtworksCrewProfileLogsStatus" class="helper" role="status"></p>
+          <div id="dirtworksCrewProfileLogs"></div>
+        </section>
+      </section>
+    </section>
+
+    <section id="dirtworksResourcesScreen" class="screen hidden">
+      <div class="section-heading">
+        <div><div class="eyebrow">DIRTWORKS</div><h2 id="dirtworksResourceTitle" class="dirtworks-title">Resources</h2></div>
+        <button id="backFromDirtworksResources" class="button button-secondary" type="button">Back to Foreman</button>
+      </div>
+      <div id="dirtworksResourcesTrucks">
+      <div class="section-heading"><h3>Trucks</h3><button id="addDirtworksTruck" class="button five-star-crew-add" type="button" disabled>+ Add Truck</button></div>
+      <button id="refreshDirtworksTrucks" class="button button-secondary" type="button">Refresh</button>
+      <p id="dirtworksTruckStatus" class="helper" role="status" aria-live="polite"></p>
+      <div id="dirtworksTruckList" class="lawn-table-wrap"></div>
+      <form id="dirtworksTruckForm" class="panel hidden">
+        <h3 id="dirtworksTruckFormTitle"></h3>
+        <label for="dirtworksTruckNumber">Truck number</label><input id="dirtworksTruckNumber" maxlength="60" required>
+        <label for="dirtworksTruckMake">Make</label><input id="dirtworksTruckMake" maxlength="100">
+        <label for="dirtworksTruckModel">Model</label><input id="dirtworksTruckModel" maxlength="100">
+        <label for="dirtworksTruckDot">DOT number</label><input id="dirtworksTruckDot" maxlength="60" required>
+        <label for="dirtworksTruckPlate">License plate number</label><input id="dirtworksTruckPlate" maxlength="60">
+        <label for="dirtworksTruckRemark">Service comment (optional)</label><textarea id="dirtworksTruckRemark" aria-describedby="dirtworksTruckRemarkCount"></textarea>
+        <p id="dirtworksTruckRemarkCount" class="helper">0 / 250 words</p>
+        <p id="dirtworksTruckFormError" class="five-star-auth-error hidden" role="alert"></p>
+        <div class="crew-edit-actions"><button id="saveDirtworksTruck" class="button button-primary" type="submit">Save</button><button id="cancelDirtworksTruck" class="button button-secondary" type="button">Cancel</button></div>
+      </form>
+      <section id="dirtworksTruckView" class="panel hidden">
+        <h3>Truck details</h3><div id="dirtworksTruckViewDetails"></div>
+        <h4>Service comments</h4>
+        <p id="dirtworksTruckCommentsStatus" class="helper" role="status"></p>
+        <div id="dirtworksTruckComments"></div>
+        <form id="dirtworksTruckCommentForm">
+          <label for="dirtworksTruckNewComment">Add a service comment</label><textarea id="dirtworksTruckNewComment" aria-describedby="dirtworksTruckNewCommentCount" required></textarea>
+          <p id="dirtworksTruckNewCommentCount" class="helper">0 / 250 words</p>
+          <p id="dirtworksTruckCommentError" class="five-star-auth-error hidden" role="alert"></p>
+          <div class="crew-edit-actions"><button id="saveDirtworksTruckComment" class="button button-primary" type="submit" disabled>Post Comment</button><button id="closeDirtworksTruckView" class="button button-secondary" type="button">Close</button></div>
+        </form>
+      </section>
+      </div>
+      <section id="dirtworksMaterialsSection" class="panel">
+        <div class="section-heading"><h3>Materials</h3><button id="addDirtworksMaterial" class="button five-star-crew-add" type="button" disabled>+ Add Material</button></div>
+        <button id="refreshDirtworksMaterials" class="button button-secondary" type="button">Refresh Materials</button>
+        <p id="dirtworksMaterialsStatus" class="helper" role="status" aria-live="polite"></p>
+        <div id="dirtworksMaterialsList" class="lawn-table-wrap"></div>
+        <form id="dirtworksMaterialForm" class="hidden">
+          <h4 id="dirtworksMaterialFormTitle"></h4>
+          <label for="dirtworksMaterialName">Material name</label><input id="dirtworksMaterialName" maxlength="100" required>
+          <p id="dirtworksMaterialError" class="five-star-auth-error hidden" role="alert"></p>
+          <div class="crew-edit-actions"><button id="saveDirtworksMaterial" class="button button-primary" type="submit">Save</button><button id="cancelDirtworksMaterial" class="button button-secondary" type="button">Cancel</button></div>
+        </form>
+      </section>
+    </section>
+
+    <section id="dirtworksForemanSectionScreen" class="screen hidden">
+      <div class="section-heading">
+        <div><div class="eyebrow">DIRTWORKS</div><h2 id="dirtworksForemanSectionTitle" class="dirtworks-title"></h2></div>
+        <button id="backToDirtworksForeman" class="button button-secondary" type="button">Back to Foreman</button>
+      </div>
+      <p id="dirtworksSectionStatus" class="helper"></p>
+    </section>
+
+    <section id="fiveStarScreen" class="screen hidden">
+      <div class="intro five-star-intro">
+        <h2>Five <span aria-label="Star">★</span> Lawn Care</h2>
+        <p>Welcome to Five Star Lawn Care</p>
+      </div>
+      <div class="five-star-actions" aria-describedby="fiveStarActionStatus">
+        <button class="five-star-action invoice-action" type="button" data-five-star-action="Pay Invoice">Pay Invoice</button>
+        <button class="five-star-action message-action" type="button" data-five-star-action="Message Mark">Message Mark</button>
+        <button class="five-star-action quote-action" type="button" data-five-star-action="Get Quote">Get Quote</button>
+        <button class="five-star-action services-action" type="button" data-five-star-action="Services We Offer">Services We Offer</button>
+      </div>
+      <p id="fiveStarActionStatus" class="helper five-star-note" aria-live="polite">Services We Offer is not set up yet.</p>
+      <button id="backFromFiveStar" class="button button-secondary company-back-button" type="button">Back to Companies</button>
+    </section>
+
+    <section id="fiveStarInvoiceScreen" class="screen hidden">
+      <div class="section-heading"><h2>Find an Invoice</h2></div>
+      <form id="fiveStarInvoiceSearchForm" class="panel">
+        <p class="helper">Enter your invoice number and the email on your customer account. We will email you a verification code before showing the invoice.</p>
+        <p class="helper">Online payment is not available yet. Contact Five Star for payment arrangements.</p>
+        <label for="fiveStarInvoiceNumber">Invoice number</label>
+        <input id="fiveStarInvoiceNumber" type="text" inputmode="numeric" pattern="[0-9]{4}" maxlength="4" placeholder="0001" required>
+        <label for="fiveStarInvoiceEmail">Email</label>
+        <input id="fiveStarInvoiceEmail" type="email" autocomplete="email" maxlength="254" required>
+        <div class="auth-actions"><button id="backFromFiveStarInvoice" class="button button-secondary" type="button">Back</button><button id="fiveStarInvoiceSendCode" class="button button-primary" type="submit">Send verification code</button></div>
+      </form>
+      <form id="fiveStarInvoiceVerifyForm" class="panel hidden">
+        <label for="fiveStarInvoiceCode">Email verification code</label>
+        <input id="fiveStarInvoiceCode" type="text" inputmode="numeric" autocomplete="one-time-code" pattern="[0-9]{6,8}" maxlength="8" required>
+        <button id="fiveStarInvoiceVerify" class="button button-primary" type="submit">Search invoice</button>
+      </form>
+      <p id="fiveStarInvoiceStatus" class="helper" role="status" aria-live="polite"></p>
+      <div id="fiveStarInvoiceResult"></div>
+    </section>
+
+    <section id="fiveStarContactScreen" class="screen hidden">
+      <div class="section-heading"><h2 id="fiveStarContactTitle">Message Mark</h2></div>
+      <form id="fiveStarContactForm" class="panel">
+        <label for="fiveStarContactName">Name</label><input id="fiveStarContactName" autocomplete="name" maxlength="200" required>
+        <label for="fiveStarContactPhone">Phone number</label><input id="fiveStarContactPhone" type="tel" autocomplete="tel" maxlength="100" required>
+        <label for="fiveStarContactEmail">Email</label><input id="fiveStarContactEmail" type="email" autocomplete="email" maxlength="254" required>
+        <div id="fiveStarContactAddressGroup" class="hidden"><label for="fiveStarContactAddress">Address</label><input id="fiveStarContactAddress" autocomplete="street-address" maxlength="500"></div>
+        <label for="fiveStarContactMessage" id="fiveStarContactMessageLabel">Message</label>
+        <textarea id="fiveStarContactMessage" rows="8" maxlength="10000" required aria-describedby="fiveStarContactWordCount"></textarea>
+        <p id="fiveStarContactWordCount" class="helper">0 / 250 words</p>
+        <div id="fiveStarQuotePhotos" class="hidden">
+          <label for="fiveStarPhotoPicker">Photos (optional)</label>
+          <p class="helper">Add photos of your project if you would like. Choose up to 3 JPEG, PNG or WebP images, up to 2 MB each.</p>
+          <input id="fiveStarPhotoPicker" type="file" accept="image/jpeg,image/png,image/webp" multiple>
+          <label for="fiveStarPhotoCamera">Or take a photo</label>
+          <input id="fiveStarPhotoCamera" type="file" accept="image/jpeg,image/png,image/webp" capture="environment">
+          <p id="fiveStarPhotoStatus" class="helper" role="status" aria-live="polite"></p>
+          <div id="fiveStarPhotoPreview" class="five-star-photo-list"></div>
+        </div>
+        <p id="fiveStarContactStatus" class="helper" role="status" aria-live="polite"></p>
+        <div class="auth-actions"><button id="backFromFiveStarContact" class="button button-secondary" type="button">Back</button><button id="fiveStarContactSubmit" class="button button-primary" type="submit">Send message</button></div>
+      </form>
+    </section>
+
+    <section id="fiveStarLoginScreen" class="screen hidden">
+      <div class="intro">
+        <h2>Five Star Sign In</h2>
+        <p>Choose how you would like to sign in.</p>
+      </div>
+      <div class="five-star-login-options">
+        <button id="fiveStarOpenAdmin" class="five-star-action invoice-action" type="button">Admin Sign In</button>
+        <button id="fiveStarOpenCrewLogin" class="five-star-action message-action" type="button">Crew Sign In</button>
+      </div>
+      <button id="backToFiveStar" class="button button-secondary company-back-button" type="button">Back to Five Star</button>
+    </section>
+
+    <section id="fiveStarCrewAuthScreen" class="screen hidden">
+      <div class="intro"><h2>Five Star Crew Sign In</h2></div>
+      <form id="fiveStarCrewAuthForm" class="panel auth-panel">
+        <label for="fiveStarCrewLoginUsername">Username</label><input id="fiveStarCrewLoginUsername" type="text" autocomplete="username" required>
+        <label for="fiveStarCrewLoginPin">Four-digit PIN</label><input id="fiveStarCrewLoginPin" type="password" inputmode="numeric" pattern="([0-9]{4}|[0-9]{6})" maxlength="6" autocomplete="current-password" required aria-describedby="fiveStarCrewLoginPinHelp">
+        <p id="fiveStarCrewLoginPinHelp" class="helper">Existing six-digit PINs still work until reset.</p>
+        <p id="fiveStarCrewAuthError" class="five-star-auth-error hidden" role="alert"></p>
+        <div class="auth-actions"><button id="backFromFiveStarCrewAuth" class="button button-secondary" type="button">Back</button><button id="fiveStarCrewAuthSubmit" class="button button-primary" type="submit">Sign In</button></div>
+      </form>
+    </section>
+
+    <section id="fiveStarAdminAuthScreen" class="screen hidden">
+      <div class="intro"><h2>Five Star Admin Sign In</h2></div>
+      <form id="fiveStarAdminAuthForm" class="panel auth-panel">
+        <p class="helper">Use the Five Star Admin email and password set up in Supabase.</p>
+        <label for="fiveStarAdminEmail">Email</label>
+        <input id="fiveStarAdminEmail" type="email" autocomplete="username" required>
+        <label for="fiveStarAdminPassword">Password</label>
+        <input id="fiveStarAdminPassword" type="password" autocomplete="current-password" required>
+        <p id="fiveStarAdminAuthError" class="five-star-auth-error hidden" role="alert"></p>
+        <div class="auth-actions">
+          <button id="backFromFiveStarAdminAuth" class="button button-secondary" type="button">Back</button>
+          <button id="fiveStarAdminSubmit" class="button button-primary" type="submit">Sign In</button>
+        </div>
+      </form>
+    </section>
+
+    <section id="fiveStarAdminScreen" class="screen hidden">
+      <div class="section-heading">
+        <div><div class="eyebrow">FIVE STAR LAWN CARE</div><h2>Five Star</h2></div>
+        <button id="fiveStarAdminSignOut" class="button button-secondary" type="button">Sign Out</button>
+      </div>
+      <div class="intro">
+        <h3>Welcome to Five Star</h3>
+        <p>Choose an area to manage.</p>
+      </div>
+      <div class="home-role-grid five-star-admin-grid" aria-describedby="fiveStarAdminMenuStatus">
+        <button class="home-role-button five-star-admin-bubble five-star-admin-crew" type="button" data-five-star-admin-action="Crew">Crew</button>
+        <button class="home-role-button five-star-admin-bubble five-star-admin-lawn" type="button" data-five-star-admin-action="Lawn-Care">Lawn-Care</button>
+        <button class="home-role-button five-star-admin-bubble five-star-admin-load" type="button" data-five-star-admin-action="Load Log">Load Log</button>
+        <button class="home-role-button five-star-admin-bubble five-star-admin-load-history" type="button" data-five-star-admin-action="Load History"><span>Load<br>History</span></button>
+        <button class="home-role-button five-star-admin-bubble five-star-admin-load" type="button" data-five-star-admin-action="Add Load">Add Load</button>
+        <button class="home-role-button five-star-admin-bubble five-star-admin-messages" type="button" data-five-star-admin-action="Today's Loads">Today's Loads</button>
+        <button class="home-role-button five-star-admin-bubble five-star-admin-reports" type="button" data-five-star-admin-action="Reports" data-five-star-crew-menu>Reports</button>
+        <button class="home-role-button five-star-admin-bubble five-star-admin-financials" type="button" data-five-star-admin-action="Financials" data-five-star-crew-menu>Financials</button>
+        <button class="home-role-button five-star-admin-bubble five-star-admin-foreman" type="button" data-five-star-admin-action="Foreman">Foreman</button>
+      </div>
+      <p id="fiveStarAdminMenuStatus" class="helper five-star-note" aria-live="polite"></p>
+      <section id="fiveStarTodoPanel" class="panel hidden">
+        <div class="section-heading"><h3>Today's to-dos</h3><button id="refreshFiveStarTodos" class="button button-secondary" type="button">Refresh</button></div>
+        <p id="fiveStarTodoStatus" class="helper" role="status" aria-live="polite"></p>
+        <div id="fiveStarTodoList"></div>
+      </section>
+    </section>
+
+    <section id="fiveStarForemanScreen" class="screen hidden">
+      <div class="section-heading">
+        <div><div class="eyebrow">FIVE STAR LAWN CARE</div><h2>Foreman</h2></div>
+        <button id="backFromFiveStarForeman" class="button button-secondary" type="button">Back to Admin</button>
+      </div>
+      <div class="home-role-grid five-star-admin-grid">
+        <button class="home-role-button five-star-admin-bubble five-star-admin-invoices" type="button" data-five-star-admin-action="Invoices">Invoices</button>
+        <button id="fiveStarForemanProperties" class="home-role-button five-star-admin-bubble five-star-admin-properties" type="button" data-five-star-admin-action="Lawn-Care"><span>Manage<br>Properties</span></button>
+        <button class="home-role-button five-star-admin-bubble five-star-admin-foreman" type="button" data-five-star-admin-action="Resources">Resources</button>
+        <button class="home-role-button five-star-admin-bubble five-star-admin-reports" type="button" data-five-star-admin-action="Reports">Reports</button>
+        <button class="home-role-button five-star-admin-bubble five-star-admin-financials" type="button" data-five-star-admin-action="Financials">Financials</button>
+      </div>
+      <p id="fiveStarForemanMenuStatus" class="helper five-star-note" aria-live="polite"></p>
+    </section>
+
+    <section id="fiveStarResourcesScreen" class="screen hidden">
+      <div class="section-heading">
+        <div><div class="eyebrow">FIVE STAR LAWN CARE</div><h2>Resources</h2></div>
+        <button id="backFromFiveStarResources" class="button button-secondary" type="button">Back to Foreman</button>
+      </div>
+      <div class="panel">
+        <div class="section-heading"><h3>Trucks</h3><button id="addFiveStarTruck" class="button five-star-crew-add" type="button" disabled>+ Add Truck</button></div>
+        <div id="fiveStarTruckList" class="lawn-table-wrap"></div>
+      </div>
+      <div class="panel">
+        <div class="section-heading"><h3>Equipment</h3><button id="addFiveStarEquipment" class="button five-star-crew-add" type="button" disabled>+ Add Equipment</button></div>
+        <div id="fiveStarEquipmentList" class="lawn-table-wrap"></div>
+      </div>
+      <div class="panel">
+        <div class="section-heading"><h3>Materials</h3><button id="addFiveStarMaterial" class="button five-star-crew-add" type="button" disabled>+ Add Material</button></div>
+        <div id="fiveStarMaterialList" class="lawn-table-wrap"></div>
+        <button id="refreshFiveStarResources" class="button button-secondary" type="button">Refresh</button>
+        <p id="fiveStarResourcesStatus" class="helper" role="status" aria-live="polite"></p>
+      </div>
+      <form id="fiveStarResourceForm" class="panel hidden">
+        <h3 id="fiveStarResourceFormHeading"></h3>
+        <label id="fiveStarResourceNameLabel" for="fiveStarResourceName"></label>
+        <input id="fiveStarResourceName" maxlength="100" required>
+        <div id="fiveStarResourceNumberField">
+          <label id="fiveStarResourceNumberLabel" for="fiveStarResourceNumber"></label>
+          <input id="fiveStarResourceNumber" maxlength="60">
+        </div>
+        <p id="fiveStarResourceFormError" class="five-star-auth-error hidden" role="alert"></p>
+        <div class="crew-edit-actions">
+          <button id="saveFiveStarResource" class="button button-primary" type="submit">Save</button>
+          <button id="cancelFiveStarResource" class="button button-secondary" type="button">Cancel</button>
+        </div>
+      </form>
+    </section>
+
+    <section id="fiveStarInvoiceListScreen" class="screen hidden">
+      <div class="section-heading">
+        <div><div class="eyebrow">FIVE STAR LAWN CARE</div><h2>Invoices</h2></div>
+        <button id="backFromFiveStarInvoiceList" class="button button-secondary" type="button">Back to Foreman</button>
+      </div>
+      <div class="panel">
+        <button id="refreshFiveStarInvoiceList" class="button button-secondary" type="button">Refresh</button>
+        <p class="helper">Payment statuses are recorded on work orders; they are not verified payments.</p>
+        <p id="fiveStarInvoiceListStatus" class="helper" role="status" aria-live="polite"></p>
+        <div id="fiveStarInvoiceList" class="lawn-table-wrap"></div>
+      </div>
+    </section>
+
+    <section id="fiveStarInboxScreen" class="screen hidden">
+      <div class="section-heading">
+        <div><div class="eyebrow">FIVE STAR LAWN CARE</div><h2 id="fiveStarInboxTitle">Messages</h2></div>
+        <button id="backFromFiveStarInbox" class="button button-secondary" type="button">Back to Foreman</button>
+      </div>
+      <div class="panel">
+        <button id="refreshFiveStarInbox" class="button button-secondary" type="button">Refresh</button>
+        <p id="fiveStarInboxStatus" class="helper" role="status" aria-live="polite"></p>
+        <div id="fiveStarInboxList" class="lawn-table-wrap"></div>
+        <div id="fiveStarInboxDetail"></div>
+      </div>
+    </section>
+
+    <section id="fiveStarCrewScreen" class="screen hidden">
+      <div class="section-heading">
+        <div><div class="eyebrow">FIVE STAR LAWN CARE</div><h2>Crew</h2></div>
+        <button id="backFromFiveStarCrew" class="button button-secondary" type="button">Back to Admin</button>
+      </div>
+      <div class="panel">
+        <div class="section-heading">
+          <button id="addFiveStarCrew" class="button five-star-crew-add" type="button">Add</button>
+          <button id="refreshFiveStarCrew" class="button button-secondary" type="button">Refresh</button>
+        </div>
+        <h3>Crew profiles</h3>
+        <p id="fiveStarCrewStatus" class="helper" role="status" aria-live="polite"></p>
+        <div id="fiveStarCrewList" class="lawn-table-wrap"></div>
+      </div>
+      <form id="fiveStarCrewForm" class="panel hidden">
+        <h3 id="fiveStarCrewFormHeading">Add crew profile</h3>
+        <div class="two-column">
+          <div><label for="fiveStarCrewLastName">Last Name</label><input id="fiveStarCrewLastName" type="text" autocomplete="family-name" required></div>
+          <div><label for="fiveStarCrewFirstName">First Name</label><input id="fiveStarCrewFirstName" type="text" autocomplete="given-name" required></div>
+        </div>
+        <div class="two-column">
+          <div><label for="fiveStarCrewPhone">Phone number</label><input id="fiveStarCrewPhone" type="tel" autocomplete="tel"></div>
+          <div><label for="fiveStarCrewEmail">Email</label><input id="fiveStarCrewEmail" type="email" autocomplete="email"></div>
+        </div>
+        <div class="two-column">
+          <div><label for="fiveStarCrewTruck">Truck #</label><input id="fiveStarCrewTruck" maxlength="60"></div>
+          <div><label for="fiveStarCrewDot">DOT #</label><input id="fiveStarCrewDot" maxlength="60"></div>
+        </div>
+        <p class="helper">Loads use the truck selected from Foreman → Resources, not these profile fields.</p>
+        <label for="fiveStarCrewAddress">Address</label><input id="fiveStarCrewAddress" type="text" autocomplete="street-address">
+        <label for="fiveStarCrewPosition">Position</label>
+        <select id="fiveStarCrewPosition" required>
+          <option value="">Select a position</option>
+          <option value="Owner">Owner</option>
+          <option value="Lawn Care">Lawn Care</option>
+          <option value="SOD">SOD</option>
+          <option value="Truck Driver">Truck Driver</option>
+        </select>
+        <div id="fiveStarCrewCommentSection" class="hidden"><label for="fiveStarCrewComment">Comment</label><textarea id="fiveStarCrewComment" rows="3"></textarea></div>
+        <div id="fiveStarCrewAccessSettings">
+          <label class="check-row"><input id="fiveStarCrewAdminRequested" type="checkbox"> <span>Admin privileges</span></label>
+          <p class="helper">This checkbox records the intended privilege; section access is controlled below.</p>
+          <fieldset>
+            <legend>Allowed sections</legend>
+            <label class="check-row"><input type="checkbox" data-five-star-section="Crew"> <span>Crew</span></label>
+            <label class="check-row"><input type="checkbox" data-five-star-section="Lawn-Care"> <span>Lawn-Care</span></label>
+            <label class="check-row"><input type="checkbox" data-five-star-section="Load Log"> <span>Load Log / Add Load</span></label>
+            <label class="check-row"><input type="checkbox" data-five-star-section="Reports"> <span>Reports (not set up yet)</span></label>
+            <label class="check-row"><input type="checkbox" data-five-star-section="Financials"> <span>Financials</span></label>
+          </fieldset>
+          <label for="fiveStarCrewUsername">Crew username</label><input id="fiveStarCrewUsername" type="text" minlength="3" maxlength="32" pattern="[A-Za-z0-9._-]{3,32}" autocomplete="off">
+          <label for="fiveStarCrewPin">Four-digit PIN</label><input id="fiveStarCrewPin" type="password" inputmode="numeric" pattern="[0-9]{4}" maxlength="4" autocomplete="new-password">
+          <p class="helper">To create a login, enter a username and PIN. For an existing login, leave the PIN blank to keep it.</p>
+        </div>
+        <p id="fiveStarCrewFormError" class="five-star-auth-error hidden" role="alert"></p>
+        <div class="crew-edit-actions"><button id="saveFiveStarCrew" class="button button-primary" type="submit">Save Profile</button><button id="cancelFiveStarCrew" class="button button-secondary" type="button">Cancel</button></div>
+      </form>
+    </section>
+
+    <section id="fiveStarFinancialScreen" class="screen hidden">
+      <div class="section-heading">
+        <div><div class="eyebrow">FIVE STAR LAWN CARE</div><h2>Financials</h2></div>
+        <button id="backFromFiveStarFinancials" class="button button-secondary" type="button">Back to Foreman</button>
+      </div>
+      <div class="panel financial-controls">
+        <div class="two-column">
+          <div><label for="financialDateFrom">Scheduled from (optional)</label><input id="financialDateFrom" type="date"></div>
+          <div><label for="financialDateTo">Scheduled through (optional)</label><input id="financialDateTo" type="date"></div>
+        </div>
+        <div class="report-actions">
+          <button id="refreshFiveStarFinancials" class="button button-secondary" type="button">Refresh</button>
+          <button id="printFiveStarFinancials" class="button button-primary" type="button" disabled>Print / Save as PDF</button>
+        </div>
+        <p id="financialStatus" class="helper" role="status" aria-live="polite"></p>
+      </div>
+      <div id="fiveStarFinancialReport"></div>
+    </section>
+
+    <section id="fiveStarLawnScreen" class="screen hidden">
+      <div class="section-heading">
+        <div><div class="eyebrow">FIVE STAR LAWN CARE</div><h2 id="fiveStarLawnTitle">Lawn-Care Properties</h2></div>
+        <button id="backFromFiveStarLawn" class="button button-secondary" type="button">Back to Admin</button>
+      </div>
+      <div class="panel">
+        <div class="section-heading">
+          <h3>Customer profiles</h3>
+          <button id="refreshLawnProperties" class="button button-secondary" type="button">Refresh</button>
+        </div>
+        <button id="showLawnPropertyForm" class="button five-star-crew-add" type="button">+ Add Property</button>
+        <p id="lawnPropertiesStatus" class="helper" role="status" aria-live="polite"></p>
+        <div id="lawnPropertyList" class="lawn-table-wrap"></div>
+      </div>
+      <form id="lawnPropertyForm" class="panel hidden">
+        <h3 id="lawnPropertyFormHeading">Add customer profile</h3>
+        <label for="lawnPropertyPid">PID #</label>
+        <input id="lawnPropertyPid" type="text" inputmode="numeric" pattern="[0-9]{6}" maxlength="6" required aria-describedby="lawnPropertyPidHelp">
+        <p id="lawnPropertyPidHelp" class="helper">Enter a unique six-digit PID. Existing nine-digit PIDs must be changed to save the profile.</p>
+        <label for="lawnPropertyType">Property category</label>
+        <select id="lawnPropertyType" required>
+          <option value="">Select a category</option>
+          <option value="Lawn Care">Lawn Care</option>
+          <option value="Haul">Haul</option>
+        </select>
+        <div class="two-column">
+          <div><label for="lawnOwner">Name</label><input id="lawnOwner" type="text" required></div>
+          <div><label for="lawnPhone">Phone number</label><input id="lawnPhone" type="tel" autocomplete="tel" required></div>
+        </div>
+        <label for="lawnEmail">Email (optional)</label><input id="lawnEmail" type="email" autocomplete="email">
+        <label for="lawnAddress">Address</label><input id="lawnAddress" type="text" autocomplete="street-address" required>
+        <label for="lawnPropertyNotes">Property notes (optional)</label><textarea id="lawnPropertyNotes" rows="3"></textarea>
+        <section id="lawnPropertyComments" class="hidden" aria-label="Property comments">
+          <h3>Property comments</h3>
+          <label for="lawnPropertyComment">Add a comment (250 words maximum)</label>
+          <textarea id="lawnPropertyComment" rows="3" maxlength="10000" aria-describedby="lawnPropertyCommentCount"></textarea>
+          <p id="lawnPropertyCommentCount" class="helper">0 / 250 words</p>
+          <button id="postLawnPropertyComment" class="button button-secondary" type="button" disabled>Post comment</button>
+          <button id="refreshLawnPropertyComments" class="button button-secondary" type="button">Refresh comments</button>
+          <p id="lawnPropertyCommentStatus" class="helper" role="status" aria-live="polite"></p>
+          <div id="lawnPropertyCommentList"></div>
+        </section>
+        <p id="lawnPropertyFormError" class="five-star-auth-error hidden" role="alert"></p>
+        <div class="crew-edit-actions"><button id="saveLawnProperty" class="button button-primary" type="submit">Save Profile</button><button id="cancelLawnProperty" class="button button-secondary" type="button">Cancel</button></div>
+        <button id="lawnProfileAddWork" class="button lawn-add-work hidden" type="button">Add Work</button>
+      </form>
+      <section id="lawnWorkHistory" class="panel hidden" aria-label="Customer work history"></section>
+      <form id="lawnWorkForm" class="panel hidden">
+        <h3 id="lawnWorkFormHeading">Add work detail</h3>
+        <label for="lawnWorkInvoiceNumber">Invoice number</label>
+        <input id="lawnWorkInvoiceNumber" type="text" value="Assigned when saved" readonly aria-describedby="lawnWorkInvoiceHelp">
+        <p id="lawnWorkInvoiceHelp" class="helper">An invoice number is assigned automatically when the work detail is saved.</p>
+        <label for="lawnWorkDescription">Work to be done (50 words maximum)</label>
+        <textarea id="lawnWorkDescription" rows="3" required></textarea><div id="lawnWorkWordCount" class="character-count">0 / 50 words</div>
+        <div class="two-column">
+          <div><label for="lawnWorkScheduled">Date scheduled</label><input id="lawnWorkScheduled" type="date" required></div>
+          <div><label for="lawnWorkFinished">Date finished (optional)</label><input id="lawnWorkFinished" type="date"></div>
+        </div>
+        <label for="lawnWorkCrew1">Assigned crew member 1 (required)</label><select id="lawnWorkCrew1" required></select>
+        <label for="lawnWorkCrew2">Assigned crew member 2 (optional)</label><select id="lawnWorkCrew2"></select>
+        <label for="lawnWorkCrew3">Assigned crew member 3 (optional)</label><select id="lawnWorkCrew3"></select>
+        <div class="two-column">
+          <div><label for="lawnWorkPaymentStatus">Payment status</label><select id="lawnWorkPaymentStatus">
+            <option value="">Not set</option>
+            <option value="unpaid">Unpaid</option>
+            <option value="paid">Paid</option>
+          </select></div>
+          <div><label for="lawnWorkAmountDue">Amount Due</label><input id="lawnWorkAmountDue" type="number" inputmode="decimal" min="0" max="9999999999.99" step="0.01" placeholder="0.00"></div>
+        </div>
+        <label for="lawnWorkComment">Add comment (optional)</label><textarea id="lawnWorkComment" rows="3"></textarea>
+        <p id="lawnWorkFormError" class="five-star-auth-error hidden" role="alert"></p>
+        <div class="crew-edit-actions"><button id="saveLawnWork" class="button button-primary" type="submit">Save Work Detail</button><button id="cancelLawnWork" class="button button-secondary" type="button">Cancel</button></div>
+      </form>
+    </section>
+
+    <section id="fiveStarLoadScreen" class="screen hidden">
+      <div class="section-heading">
+        <div><div class="eyebrow">FIVE STAR LAWN CARE</div><h2>Load Log</h2></div>
+        <button id="backFromFiveStarLoad" class="button button-secondary" type="button">Back to Admin</button>
+      </div>
+      <div class="panel">
+        <button id="refreshFiveStarLoads" class="button button-secondary" type="button">Refresh</button>
+        <p id="fiveStarLoadsStatus" class="helper" role="status" aria-live="polite"></p>
+        <div id="fiveStarLoadsList" class="lawn-table-wrap"></div>
+      </div>
+    </section>
+
+    <section id="fiveStarLoadHistoryScreen" class="screen hidden">
+      <div class="section-heading">
+        <div><div class="eyebrow">FIVE STAR LAWN CARE</div><h2>Load History</h2></div>
+        <button id="backFromFiveStarLoadHistory" class="button button-secondary" type="button">Back to Admin</button>
+      </div>
+      <div class="panel">
+        <p class="helper">Each driver has a box with loads grouped by PID. A load appears under both PIDs when its pickup and drop-off PIDs differ. Older loads without a pickup time use their submitted time.</p>
+        <label for="fiveStarLoadHistoryDate">Pickup date</label>
+        <input id="fiveStarLoadHistoryDate" type="date" required>
+        <div class="crew-edit-actions"><button id="refreshFiveStarLoadHistory" class="button button-secondary" type="button">Refresh</button></div>
+        <p id="fiveStarLoadHistoryStatus" class="helper" role="status" aria-live="polite"></p>
+      </div>
+      <div id="fiveStarLoadHistoryList" class="five-star-history-grid"></div>
+      <div id="fiveStarLoadHistoryPrint" class="hidden"></div>
+    </section>
+
+    <section id="fiveStarAddLoadScreen" class="screen hidden">
+      <div class="section-heading">
+        <div><div class="eyebrow">FIVE STAR LAWN CARE</div><h2>Add Load</h2></div>
+        <button id="backFromFiveStarAddLoad" class="button button-secondary" type="button">Back</button>
+      </div>
+      <form id="fiveStarAddLoadForm" class="panel">
+        <p class="helper">The driver comes from your Five Star crew sign-in. Select a truck to fill in its DOT number.</p>
+        <div class="two-column">
+          <div><label for="fiveStarLoadDriver">Driver</label><input id="fiveStarLoadDriver" readonly></div>
+          <div><label for="fiveStarLoadTruck">Truck #</label><select id="fiveStarLoadTruck" required disabled><option value="">Loading trucks...</option></select></div>
+        </div>
+        <label for="fiveStarLoadDot">DOT #</label><input id="fiveStarLoadDot" readonly>
+        <p id="fiveStarLoadDriverStatus" class="helper" role="status" aria-live="polite"></p>
+        <fieldset id="fiveStarLoadFields" disabled>
+          <label for="fiveStarLoadPickup">Pickup destination</label>
+          <select id="fiveStarLoadPickup" required><option value="">Loading properties...</option></select>
+          <label for="fiveStarPickupTime">Pickup time</label>
+          <div class="stamp-row"><input id="fiveStarPickupTime" type="datetime-local" required><button id="fiveStarStampPickup" class="button button-secondary" type="button">Set to Now</button></div>
+          <label for="fiveStarLoadProperty">Drop-off destination</label>
+          <select id="fiveStarLoadProperty" required><option value="">Loading properties...</option></select>
+          <label for="fiveStarDropoffTime">Drop-off time</label>
+          <div class="stamp-row"><input id="fiveStarDropoffTime" type="datetime-local" required><button id="fiveStarStampDropoff" class="button button-secondary" type="button">Set to Now</button></div>
+          <label for="fiveStarLoadResource">Material hauled</label>
+          <select id="fiveStarLoadResource" required><option value="">Loading materials...</option></select>
+        </fieldset>
+        <p id="fiveStarLoadPropertyStatus" class="helper" role="status" aria-live="polite"></p>
+        <div class="crew-edit-actions">
+          <button id="saveFiveStarLoad" class="button button-primary" type="submit" disabled>Submit Load</button>
+          <button id="refreshFiveStarLoadProperties" class="button button-secondary" type="button">Refresh destinations</button>
+        </div>
+      </form>
+    </section>
+
+    <section id="fiveStarTodayLoadsScreen" class="screen hidden">
+      <div class="section-heading">
+        <div><div class="eyebrow">FIVE STAR LAWN CARE</div><h2>Today's Loads</h2></div>
+        <button id="backFromFiveStarTodayLoads" class="button button-secondary" type="button">Back</button>
+      </div>
+      <div class="panel">
+        <p class="helper">Your loads submitted today, using this device's local day.</p>
+        <label for="fiveStarTodayPid">Filter by pickup or drop-off PID</label>
+        <select id="fiveStarTodayPid"><option value="">All PIDs</option></select>
+        <div class="crew-edit-actions"><button id="refreshFiveStarTodayLoads" class="button button-secondary" type="button">Refresh</button><button id="printFiveStarTodayLoads" class="button button-primary" type="button" disabled>Print / Save as PDF</button></div>
+        <p id="fiveStarTodayLoadsStatus" class="helper" role="status" aria-live="polite"></p>
+        <div id="fiveStarTodayLoadsReport"></div>
+      </div>
+    </section>
+
+  </main>
+
+  <div id="toast" class="toast" role="status" aria-live="polite"></div>
+  <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
+  <script src="five-star-config.js"></script>
+  <script src="dirtworks-config.js"></script>
+  <script src="app.js?v=20261123-five-star-load-history"></script>
+</body>
+</html>

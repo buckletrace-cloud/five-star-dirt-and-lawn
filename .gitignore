@@ -1,0 +1,9 @@
+﻿.vs/
+.netlify/
+supabase/.vs/
+supabase/.temp/
+supabase/.branches/
+node_modules/
+.env
+.env.*
+*.log

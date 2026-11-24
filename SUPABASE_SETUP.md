@@ -1,0 +1,145 @@
+# Supabase setup
+
+Dirtworks and Five Star use separate Supabase projects.
+
+When a browser tab remains open, switching apps or temporarily losing the connection does not intentionally sign out the user or clear the current entry. The app shows an offline message and does not submit forms while the device reports no connection; after reconnecting, review and submit them manually. Refreshing load choices preserves entered values, including after a failed refresh. Browser reloads, tab closure, or a phone discarding the page can still end the in-memory session and erase unsaved entries; the app is not an offline queue.
+
+## Dirtworks foreman (separate setup)
+
+Use a separate Dirtworks Supabase project, not the Five Star project. The app rejects the configured Five Star project URL for Dirtworks.
+
+1. Run `supabase/dirtworks_foreman.sql` in the Dirtworks project's SQL Editor.
+2. In **Authentication → Users**, create a Dirtworks foreman account with a dedicated email and strong password. Confirm the email if needed. Do not put passwords or service-role keys in browser files or chat.
+3. Copy the account's UUID from the Users list. In the Dirtworks SQL Editor, run:
+
+   ```sql
+   insert into public.dirtworks_foremen (user_id)
+   values ('PASTE-FOREMAN-USER-UUID-HERE'::uuid);
+   ```
+
+4. Put the Dirtworks project URL and its public publishable (or legacy anon) key in `dirtworks-config.js`. Open the app over HTTP/HTTPS and select Dirtworks → Foreman. Reloading signs the foreman out.
+
+After the foreman setup, run `supabase/dirtworks_crew_resources.sql` in the Dirtworks SQL Editor. Foremen can add, view and edit trucks under Equipment Management → Trucks, and crew members under Crew Management. A crew member's truck is optional; its current DOT number comes from the selected truck. Comments are edited only from the crew member's View screen. Only authorized Dirtworks foremen can access these records.
+
+Run `supabase/dirtworks_equipment.sql` after the foreman setup to enable the Equipment and Miscellaneous lists in Equipment Management. Each item has a name and is visible only to authorized Dirtworks foremen.
+
+Run `supabase/dirtworks_truck_details.sql` after the crew and resources setup. Trucks can record make, model and license plate, and foremen can add service comments of up to 250 words. Comments are shown in the truck's View screen with the signed-in user's email and server timestamp. Existing trucks retain their existing numbers and have blank new fields until edited.
+
+Run `supabase/dirtworks_equipment_details.sql` after the equipment setup. Equipment and Miscellaneous items can record type, brand, model and serial number, with the same dated, user-attributed service comments. Existing item names become their equipment types, and the new details remain blank until edited.
+
+Run `supabase/dirtworks_properties.sql` after the foreman setup. Property PIDs are unique six-digit strings, including leading zeroes. Only explicitly designated property admins can create properties or change PIDs; authorized foremen can view properties, edit their other details, and post comments of up to 250 words. Posted comments appear in the property's View section with the author's user ID and server date and time. An admin must also have foreman access to sign in. To designate an account, run this in the Dirtworks SQL Editor using its user UUID:
+
+```sql
+insert into public.dirtworks_property_admins (user_id)
+values ('PASTE-ADMIN-USER-UUID-HERE'::uuid);
+```
+
+Run `supabase/dirtworks_property_form_comments.sql` after `dirtworks_properties.sql` to allow a comment to be saved atomically with a new or edited property. Previous comments are also displayed in the edit form.
+
+Run `supabase/dirtworks_property_status.sql` after `dirtworks_properties.sql` to enable the Not set status alongside Active and Unactive.
+
+Run `supabase/dirtworks_crew_login.sql` after the crew and property setup. Each account can be linked to only one profile. Existing linked email accounts can continue to use the crew sign-in's email option.
+
+For admin-created username/PIN sign-in, apply `supabase/dirtworks_crew_pin.sql` in the Dirtworks project, set the Edge Function secret `DIRTWORKS_PIN_PEPPER` to a securely generated random value of at least 32 characters, and deploy `supabase/functions/dirtworks-crew-auth/index.ts` as `dirtworks-crew-auth` with gateway JWT verification disabled. The function checks the admin session itself for account management. Keep the pepper private and backed up; changing it invalidates existing PINs. Never put it or a service-role key in browser files or chat.
+
+An admin can open a crew profile's View section and create or update its unique username and four-digit PIN. Existing linked accounts retain their identity and log history; admin and foreman accounts cannot use PIN sign-in. Leave an existing PIN blank to keep it. PINs are salted and hashed with a server-only pepper, and login attempts are rate-limited. Four-digit PINs have limited entropy: avoid reuse and protect project access. Resetting a PIN prevents new sign-ins with the old PIN but does not sign out an existing session. To revoke crew data access immediately, remove the corresponding row from `dirtworks_crew_accounts` in the Dirtworks SQL Editor; this also removes its PIN credentials.
+
+Linked crew members can sign in and choose Log Load or Operator regardless of their profile category. Operator provides a basic notes-based log. Only the linked account can read its own logs; designated admins with foreman access can read all crew logs from crew profiles. The database enforces this access and derives log ownership from the signed-in account.
+
+Run `supabase/dirtworks_crew_assignments.sql` after crew sign-in and equipment details. Assign an optional truck and equipment resource in each crew profile; their current details are captured in new logs when saved, so later assignment changes do not alter historical logs.
+
+Run `supabase/dirtworks_materials.sql` after the foreman and crew login scripts. Foremen can add, view and edit materials under Resources. Then run `supabase/dirtworks_load_logs.sql` after crew assignments, property setup and materials; re-run it after upgrading an existing load setup. Log Load shows the signed-in driver and assigned truck, linked pickup and drop-off PID/destination selectors, editable dates and times with Set to Now buttons, and a material dropdown populated from Resources. Only Active properties are selectable. The load stores snapshots of the driver, destinations, material and assigned resources; renaming a material does not change older loads. Existing notes-based load logs remain visible.
+
+In Foreman → Load History, designated admins can review detailed loads by their device's local pickup date, grouped by driver and PID. A load appears under both pickup and drop-off PIDs if they differ; each driver/PID group has its own Print / Save as PDF button. Earlier notes-only loads remain visible in crew profiles. The preview button does not sign in or access company data.
+
+## Five Star Admin (separate setup)
+
+The Five Star Admin login uses Supabase email and password, separate from Dirtworks.
+
+Use the separate Five Star Supabase project; its browser configuration is separate from `dirtworks-config.js`.
+
+1. In the chosen Supabase project's **SQL Editor**, run `supabase/five_star_admin.sql`. This creates a separate Admin-access table with Row Level Security and permits only one Five Star Admin.
+2. In **Authentication → Users**, add the Admin using a dedicated email address and a strong password. Confirm the user's email as part of setup if the dashboard offers that option. Do not share the password or any service-role key in chat or browser files.
+3. Copy that user's UUID from the Users list. In the SQL Editor, run the following query, replacing only the placeholder with that UUID:
+
+   ```sql
+   insert into public.five_star_admins (user_id)
+   values ('PASTE-ADMIN-USER-UUID-HERE'::uuid);
+   ```
+
+   The table allows only one Admin. If an Admin is already assigned, the insert fails rather than replacing that person. Change an assignment deliberately in the SQL Editor if needed.
+4. Configure `five-star-config.js` with that project's URL and public publishable (or legacy anon) key. Open the app on HTTP/HTTPS, select **Five Star → Sign In → Admin Sign In**, and sign in with the dedicated email and password. Reloading the page signs this Admin out.
+
+This setup creates the login and Admin authorization only; it does not deploy the site or create the business tables below.
+
+### Five Star lawn-care properties
+
+After the Five Star Admin setup, run `supabase/five_star_lawn_care.sql` in the Five Star project's SQL Editor when ready. Re-run the updated script if it was previously applied; it adds customer profile fields and work payment fields without deleting existing data. Existing work has no payment status or amount until an Admin sets them. An Admin can add and edit customer profiles and work details, including recording completion later. Crew access requires the separate setup below.
+
+The Lawn-Care menu lists only properties categorized as Lawn Care. The Admin's Foreman → Manage Properties view retains all property categories so Haul and uncategorized properties can still be managed.
+
+After `five_star_crew_auth.sql` and `five_star_property_categories.sql`, apply `supabase\five_star_property_comments.sql` in the Five Star project. The Admin and crew with Lawn-Care access can open a saved property and post dated, attributed comments of up to 250 words. Crew comments are limited to Lawn Care properties; the Admin can comment on any category. The app displays an error if this script has not been applied.
+
+New work defaults to Not set. The customer list shows Unpaid if any work is unpaid, Paid if all work is paid, and Not set if there is no work or any remaining work has no status.
+
+After setting up crew sign-in below, run `supabase/five_star_work_order_updates.sql` in the Five Star SQL Editor. Work orders require one to three distinct crew members. Existing orders remain unassigned until edited; earlier comments are preserved as unattributed history. New comments record the signed-in user and time. Crew members see their own unfinished orders scheduled for the current local day in Today's to-dos, even if they have no Lawn-Care section access.
+
+After the Admin, lawn-care and crew-auth scripts, run `supabase/five_star_property_pids.sql` in the Five Star SQL Editor. This initial setup assigns unique random nine-digit PIDs to existing properties. The editable PID migration below replaces automatic assignment for new properties.
+
+Then run `supabase/five_star_loads.sql` followed by `supabase/five_star_load_details.sql` in the Five Star SQL Editor. Re-run the updated load-details script even if it was previously applied, and after re-running the crew or load setup scripts. Grant drivers Load Log access in Crew. The Admin's Load Log shows all submitted loads. Crew's Today's Loads shows only their own loads submitted during the device's current local day; filter by either pickup or drop-off PID and use Print / Save as PDF for that view. Earlier destination-only loads remain visible with missing details marked as not recorded. If a save cannot be confirmed, retry the same load in the current session or check the Admin Load Log before submitting another.
+
+Run `supabase/five_star_load_history.sql` after the load-details script. The Five Star Admin's Load History bubble shows loads for a selected pickup date, using each device's local day, in a grid with one box per driver. Inside each box, loads are grouped by PID. A load appears under both PIDs when its pickup and drop-off PIDs differ. Older loads without a pickup time use their submitted time. Each PID has its own Print / Save as PDF button. The driver print button prints each PID on a separate page. Load History is Admin-only and is not a crew permission.
+
+Run `supabase/five_star_fleet.sql` after the load-details script, and re-run it after re-running load details. The Five Star Admin can add and edit trucks and equipment under Foreman → Resources. Each truck needs a truck number and DOT number. Crew with Load Log access select a Five Star truck on each load; its DOT number fills automatically, and the signed-in crew profile supplies the driver. Truck and DOT numbers are recorded with the load even if the truck is edited later.
+
+Run `supabase/five_star_materials.sql` after the load-details script, and re-run it after re-running load details. It adds Topsoil, Rock and Trash to Five Star's separate material list on initial setup. The Admin can add or edit materials under Foreman → Resources. Each submitted load records the selected material; editing a material does not change older loads.
+
+Run `supabase/five_star_property_categories.sql` after the property PID and load-details scripts, and re-run it after re-running the lawn-care or property PID scripts. Manage Properties groups entries as Lawn Care, Haul, or Not categorized. Existing properties stay Not categorized until edited; select Haul for each property that should appear as a pickup or drop-off destination. Only Haul properties are accepted for new loads, while earlier loads remain visible.
+
+Run `supabase/five_star_editable_pids.sql` after the property PID and load-details scripts, and re-run it after re-running the lawn-care or load-details scripts. The property form requires a unique six-digit PID, including leading zeroes, on creation and editing. Existing nine-digit PIDs stay unchanged until a profile is edited and assigned a six-digit PID. Load reports retain the PID recorded before a change; historical loads are initialized with their current property PIDs when this script first runs.
+
+### Five Star crew profiles
+
+Run `supabase/five_star_crew.sql` in the Five Star project's SQL Editor after the Admin setup. The Admin privileges checkbox records an intended permission only and does not grant access; the Admin assigns section access separately on each crew profile.
+
+### Customer messages and quotes
+
+After the Admin and crew scripts, run `supabase/five_star_customer_requests.sql` in the Five Star project's SQL Editor. Customers can submit messages and quote requests, and only the Five Star Admin can read them under Foreman in the Messages and Quotes screens. These forms do not send email or text notifications. They accept up to 250 words and are publicly accessible; deploy abuse protection such as rate limiting before exposing the site publicly.
+
+Re-run that script if it was applied before photo support was added. Quotes may include up to three JPEG, PNG or WebP photos of at most 2 MiB each. Photos are stored with the quote in the database, count toward database storage, and are visible only to the Five Star Admin.
+
+Re-run the same script after adding read-status support. Admins can mark requests read or unread and use Create Customer to prefill a lawn-care profile; saving it requires review and an address.
+
+After Admin sign-in, the Quotes and Messages shortcuts show unread counts from the database. Counts refresh every 30 seconds and when the page becomes visible; they update after a read status is saved. These are in-app alerts, not email, text, or background notifications.
+
+The Owner position is available in Crew after the script is applied. Edit Mark Morgan's existing profile to select Owner, or add his profile if needed. This is a profile category, not an automatic login or permission change.
+
+### Five Star crew sign-in
+
+This requires a server-side Edge Function; running SQL alone is not enough. Keep these steps in the **Five Star** project, never the Dirtworks project.
+
+1. Apply `supabase/five_star_crew_auth.sql` in the Five Star SQL Editor after the Admin, crew, and lawn-care scripts. Reapply it if the other scripts are rerun. It preserves existing data and enforces crew section permissions.
+2. In the Five Star project's **Edge Functions → Secrets**, set a secret named `FIVE_STAR_PIN_PEPPER` to a securely generated random value of at least 32 characters. Keep it private and backed up; changing it invalidates existing crew PINs, which must then be reset by the Admin. Never put it in browser files or chat.
+3. Deploy `supabase/functions/five-star-crew-auth/index.ts` to the Five Star project as `five-star-crew-auth` with gateway JWT verification disabled (the function validates the Admin session itself for provisioning). For example, with the Supabase CLI installed and authenticated, run `supabase functions deploy five-star-crew-auth --project-ref FIVE_STAR_PROJECT_REF --no-verify-jwt`, replacing the placeholder with the Five Star project reference. Supabase supplies `SUPABASE_URL` and its project keys; the function supports both its newer publishable/secret key environment variables and legacy anon/service-role variables.
+4. In Five Star Admin → Crew, add or edit a profile and enter a unique username and four-digit PIN. Choose its allowed sections; existing and new profiles default to Lawn-Care. A crew member with Lawn-Care access can use the same customer, work history, and payment controls as the Admin. Crew access permits editing crew profiles, but only the Admin can change section permissions or create/reset logins. Crew with Load Log access can submit loads after the load scripts are applied; Reports are not set up. Leave the PIN blank when editing an existing login to keep it. Existing six-digit PINs continue working until reset to four digits. Crew should sign out and back in to see permission changes; revocations are enforced immediately. Reloading the page signs the current user out.
+5. Apply `supabase/five_star_work_order_updates.sql` as described above before using work orders or crew to-dos.
+
+PINs are salted and hashed with a server-only pepper, and sign-in attempts are rate-limited. Four-digit PINs have limited entropy; protect the pepper, restrict access to the project, and avoid reusing PINs. Redeploy the crew authentication function after changing its code.
+Resetting a PIN prevents new sign-ins with the old PIN, but does not immediately sign out an existing crew session. To immediately remove a crew member's data access, remove that member's row from `five_star_crew_accounts` in the Five Star SQL Editor; their login will need to be provisioned again.
+
+### Five Star financials
+
+After the preceding scripts, apply `supabase/five_star_financials.sql` in the Five Star SQL Editor. Only the Admin and crew granted the Financials section can use the financial summary. The optional date range uses work scheduled dates, not payment dates. Totals sum recorded work-order amounts marked Paid or Unpaid; they are not verified payments and the printable summary is not a tax form or invoice. Missing amounts are counted separately. Customer lists apply the same combined-status rules as the customer grid to the selected date range and omit Not set customers.
+
+The Admin opens Financials and the not-yet-configured Reports from Foreman. Crew members with those assigned sections retain their menu access.
+
+### Five Star invoice lookup
+
+After the Admin, lawn-care, crew-auth and work-order scripts, run `supabase/five_star_invoices.sql` in the Five Star SQL Editor. Existing work orders are assigned invoice numbers in creation order; new work orders receive the next number automatically. Numbers display as `0001` through `9999`, are not reused, and invoice allocation stops when the four-digit range is exhausted. Re-running the script preserves assigned numbers. Work orders cannot be created if allocation has reached its limit.
+
+The Five Star Admin can view invoice numbers and recorded payment statuses in Foreman → Invoices.
+
+Invoice lookup requires the customer's verified email to match the email on the customer profile. Enable email sign-in and sign-up in Supabase Auth, and include `{{ .Token }}` in both the signup and magic-link email templates so customers receive a numeric code. Configure production email delivery and appropriate Auth rate limits or CAPTCHA before making lookup public. Email verification may create a Supabase Auth user for a customer; invoice sessions are separate from Admin and crew sessions.
+
+Lookup shows the recorded amount and status, which are not verified payments. There is no payment processor or online payment collection configured.
+
