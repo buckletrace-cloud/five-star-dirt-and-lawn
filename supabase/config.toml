@@ -6,3 +6,8 @@ verify_jwt = false
 
 [functions.bbb-owner-access]
 verify_jwt = false
+
+# Central BBB owner authentication lives in the Five Star project.
+[auth]
+site_url = "https://bbblogistics.org"
+additional_redirect_urls = ["https://bbblogistics.org/?page=bbb-reset"]

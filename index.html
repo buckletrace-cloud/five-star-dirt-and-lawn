@@ -56,9 +56,27 @@
         <label for="bbbOwnerPassword">Password</label>
         <input id="bbbOwnerPassword" type="password" autocomplete="current-password" required>
         <p id="bbbOwnerAuthError" class="five-star-auth-error hidden" role="alert"></p>
+        <p id="bbbOwnerResetStatus" class="helper" role="status" aria-live="polite"></p>
+        <button id="bbbOwnerForgotPassword" class="button button-secondary" type="button">Forgot Password?</button>
         <div class="auth-actions">
           <button id="backFromBbbOwnerAuth" class="button button-secondary" type="button">Back</button>
           <button id="bbbOwnerAuthSubmit" class="button button-primary" type="submit">Sign In</button>
+        </div>
+      </form>
+    </section>
+
+    <section id="bbbOwnerResetScreen" class="screen hidden">
+      <div class="intro"><h2>Reset BBB Owner Password</h2><p>Choose a new password for your main BBB Sign In. Keep it private.</p></div>
+      <form id="bbbOwnerResetForm" class="panel auth-panel">
+        <p id="bbbOwnerRecoveryStatus" class="helper" role="status" aria-live="polite"></p>
+        <label for="bbbOwnerNewPassword">New password (at least 12 characters)</label>
+        <input id="bbbOwnerNewPassword" type="password" minlength="12" autocomplete="new-password" required disabled>
+        <label for="bbbOwnerConfirmPassword">Confirm new password</label>
+        <input id="bbbOwnerConfirmPassword" type="password" minlength="12" autocomplete="new-password" required disabled>
+        <p id="bbbOwnerRecoveryError" class="five-star-auth-error hidden" role="alert"></p>
+        <div class="auth-actions">
+          <button id="bbbOwnerResetBack" class="button button-secondary" type="button">Back to Sign In</button>
+          <button id="bbbOwnerResetSubmit" class="button button-primary" type="submit" disabled>Save New Password</button>
         </div>
       </form>
     </section>
@@ -968,7 +986,7 @@
   <script src="five-star-config.js"></script>
   <script src="dirtworks-config.js"></script>
   <script src="https://cdn.jsdelivr.net/npm/qrcode-generator@1.4.4/qrcode.js"></script>
-  <script src="app.js?v=20261124-company-management"></script>
+  <script src="app.js?v=20261124-owner-password-recovery"></script>
   <script src="owner-dashboard.js?v=20261124-company-management"></script>
 </body>
 </html>

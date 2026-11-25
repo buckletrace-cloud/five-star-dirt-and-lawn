@@ -19,6 +19,7 @@ let bbbOwnerCompany = "";
 let bbbOwnerBusy = false;
 let bbbOwnerCleanupFailed = false;
 let bbbOwnerAuthEpoch = 0;
+let bbbOwnerRecoveryReady = false;
 const dirtworksConfig = window.DIRTWORKS_SUPABASE_CONFIG || {};
 const dirtworksUrl = String(dirtworksConfig.url || "").replace(/\/+$/, "").toLowerCase();
 const dirtworksSharesProject = Boolean(dirtworksUrl && [fiveStarConfig.url]
@@ -124,7 +125,7 @@ let fiveStarCrewViewEpoch = 0;
 let fiveStarCrewLoadSequence = 0;
 
 const $ = (id) => document.getElementById(id);
-const screens = ["companyScreen", "bbbOwnerAuthScreen", "bbbOwnerScreen", "bbbCompanyDashboardScreen", "groundBreakersScreen", "groundBreakersCrewScreen", "groundBreakersCrewSectionScreen", "groundBreakersForemanScreen", "groundBreakersCrewManagementScreen", "groundBreakersWorkScreen", "groundBreakersSectionScreen", "dirtworksScreen", "dirtworksSignInScreen", "dirtworksCrewHomeScreen", "dirtworksCrewLogScreen", "dirtworksForemanScreen", "dirtworksForemanSectionScreen", "dirtworksLoadHistoryScreen", "dirtworksPropertiesScreen", "dirtworksEquipmentScreen", "dirtworksCrewScreen", "dirtworksResourcesScreen", "fiveStarScreen", "fiveStarContactScreen", "fiveStarInvoiceScreen", "fiveStarLoginScreen", "fiveStarAdminAuthScreen", "fiveStarCrewAuthScreen", "fiveStarAdminScreen", "fiveStarForemanScreen", "fiveStarResourcesScreen", "fiveStarInvoiceListScreen", "fiveStarInboxScreen", "fiveStarCrewScreen", "fiveStarLawnScreen", "fiveStarLoadScreen", "fiveStarLoadHistoryScreen", "fiveStarAddLoadScreen", "fiveStarTodayLoadsScreen", "fiveStarFinancialScreen"];
+const screens = ["companyScreen", "bbbOwnerAuthScreen", "bbbOwnerResetScreen", "bbbOwnerScreen", "bbbCompanyDashboardScreen", "groundBreakersScreen", "groundBreakersCrewScreen", "groundBreakersCrewSectionScreen", "groundBreakersForemanScreen", "groundBreakersCrewManagementScreen", "groundBreakersWorkScreen", "groundBreakersSectionScreen", "dirtworksScreen", "dirtworksSignInScreen", "dirtworksCrewHomeScreen", "dirtworksCrewLogScreen", "dirtworksForemanScreen", "dirtworksForemanSectionScreen", "dirtworksLoadHistoryScreen", "dirtworksPropertiesScreen", "dirtworksEquipmentScreen", "dirtworksCrewScreen", "dirtworksResourcesScreen", "fiveStarScreen", "fiveStarContactScreen", "fiveStarInvoiceScreen", "fiveStarLoginScreen", "fiveStarAdminAuthScreen", "fiveStarCrewAuthScreen", "fiveStarAdminScreen", "fiveStarForemanScreen", "fiveStarResourcesScreen", "fiveStarInvoiceListScreen", "fiveStarInboxScreen", "fiveStarCrewScreen", "fiveStarLawnScreen", "fiveStarLoadScreen", "fiveStarLoadHistoryScreen", "fiveStarAddLoadScreen", "fiveStarTodayLoadsScreen", "fiveStarFinancialScreen"];
 
 function makeId() {
   return typeof crypto !== "undefined" && crypto.randomUUID
@@ -139,6 +140,7 @@ function showScreen(screenId) {
     : screenId === "fiveStarCrewAuthScreen" ? "five-star-crew"
     : screenId === "dirtworksSignInScreen" ? `dirtworks-${dirtworksSignInRole.toLowerCase()}`
     : screenId === "bbbOwnerAuthScreen" ? "bbb-owner"
+    : screenId === "bbbOwnerResetScreen" ? "bbb-reset"
     : "";
   const url = new URL(window.location.href);
   if (page) url.searchParams.set("page", page);
@@ -1674,7 +1676,7 @@ async function callFiveStarCrewAuth(body) {
 
 function setBbbOwnerBusy(busy) {
   bbbOwnerBusy = busy;
-  ["homeButton", "bbbOwnerSignOut", "bbbOwnerAuthSubmit", "backFromBbbOwnerAuth"].forEach(id => $(id).disabled = busy);
+  ["homeButton", "bbbOwnerSignOut", "bbbOwnerAuthSubmit", "backFromBbbOwnerAuth", "bbbOwnerForgotPassword", "bbbOwnerResetBack"].forEach(id => $(id).disabled = busy);
   document.querySelectorAll("[data-bbb-company]").forEach(button => button.disabled = busy);
 }
 
@@ -1696,8 +1698,130 @@ async function verifyBbbOwner() {
 $("bbbOwnerSignIn").addEventListener("click", () => {
   $("bbbOwnerAuthForm").reset();
   $("bbbOwnerAuthError").classList.add("hidden");
+  $("bbbOwnerResetStatus").textContent = "";
   showScreen("bbbOwnerAuthScreen");
   $("bbbOwnerEmail").focus();
+});
+$("bbbOwnerForgotPassword").addEventListener("click", async () => {
+  if (bbbOwnerBusy || bbbOwnerCleanupFailed) return;
+  if (!$("bbbOwnerEmail").reportValidity()) return;
+  setBbbOwnerBusy(true);
+  $("bbbOwnerAuthError").classList.add("hidden");
+  $("bbbOwnerResetStatus").textContent = "";
+  try {
+    if (!bbbOwnerClient) throw new Error("BBB owner sign-in is not configured.");
+    const redirect = new URL(window.location.href);
+    redirect.search = "?page=bbb-reset";
+    redirect.hash = "";
+    const { error } = await bbbOwnerClient.auth.resetPasswordForEmail($("bbbOwnerEmail").value.trim(), {
+      redirectTo: redirect.href
+    });
+    if (error) throw error;
+    $("bbbOwnerResetStatus").textContent = "If this email has an eligible account, a password-reset link has been requested. Check your inbox and spam folder.";
+  } catch (error) {
+    console.error("Could not request BBB owner password recovery.", error);
+    $("bbbOwnerAuthError").textContent = "Could not request a reset email. Check your connection or email delivery setup and try again.";
+    $("bbbOwnerAuthError").classList.remove("hidden");
+  } finally {
+    setBbbOwnerBusy(false);
+  }
+});
+
+async function openBbbOwnerRecovery() {
+  bbbOwnerRecoveryReady = false;
+  ["bbbOwnerNewPassword", "bbbOwnerConfirmPassword", "bbbOwnerResetSubmit"].forEach(id => $(id).disabled = true);
+  const recovery = new URLSearchParams(window.location.hash.slice(1));
+  const cleanUrl = new URL(window.location.href);
+  cleanUrl.hash = "";
+  history.replaceState(history.state, "", cleanUrl);
+  showScreen("bbbOwnerResetScreen");
+  $("bbbOwnerRecoveryStatus").textContent = "Checking your password-reset link...";
+  $("bbbOwnerRecoveryError").classList.add("hidden");
+  setBbbOwnerBusy(true);
+  let hasSession = false;
+  try {
+    if (!bbbOwnerClient || recovery.get("type") !== "recovery" ||
+        !recovery.get("access_token") || !recovery.get("refresh_token")) {
+      throw new Error("This reset link is missing or expired. Return to Sign In and request a new one.");
+    }
+    const { data, error } = await bbbOwnerClient.auth.setSession({
+      access_token: recovery.get("access_token"), refresh_token: recovery.get("refresh_token")
+    });
+    if (error || !data.user) throw new Error("This reset link is invalid or expired. Request a new link.");
+    hasSession = true;
+    await verifyBbbOwner();
+    bbbOwnerRecoveryReady = true;
+    $("bbbOwnerRecoveryStatus").textContent = "Link verified. Enter and confirm your new password.";
+    ["bbbOwnerNewPassword", "bbbOwnerConfirmPassword", "bbbOwnerResetSubmit"].forEach(id => $(id).disabled = false);
+    $("bbbOwnerNewPassword").focus();
+  } catch (error) {
+    console.error("BBB owner password-recovery verification failed.", error);
+    $("bbbOwnerRecoveryStatus").textContent = "";
+    $("bbbOwnerRecoveryError").textContent = error.message || "Could not verify this reset link.";
+    $("bbbOwnerRecoveryError").classList.remove("hidden");
+    if (hasSession) {
+      const { error: cleanupError } = await bbbOwnerClient.auth.signOut({ scope: "local" });
+      if (cleanupError) {
+        console.error("Could not clear an invalid recovery session.", cleanupError);
+        bbbOwnerCleanupFailed = true;
+      }
+    }
+  } finally {
+    setBbbOwnerBusy(false);
+  }
+}
+$("bbbOwnerResetBack").addEventListener("click", async () => {
+  if (bbbOwnerBusy) return;
+  if (bbbOwnerRecoveryReady) {
+    const { error } = await bbbOwnerClient.auth.signOut({ scope: "local" });
+    if (error) {
+      console.error("Could not clear BBB owner password recovery.", error);
+      showToast("Could not end password recovery. Reload before signing in.");
+      return;
+    }
+  }
+  bbbOwnerRecoveryReady = false;
+  $("bbbOwnerResetForm").reset();
+  showScreen("bbbOwnerAuthScreen");
+});
+$("bbbOwnerResetForm").addEventListener("submit", async event => {
+  event.preventDefault();
+  if (bbbOwnerBusy || !bbbOwnerRecoveryReady) return;
+  $("bbbOwnerRecoveryError").classList.add("hidden");
+  const password = $("bbbOwnerNewPassword").value;
+  if (password.length < 12 || password !== $("bbbOwnerConfirmPassword").value) {
+    $("bbbOwnerRecoveryError").textContent = "Use at least 12 characters and enter the same password in both boxes.";
+    $("bbbOwnerRecoveryError").classList.remove("hidden");
+    return;
+  }
+  setBbbOwnerBusy(true);
+  $("bbbOwnerResetSubmit").disabled = true;
+  let passwordSaved = false;
+  try {
+    await verifyBbbOwner();
+    const { error } = await bbbOwnerClient.auth.updateUser({ password });
+    if (error) throw error;
+    passwordSaved = true;
+    const { error: signOutError } = await bbbOwnerClient.auth.signOut({ scope: "local" });
+    if (signOutError) throw signOutError;
+    bbbOwnerRecoveryReady = false;
+    $("bbbOwnerResetForm").reset();
+    showScreen("bbbOwnerAuthScreen");
+    $("bbbOwnerResetStatus").textContent = "Password updated. Sign in using your owner email and new password.";
+  } catch (error) {
+    console.error("BBB owner password update failed.", error);
+    $("bbbOwnerRecoveryError").textContent = passwordSaved
+      ? "Your password was updated, but the recovery session could not be closed. Reload and sign in with your new password."
+      : error.message || "Could not update the password. Check your connection and try again.";
+    $("bbbOwnerRecoveryError").classList.remove("hidden");
+    if (passwordSaved) {
+      bbbOwnerRecoveryReady = false;
+      $("bbbOwnerResetForm").reset();
+    }
+  } finally {
+    setBbbOwnerBusy(false);
+    $("bbbOwnerResetSubmit").disabled = !bbbOwnerRecoveryReady;
+  }
 });
 $("backFromBbbOwnerAuth").addEventListener("click", () => {
   if (bbbOwnerBusy) return;
@@ -3631,6 +3755,12 @@ $("lawnWorkForm").addEventListener("submit", async event => {
 async function returnToCompanyHome() {
   try {
     if (bbbOwnerBusy) return false;
+    if (bbbOwnerRecoveryReady) {
+      const { error } = await bbbOwnerClient.auth.signOut({ scope: "local" });
+      if (error) throw error;
+      bbbOwnerRecoveryReady = false;
+      $("bbbOwnerResetForm").reset();
+    }
     if (bbbOwnerCompany && !canLeaveBbbDashboardEditor()) return false;
     if (dirtworksSaveBusy) {
       showToast("Wait for the Dirtworks save to finish.");
@@ -4653,7 +4783,13 @@ $("shareFiveStarPortal").addEventListener("click", async () => {
 });
 
 const initialPage = new URL(window.location.href).searchParams.get("page");
-if (initialPage === "bbb-owner") showScreen("bbbOwnerAuthScreen");
+window.addEventListener("hashchange", () => {
+  if (!bbbOwnerBusy && !bbbOwnerSignedIn && new URLSearchParams(window.location.hash.slice(1)).get("type") === "recovery") {
+    openBbbOwnerRecovery();
+  }
+});
+if (initialPage === "bbb-reset" || new URLSearchParams(window.location.hash.slice(1)).get("type") === "recovery") openBbbOwnerRecovery();
+else if (initialPage === "bbb-owner") showScreen("bbbOwnerAuthScreen");
 else if (initialPage === "five-star") showScreen("fiveStarScreen");
 else if (initialPage === "five-star-crew") $("fiveStarOpenCrewLogin").click();
 else if (initialPage === "dirtworks-crew" || initialPage === "dirtworks-foreman") {

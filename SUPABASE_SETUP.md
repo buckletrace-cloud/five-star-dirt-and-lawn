@@ -148,6 +148,10 @@ This requires a server-side Edge Function; running SQL alone is not enough. Keep
 PINs are salted and hashed with a server-only pepper, and sign-in attempts are rate-limited. Four-digit PINs have limited entropy; protect the pepper, restrict access to the project, and avoid reusing PINs. Redeploy the crew authentication function after changing its code.
 Resetting a PIN prevents new sign-ins with the old PIN, but does not immediately sign out an existing crew session. To immediately remove a crew member's data access, remove that member's row from `five_star_crew_accounts` in the Five Star SQL Editor; their login will need to be provisioned again.
 
+### BBB owner password recovery
+
+The main BBB Sign In screen includes **Forgot Password?**. The central Five Star project's Auth Site URL must be `https://bbblogistics.org`, with `https://bbblogistics.org/?page=bbb-reset` allowed as a redirect. These fields are declared in `supabase/config.toml`; review `supabase config diff --remote=FIVE_STAR_PROJECT_REF`, then push only to the central Five Star project. Ensure the recovery email template includes `{{ .ConfirmationURL }}` and configure working email delivery. The link opens the owner-only password-reset screen, validates the recovery session and owner membership, and removes tokens from the address bar before verifying them. New passwords require at least 12 characters and confirmation; successful recovery returns to email/password sign-in. Missing, expired or non-owner links cannot use the owner reset form. Two-factor authentication is not configured.
+
 ### BBB company management dashboard
 
 BBB owners open each connected company from their company bubbles. Each company has one management page with list/grid boxes and inline Add/Edit controls for crew/Foremen, properties/customers, trucks, equipment, materials and loads. Five Star also includes work orders, recorded financials, invoices and customer requests. Ordinary company sign-ins retain their existing screens; Ground Breakers is unchanged. Dirtworks work orders, financials and invoices are explicitly marked as not configured.
