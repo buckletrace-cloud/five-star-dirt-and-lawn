@@ -10,7 +10,7 @@ The demo is injected only by this loopback server and is not included in the liv
 
 ## Ground Breakers customer portal (review branch)
 
-The portal is available locally at `http://127.0.0.1:18742/?page=ground-breakers`. Its Sign In button opens a disabled login preview; no accounts can sign in or be provisioned from BBB management yet. Dedicated Ground Breakers authentication, authorization, and BBB-managed account provisioning must be designed, configured, and tested before enabling sign-in.
+The portal is available locally at `http://127.0.0.1:18742/?page=ground-breakers`; the disabled username/password sign-in preview is at `http://127.0.0.1:18742/?page=ground-breakers-login`. Both URLs can be bookmarked and opened directly. Future hosting must serve the site's index at the chosen path while preserving the `page` query parameter. No accounts can sign in or be provisioned from BBB management yet. Dedicated Ground Breakers authentication, authorization, and BBB-managed account provisioning must be designed, configured, and tested before enabling sign-in.
 
 The local contact and quote forms and Foreman inbox use fictional samples only: entered values are discarded when a sample is added or the form is closed, photo contents are never read or uploaded, and only the number of selected photo placeholders is kept until reload. Use fictional information and images. Unread badges, read checkboxes and request details simulate the Five Star flow, but no real notification or delivery occurs. Invoice inputs are a preview only; lookup, verification codes and online payment are unavailable. Outside the loopback preview the inputs are disabled and inbox buttons cannot open samples.
 
