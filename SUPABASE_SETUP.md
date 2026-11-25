@@ -20,7 +20,72 @@ Real operation requires a dedicated, securely configured Ground Breakers service
 
 The review branch contains a disabled-by-default submission route, server-side text and decoded image validation, a Friendly Captcha / Supabase adapter, an authenticated owner/foreman inbox route, and a separately gated form and inbox UI in `ground-breakers-live.js`. They require explicitly supplied server dependencies and frontend configuration; no listener, live configuration, sign-in or delivery is enabled by these files. The fictional preview remains separate. Run `npm ci --prefix server` and `npm test --prefix server` locally; tests use fictional data, fake provider interfaces and a local PostgreSQL-compatible engine, **not** Supabase itself.
 
-`supabase/ground_breakers_contact_preparation.sql` is an **unapplied draft** for dedicated requests, metadata, membership, RLS and upload-attempt journaling. Photos are intended for a private object bucket, not database bytes: the server generates per-attempt keys, journals attempts before upload and finalizes metadata transactionally. Duplicate or failed attempts are cleaned, while an uncertain finalization is left for reconciliation so committed objects are not deleted. `server/ground-breakers-photo-cleanup.mjs` is a callable reconciler, not a running scheduled job; it retains cleanup records and repeats sweeps to handle delayed uploads. Real provider behavior, cleanup ordering, retries, retention and monitoring require independent verification before accepting traffic. Do not apply this draft to the current project.
+`supabase/ground_breakers_contact_preparation.sql` is an **unapplied draft** for dedicated requests, metadata, membership, RLS and upload-attempt journaling. Photos are intended for a private object bucket, not database bytes: the server generates per-attempt keys, journals attempts before upload and finalizes metadata transactionally. Duplicate or failed attempts are cleaned, while an uncertain finalization is left for reconciliation so committed objects are not deleted. `server/ground-breakers-photo-cleanup.mjs` is a callable reconciler, not a running scheduled job; it retains cleanup records and repeats sweeps to handle delayed uploads. Real provider behavior, cleanup ordering, retries, retention and monitoring require independent verification before accepting traffic.
+
+##### Existing project: preparation without website release
+
+The user says Dirt Works is not being used and intends to retire it. The former Dirtworks project's display name is Ground Breakers, but its project identity has not changed and its existing site still points to it. Do not infer that existing users, records, objects, policies, integrations, or backups are disposable. Confirm the exact project in the dashboard and inspect its backup/restore coverage and dependencies first; do not reveal project credentials or customer information. The user chose local testing only, not remote test submissions or a paid staging project.
+
+These are potential **additive** setup actions for the project owner, not evidence that any action has already been performed:
+
+1. In the confirmed project's SQL Editor, run the following read-only inventory. The first result must be empty; any existing Ground Breakers object name requires manual review rather than overwriting it. The second shows existing Storage policies, which may be broad enough to grant access to new buckets. Review those policies and inherited/custom role privileges before proceeding. No records are displayed.
+
+   ```sql
+   select 'relation' as object_type, c.relname as name
+   from pg_catalog.pg_class c join pg_catalog.pg_namespace n on n.oid = c.relnamespace
+   where n.nspname = 'public' and left(c.relname, 16) = 'ground_breakers_'
+   union all
+   select 'function', p.proname
+   from pg_catalog.pg_proc p join pg_catalog.pg_namespace n on n.oid = p.pronamespace
+   where n.nspname = 'public' and left(p.proname, 16) = 'ground_breakers_'
+   order by object_type, name;
+
+   select policyname, roles, cmd, qual, with_check
+   from pg_catalog.pg_policies
+   where schemaname = 'storage' and tablename = 'objects'
+   order by policyname;
+   ```
+
+2. With the project owner's approval, the complete `supabase/ground_breakers_contact_preparation.sql` file can be reviewed and run **once** in the SQL Editor. It creates four new tables, seven functions, and three policies, with RLS and no inbox members; it does not delete or modify existing Dirtworks tables, Auth users, Storage objects or settings. Its transaction should roll back if a statement fails; inspect the error and inventory before retrying, rather than editing around conflicts. Do not grant a legacy account membership merely because it exists.
+3. Verify the resulting schema in the SQL Editor with the read-only queries below: four tables should report RLS enabled, the membership count should be zero, all displayed anonymous privileges should be false, authenticated request/photo SELECT and request `is_read` UPDATE should be true, and authenticated membership/journal access should be false. Authenticated INSERT and DELETE must be false for all four tables. Inspect the displayed routine privileges: anonymous must have no execute; authenticated must have execute only on the two inbox identity/read functions; service role must have execute on the five write/cleanup functions. Also inspect any custom or inherited role grants and RLS policies; these checks alone cannot prove end-to-end authorization.
+
+   ```sql
+   select c.relname, c.relrowsecurity
+   from pg_catalog.pg_class c join pg_catalog.pg_namespace n on n.oid = c.relnamespace
+   where n.nspname = 'public' and c.relname in
+     ('ground_breakers_inbox_members', 'ground_breakers_requests',
+      'ground_breakers_request_photos', 'ground_breakers_photo_attempts')
+   order by c.relname;
+   select count(*) as inbox_members from public.ground_breakers_inbox_members;
+   select t.name, has_table_privilege('anon', t.name, 'SELECT') as anon_select,
+     has_table_privilege('anon', t.name, 'INSERT') as anon_insert,
+     has_table_privilege('anon', t.name, 'UPDATE') as anon_update,
+     has_table_privilege('anon', t.name, 'DELETE') as anon_delete,
+     has_table_privilege('authenticated', t.name, 'SELECT') as authenticated_select,
+     has_table_privilege('authenticated', t.name, 'INSERT') as authenticated_insert,
+     has_table_privilege('authenticated', t.name, 'DELETE') as authenticated_delete,
+     has_column_privilege('authenticated', t.name, t.column_name, 'UPDATE') as authenticated_update_column
+   from (values
+     ('public.ground_breakers_inbox_members', 'role'),
+     ('public.ground_breakers_requests', 'is_read'),
+     ('public.ground_breakers_request_photos', 'object_key'),
+     ('public.ground_breakers_photo_attempts', 'state')
+   ) as t(name, column_name);
+   select p.proname, has_function_privilege('anon', p.oid, 'EXECUTE') as anon_execute,
+     has_function_privilege('authenticated', p.oid, 'EXECUTE') as authenticated_execute,
+     has_function_privilege('service_role', p.oid, 'EXECUTE') as service_execute
+   from pg_catalog.pg_proc p join pg_catalog.pg_namespace n on n.oid = p.pronamespace
+   where n.nspname = 'public' and left(p.proname, 16) = 'ground_breakers_'
+   order by p.proname;
+   select policyname, tablename, roles, cmd, qual, with_check
+   from pg_catalog.pg_policies
+   where schemaname = 'public' and left(tablename, 16) = 'ground_breakers_'
+   order by tablename, policyname;
+   ```
+
+4. A new empty Storage bucket named `ground-breakers-quote-photos` can be created through Storage → New bucket with **Public bucket off**, after reviewing existing policies and pricing/quotas. Do not reuse, rename, empty or change an existing bucket. Inspect its privacy setting and the effective Storage policies; a private flag does not cancel an overly broad policy. No anonymous or authenticated direct object-access policy is needed by this draft: the server checks the request's photo metadata under the caller's RLS identity and then retrieves the object with a server-only credential. Bucket creation by itself neither uploads photos nor proves isolation.
+
+Creating these objects and an empty bucket is additive but still changes the existing project. Reversal would remove the newly created schema or bucket and any data later placed in them; it is not a tested recovery plan. Do not drop legacy data, users or project resources, change Auth settings, provision privileged memberships, configure secrets, expose an endpoint, or deploy the website as part of these steps. If a collision, unexpected privilege or policy is found, stop and investigate. The schema and bucket can be inspected without enabling the feature, but cannot prove the real provider integration, captcha, gateway, scheduled cleanup, authentication bridge or cross-role behavior works; those require the separate decisions and testing below.
 
 Before any enablement, configure and verify a genuinely private Supabase bucket, service-only upload/finalization and cleanup credentials, a durable scheduled reconciler with an operational readiness check, and host the server behind a non-bypassable trusted gateway enforcing shared rate limits and request limits. Configure and verify the chosen captcha provider and server-only secrets. The service must fail closed if these protections are unavailable; caller-supplied forwarding headers are not a trusted limiter. Configure same-origin API routing and a tested browser captcha integration. Establish verified Ground Breakers identities and explicitly provision only authorized owner/foreman membership; implement and test the BBB owner bridge, sign-in/logout and session revocation before invoking the inbox UI. The UI's badges are in-app counts refreshed on access, not an external notification delivery service.
 
@@ -37,7 +102,7 @@ If considering repurposing the existing Dirtworks project, changing its display 
 
 The simpler isolation option is a separate Ground Breakers project and staging environment, preserving Dirtworks. Neither option is configured or approved by these instructions.
 
-**Release hold:** The former Dirtworks project's display name was changed to Ground Breakers; its project identity and the live Dirtworks app's dependency were not changed. The user intends to retire Dirtworks and reuse that project, but has selected local testing only for now. No production data, credentials, migrations, configuration or deployment may be changed as part of this preparation. Verify backups and an authorized rollback, confirm the fate of Dirtworks data and users, and complete the security, hosting and provider prerequisites above before a separately authorized cutover. The user plans one combined live release after the other company is also finished. Preserve all E-Buckle code; no E-Buckle project, data, replacement company or cutover has been authorized by this plan.
+**Release hold:** The former Dirtworks project's display name was changed to Ground Breakers; its project identity and the live Dirtworks app's dependency were not changed. The user says Dirt Works is unused and intends to retire it and reuse the project, but has selected local testing only for now. The additive steps above require project-owner approval and are not yet verified or applied. Do not alter legacy data, credentials, Auth, integrations or deployment. Verify backups and an authorized rollback, confirm the fate of Dirtworks data and users, and complete the security, hosting and provider prerequisites above before a separately authorized cutover. The user plans one combined live release after the other company is also finished. Preserve all E-Buckle code; no E-Buckle project, data, replacement company or cutover has been authorized by this plan.
 
 ### Ground Breakers crew management (local preview only)
 
