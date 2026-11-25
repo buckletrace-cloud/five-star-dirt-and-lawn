@@ -1,10 +1,14 @@
 import { randomUUID } from "node:crypto";
 
 // The caller must provide a trusted limiter and a running, durable cleanup reconciler.
-function contactDependencies({ enabled, turnstileSecret, turnstileHostname, projectUrl, serviceKey,
+function contactDependencies({ enabled, turnstileSecret, turnstileHostname, projectUrl, serviceKey, previewWithoutCaptcha,
   privateBucket, reserveAttempt, cleanupReady, createClient, verifyFetch = fetch } = {}, company) {
-  const ready = enabled === true && typeof turnstileSecret === "string" && !!turnstileSecret.trim() &&
-    typeof turnstileHostname === "string" && /^[a-z0-9](?:[a-z0-9.-]{0,251}[a-z0-9])?$/i.test(turnstileHostname) &&
+  const preview = previewWithoutCaptcha === true;
+  const verificationReady = preview
+    ? company.allowPreviewWithoutCaptcha === true && projectUrl === "https://zsnjuqipjzvfzidxokaw.supabase.co"
+    : typeof turnstileSecret === "string" && !!turnstileSecret.trim() &&
+      typeof turnstileHostname === "string" && /^[a-z0-9](?:[a-z0-9.-]{0,251}[a-z0-9])?$/i.test(turnstileHostname);
+  const ready = enabled === true && verificationReady &&
     typeof projectUrl === "string" && /^https:\/\/[a-z0-9-]+\.supabase\.co$/i.test(projectUrl) &&
     typeof serviceKey === "string" && !!serviceKey.trim() &&
     typeof privateBucket === "string" && company.validBucket(privateBucket) &&
@@ -15,6 +19,7 @@ function contactDependencies({ enabled, turnstileSecret, turnstileHostname, proj
     enabled: true,
     reserveAttempt,
     async verifyCaptcha(token) {
+      if (preview) return true;
       const response = await verifyFetch("https://challenges.cloudflare.com/turnstile/v0/siteverify", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
@@ -78,7 +83,8 @@ function contactDependencies({ enabled, turnstileSecret, turnstileHostname, proj
 export function groundContactDependencies(options) {
   return contactDependencies(options, {
     validBucket: bucket => /^[a-z0-9][a-z0-9-]{2,62}$/.test(bucket),
-    prefix: "ground-breakers", action: "ground-breakers-contact", begin: "ground_breakers_begin_attempt",
+    prefix: "ground-breakers", action: "ground-breakers-contact", allowPreviewWithoutCaptcha: true,
+    begin: "ground_breakers_begin_attempt",
     abandon: "ground_breakers_abandon_attempt", finalize: "ground_breakers_insert_request"
   });
 }

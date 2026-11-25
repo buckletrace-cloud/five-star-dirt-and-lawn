@@ -7,7 +7,13 @@
   const base = validBase ? config.apiBase.replace(/\/+$/, "") : "";
   const form = document.getElementById("fiveStarContactForm");
   let captchaProvider = null;
-  if (typeof config.getCaptcha !== "function" && typeof config.captchaSiteKey === "string" && config.captchaSiteKey.trim()) {
+  if (config.previewWithoutCaptcha === true) {
+    const notice = document.createElement("p");
+    notice.className = "helper";
+    notice.textContent = "Test submissions are not protected against spam.";
+    form.insertBefore(notice, document.getElementById("fiveStarContactStatus"));
+  }
+  if (config.previewWithoutCaptcha !== true && typeof config.getCaptcha !== "function" && typeof config.captchaSiteKey === "string" && config.captchaSiteKey.trim()) {
     const area = document.createElement("div"), widgetElement = document.createElement("div");
     const notice = document.createElement("p"), retry = document.createElement("button");
     notice.className = "helper"; notice.setAttribute("role", "status");
@@ -52,7 +58,7 @@
       const status = document.getElementById("fiveStarContactStatus");
       const submit = document.getElementById("fiveStarContactSubmit");
       if (busy) return;
-      if (!validBase || (typeof config.getCaptcha !== "function" && !captchaProvider) ||
+      if (!validBase || (config.previewWithoutCaptcha !== true && typeof config.getCaptcha !== "function" && !captchaProvider) ||
           typeof crypto.randomUUID !== "function") {
         status.textContent = "Secure delivery is unavailable. Please try again later.";
         return;
@@ -61,9 +67,10 @@
       requestId ||= crypto.randomUUID();
       const id = requestId, revision = draft;
       busy = true; submit.disabled = true;
-      status.textContent = "Verifying and sending your request.";
+      status.textContent = config.previewWithoutCaptcha === true ? "Sending your test request." : "Verifying and sending your request.";
       try {
-        const token = captchaProvider ? await captchaProvider.get() : await config.getCaptcha();
+        const token = config.previewWithoutCaptcha === true ? "unverified-preview"
+          : captchaProvider ? await captchaProvider.get() : await config.getCaptcha();
         if (typeof token !== "string" || !token) {
           if (current(sequence)) status.textContent = "Complete verification before sending.";
           return;

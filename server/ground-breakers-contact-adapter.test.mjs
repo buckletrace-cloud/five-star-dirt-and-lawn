@@ -52,6 +52,18 @@ test("Turnstile verification rejects mismatched hostname, action, expired or reu
     }
   }
 });
+test("CAPTCHA-free adapter is restricted to the authorized Ground Breakers preview project", async () => {
+  const preview = { ...settings, previewWithoutCaptcha: true,
+    projectUrl: "https://zsnjuqipjzvfzidxokaw.supabase.co",
+    createClient: () => ({}), verifyFetch: async () => { throw new Error("Should not call provider."); } };
+  delete preview.turnstileSecret;
+  delete preview.turnstileHostname;
+  assert.equal(groundContactDependencies(preview).enabled, true);
+  assert.equal(await groundContactDependencies(preview).verifyCaptcha("unverified-preview"), true);
+  assert.equal(groundContactDependencies({ ...preview, projectUrl: "https://example.supabase.co" }).enabled, false);
+  assert.equal(fiveStarContactDependencies({ ...preview, privateBucket: "Quote Photos" }).enabled, false);
+  assert.equal(groundContactDependencies({ ...preview, previewWithoutCaptcha: false }).enabled, false);
+});
 test("verification and persistence failures never become successful results", async () => {
   const options = { ...settings, createClient: () => ({ storage: { from: () => ({}) }, rpc: async () => ({ data: null, error: { code: "error" } }) }),
     verifyFetch: async () => new Response(null, { status: 503 }) };

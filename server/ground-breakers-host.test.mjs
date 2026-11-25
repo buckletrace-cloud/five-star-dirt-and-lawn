@@ -114,6 +114,31 @@ test("staff-only host does not need Turnstile or a photo bucket but keeps contac
   assert.throws(() => createGroundBreakersHost({ ...options, loginEnabled: true }), /protected access is not configured/);
 });
 
+test("authorized Ground Breakers preview accepts unverified fictional submissions without Turnstile", async () => {
+  const { state, options } = fixture();
+  options.projectUrl = "https://zsnjuqipjzvfzidxokaw.supabase.co";
+  options.previewWithoutCaptcha = true;
+  delete options.turnstileSecret;
+  delete options.turnstileHostname;
+  options.verifyFetch = async () => { throw new Error("Provider must not be called."); };
+  const host = createGroundBreakersHost(options), address = await host.start();
+  const url = `http://127.0.0.1:${address.port}/contact`;
+  const send = async name => {
+    const body = new FormData();
+    for (const [key, value] of Object.entries({ kind: "message", name, phone: "Sample",
+      email: "sample@example.invalid", body: "Fictional", captcha: "unverified-preview",
+      request_id: "10000000-0000-4000-8000-000000000001" })) body.append(key, value);
+    return fetch(url, { method: "POST", body });
+  };
+  try {
+    assert.equal((await send(" ")).status, 400);
+    assert.equal((await send("Sample")).status, 200);
+    state.limit = false;
+    assert.equal((await send("Sample")).status, 429);
+  } finally { await host.stop(); }
+  assert.throws(() => createGroundBreakersHost({ ...options, projectUrl: "https://example.supabase.co" }), /submission is not configured/);
+});
+
 test("Ground Breakers shared attempt budget is service-only and resets after its window", async () => {
   const db = new PGlite();
   try {

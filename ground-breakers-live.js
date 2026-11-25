@@ -5,7 +5,7 @@
       !/^\/[a-z0-9/_-]+$/i.test(config.apiBase) || config.apiBase.startsWith("//")) return;
   const base = config.apiBase.replace(/\/+$/, "");
   const get = id => document.getElementById(id);
-  const submitEnabled = config.submit === true && (typeof config.getCaptcha === "function" ||
+  const submitEnabled = config.submit === true && (config.previewWithoutCaptcha === true || typeof config.getCaptcha === "function" ||
     (typeof config.captchaSiteKey === "string" && !!config.captchaSiteKey.trim()));
   const inboxEnabled = config.inbox === true && typeof config.getAccessToken === "function";
   if (submitEnabled) {
@@ -13,7 +13,7 @@
     const form = get("groundContactForm"), fieldset = get("groundContactFields");
     const status = get("groundContactStatus"), list = get("groundPhotoPreview");
     let captchaProvider = null;
-    if (typeof config.getCaptcha !== "function") {
+    if (config.previewWithoutCaptcha !== true && typeof config.getCaptcha !== "function") {
       const area = document.createElement("div"), widgetElement = document.createElement("div");
       const notice = document.createElement("p"), retry = document.createElement("button");
       notice.className = "helper"; notice.setAttribute("role", "status"); notice.setAttribute("aria-live", "polite");
@@ -55,7 +55,8 @@
       if (captchaProvider) void captchaProvider.prepare();
       queueMicrotask(() => {
         fieldset.disabled = busy;
-        get("groundContactNotice").textContent = "Verify to send a request.";
+        get("groundContactNotice").textContent = config.previewWithoutCaptcha === true
+          ? "Test submissions are not protected against spam." : "Verify to send a request.";
       });
     }, true);
     document.addEventListener("change", event => {
@@ -83,9 +84,10 @@
       requestId ||= crypto.randomUUID();
       const currentDraft = draft;
       busy = true; fieldset.disabled = true;
-      status.textContent = "Verifying and sending your request.";
+      status.textContent = config.previewWithoutCaptcha === true ? "Sending your test request." : "Verifying and sending your request.";
       try {
-        const token = captchaProvider ? captchaProvider.take() : await config.getCaptcha();
+        const token = config.previewWithoutCaptcha === true ? "unverified-preview"
+          : captchaProvider ? captchaProvider.take() : await config.getCaptcha();
         if (typeof token !== "string" || !token) {
           status.textContent = "Complete verification before sending.";
           return;

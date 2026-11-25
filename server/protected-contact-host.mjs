@@ -10,6 +10,7 @@ export function createProtectedContactHost(options, company) {
       (contactEnabled && typeof gateway?.reserveAttempt !== "function") || typeof createClient !== "function" ||
       typeof now !== "function") throw new Error(`${company.name} private host is not configured.`);
   const settings = { enabled: true, projectUrl, anonKey, serviceKey, turnstileSecret, turnstileHostname,
+    previewWithoutCaptcha: options.previewWithoutCaptcha,
     createClient, privateBucket: company.bucket, verifyFetch };
   const protectedAccess = company.protectedAccess(settings, options);
   if (!protectedAccess.enabled) throw new Error(`${company.name} protected access is not configured.`);
