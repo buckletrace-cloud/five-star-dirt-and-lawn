@@ -11,6 +11,7 @@ const assets = new Map([
   ["/bbb-owner-customers.js", "text/javascript; charset=utf-8"],
   ["/owner-dashboard.js", "text/javascript; charset=utf-8"],
   ["/five-star-logo.png", "image/png"],
+  ["/ground-breakers-logo.png", "image/png"],
   ["/bbb-logistics-header.png", "image/png"],
   ["/bbb-page-background.jpg", "image/jpeg"]
 ]);

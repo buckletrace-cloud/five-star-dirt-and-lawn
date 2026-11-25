@@ -131,13 +131,11 @@ h3 { margin: 0 0 14px; font-size: 17px; }
   box-shadow: 0 0 16px #ffffffbb, 0 12px 25px #00000055;
 }
 .company-ground-breakers {
-  color: #ffff33; background: #000; border-color: #000;
-  font-size: clamp(14px, 4cqw, 25px);
-  text-align: center; text-shadow: 0 0 8px #ffff33;
-  box-shadow: 0 0 10px 3px #000, 0 0 18px 4px #a0a0a055;
+  background: #090b0d; border-color: #ff8a24;
+  box-shadow: 0 0 12px #ff8a2488, 0 12px 25px #00000055;
 }
-.company-dirtworks[data-company], .company-ground-breakers[data-company] { border-color: #ff3131; }
-.company-ground-breakers > span { white-space: nowrap; }
+.company-ground-breakers img { display: block; width: 84%; height: 84%; object-fit: contain; }
+.company-dirtworks[data-company] { border-color: #ff3131; }
 .company-ebuckle {
   color: #2e58bd; background: #000; border-color: #ffe332;
   font-size: clamp(16px, 8.2cqw, 52px); white-space: nowrap;
