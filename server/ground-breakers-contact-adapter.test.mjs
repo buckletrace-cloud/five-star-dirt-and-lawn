@@ -5,7 +5,7 @@ import { groundContactDependencies } from "./ground-breakers-contact-adapter.mjs
 const settings = {
   enabled: true, siteKey: "fictional-site", captchaApiKey: "fictional-key",
   projectUrl: "https://example.supabase.co", serviceKey: "fictional-service-key",
-  reserveAttempt: async () => true
+  privateBucket: "fictional-photos", cleanupReady: async () => true, reserveAttempt: async () => true
 };
 test("adapter stays disabled without every trusted server dependency", () => {
   const options = { ...settings, createClient: () => ({}) };
@@ -23,17 +23,23 @@ test("adapter verifies challenge and invokes only the dedicated atomic RPC", asy
       calls.push({ url, options });
       return Response.json({ success: true });
     },
-    createClient: () => ({ rpc: async (name, args) => { calls.push({ name, args }); return { data: "created", error: null }; } })
+    createClient: () => ({
+      storage: { from: () => ({}) },
+      rpc: async (name, args) => {
+        calls.push({ name, args }); return { data: name === "ground_breakers_insert_request" ? "created" : null, error: null };
+      }
+    })
   });
   assert.equal(await adapter.verifyCaptcha("fictional-token"), true);
   assert.equal(calls[0].url, "https://global.frcapi.com/api/v2/captcha/siteverify");
   assert.deepEqual(JSON.parse(calls[0].options.body), { response: "fictional-token", sitekey: "fictional-site" });
   assert.equal(await adapter.insertAtomic({ requestId: "id", fingerprint: "hash", text: { kind: "message" }, photos: [] }), "created");
-  assert.equal(calls[1].name, "ground_breakers_insert_request");
-  assert.deepEqual(calls[1].args.p_photos, []);
+  assert.equal(calls[1].name, "ground_breakers_begin_attempt");
+  assert.equal(calls[2].name, "ground_breakers_insert_request");
+  assert.deepEqual(calls[2].args.p_photos, []);
 });
 test("verification and persistence failures never become successful results", async () => {
-  const options = { ...settings, createClient: () => ({ rpc: async () => ({ data: null, error: { code: "error" } }) }),
+  const options = { ...settings, createClient: () => ({ storage: { from: () => ({}) }, rpc: async () => ({ data: null, error: { code: "error" } }) }),
     verifyFetch: async () => new Response(null, { status: 503 }) };
   const adapter = groundContactDependencies(options);
   await assert.rejects(() => adapter.verifyCaptcha("fictional-token"));

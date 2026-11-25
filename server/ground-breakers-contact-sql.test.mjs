@@ -30,16 +30,24 @@ test("isolated PostgreSQL enforces inbox permissions and atomic request/photo in
     const id = "20000000-0000-4000-8000-000000000001";
     const fingerprint = "a".repeat(64);
     const text = { kind: "quote", name: "Sample", phone: "Sample", email: "sample@example.invalid", address: "Sample", body: "Sample" };
-    const photos = Array.from({ length: 5 }, () => ({ type: "image/png", data: "AQ==" }));
-    const insert = "select public.ground_breakers_insert_request($1, $2, $3::jsonb, $4::jsonb) as result";
+    const insert = "select public.ground_breakers_insert_request($1, $2, $3, $4::jsonb, $5::jsonb) as result";
+    const begin = "select public.ground_breakers_begin_attempt($1, $2, $3, $4::smallint)";
+    const attempt = suffix => `40000000-0000-4000-8000-00000000000${suffix}`;
+    const photos = (attemptId, count = 5) => Array.from({ length: count }, (_, n) =>
+      ({ type: "image/png", key: `ground-breakers/${attemptId}/${n}` }));
     await db.exec("set role service_role");
-    const insertArgs = [id, fingerprint, JSON.stringify(text), JSON.stringify(photos)];
+    await db.query(begin, [attempt(1), id, fingerprint, 5]);
+    const insertArgs = [attempt(1), id, fingerprint, JSON.stringify(text), JSON.stringify(photos(attempt(1)))];
     assert.equal((await db.query(insert, insertArgs)).rows[0].result, "created");
-    assert.equal((await db.query(insert, insertArgs)).rows[0].result, "duplicate");
-    assert.equal((await db.query(insert, [id, "b".repeat(64), JSON.stringify(text), "[]"])).rows[0].result, "conflict");
+    await db.query(begin, [attempt(2), id, fingerprint, 0]);
+    assert.equal((await db.query(insert, [attempt(2), id, fingerprint, JSON.stringify(text), "[]"])).rows[0].result, "duplicate");
+    await db.query(begin, [attempt(3), id, "b".repeat(64), 0]);
+    assert.equal((await db.query(insert, [attempt(3), id, "b".repeat(64), JSON.stringify(text), "[]"])).rows[0].result, "conflict");
     const badId = "20000000-0000-4000-8000-000000000002";
-    await assert.rejects(() => db.query(insert, [badId, fingerprint, JSON.stringify(text), JSON.stringify([...photos, photos[0]])]));
-    await assert.rejects(() => db.query(insert, [badId, fingerprint, JSON.stringify(text), JSON.stringify([photos[0], { type: "image/gif", data: "AQ==" }])]));
+    await assert.rejects(() => db.query(begin, [attempt(4), badId, fingerprint, 6]));
+    await db.query(begin, [attempt(4), badId, fingerprint, 2]);
+    const invalid = photos(attempt(4), 2); invalid[1].type = "image/gif";
+    await assert.rejects(() => db.query(insert, [attempt(4), badId, fingerprint, JSON.stringify(text), JSON.stringify(invalid)]));
     await db.exec("reset role");
     assert.equal((await db.query("select count(*)::int as count from public.ground_breakers_requests where id = $1", [badId])).rows[0].count, 0);
     assert.equal((await db.query("select count(*)::int as count from public.ground_breakers_request_photos where request_id = $1", [badId])).rows[0].count, 0);
@@ -52,6 +60,7 @@ test("isolated PostgreSQL enforces inbox permissions and atomic request/photo in
       await db.exec("set role authenticated");
       assert.equal((await db.query("select count(*)::int as count from public.ground_breakers_requests")).rows[0].count, visible);
       assert.equal((await db.query("select count(*)::int as count from public.ground_breakers_request_photos")).rows[0].count, visible * 5);
+      assert.equal((await db.query("select count(*)::int as count from public.ground_breakers_inbox_identity()")).rows[0].count, visible);
       assert.equal((await db.query("select count(*)::int as count from public.ground_breakers_requests where is_read = false")).rows[0].count, user === owner ? 1 : 0);
       await assert.rejects(() => db.query(insert, insertArgs));
       await assert.rejects(() => db.query("select * from public.ground_breakers_inbox_members"));
@@ -75,14 +84,23 @@ test("local handler and adapter insert sanitized photos through isolated Postgre
     const adapter = groundContactDependencies({
       enabled: true, siteKey: "fictional", captchaApiKey: "fictional",
       projectUrl: "https://example.supabase.co", serviceKey: "fictional",
-      reserveAttempt: async () => true,
+      privateBucket: "fictional-photos", cleanupReady: async () => true, reserveAttempt: async () => true,
       verifyFetch: async () => Response.json({ success: true }),
-      createClient: () => ({ rpc: async (name, args) => {
-        assert.equal(name, "ground_breakers_insert_request");
-        const result = await db.query("select public.ground_breakers_insert_request($1, $2, $3::jsonb, $4::jsonb) as result",
-          [args.p_id, args.p_fingerprint, JSON.stringify(args.p_text), JSON.stringify(args.p_photos)]);
-        return { data: result.rows[0].result, error: null };
-      } })
+      createClient: () => ({
+        storage: { getBucket: async () => ({ data: { public: false } }),
+          from: () => ({ upload: async () => ({}), remove: async () => ({}) }) },
+        rpc: async (name, args) => {
+          if (name === "ground_breakers_begin_attempt") {
+            await db.query("select public.ground_breakers_begin_attempt($1,$2,$3,$4::smallint)",
+              [args.p_attempt, args.p_request, args.p_fingerprint, args.p_count]);
+            return { data: null, error: null };
+          }
+          assert.equal(name, "ground_breakers_insert_request");
+          const result = await db.query("select public.ground_breakers_insert_request($1,$2,$3,$4::jsonb,$5::jsonb) as result",
+            [args.p_attempt, args.p_id, args.p_fingerprint, JSON.stringify(args.p_text), JSON.stringify(args.p_photos)]);
+          return { data: result.rows[0].result, error: null };
+        }
+      })
     });
     const photo = await sharp({ create: { width: 3, height: 3, channels: 3, background: "#123456" } }).png().toBuffer();
     const form = () => {
