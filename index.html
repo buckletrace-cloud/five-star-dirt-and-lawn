@@ -229,20 +229,36 @@
         <details class="ground-portal-card">
           <summary>Contact Us</summary>
           <div class="ground-portal-card-content">
-            <p>Call Ground Breakers to discuss your project or ask a question.</p>
+            <p>Online messages are not connected yet. Call Ground Breakers or review the form.</p>
+            <button class="button ground-action" type="button" data-ground-contact="message">Open contact form</button>
             <a class="ground-portal-call" href="tel:+14172623441">Call 417-262-3441</a>
-            <p>Online messages are not available yet.</p>
           </div>
         </details>
         <details class="ground-portal-card">
           <summary>What We Do</summary>
           <div class="ground-portal-card-content">
-            <img class="ground-portal-sign" src="ground-breakers-sign.png" alt="Ground Breakers sign listing services and a contact number">
+            <svg class="ground-icon-defs" aria-hidden="true" focusable="false" xmlns="http://www.w3.org/2000/svg">
+              <symbol id="ground-icon-earth" viewBox="0 0 24 24"><path d="M2 19 8 9l4 5 3-4 7 9H2Z"/></symbol>
+              <symbol id="ground-icon-house" viewBox="0 0 24 24"><path d="m3 11 9-8 9 8M6 9v11h12V9M10 20v-6h4v6"/></symbol>
+              <symbol id="ground-icon-water" viewBox="0 0 24 24"><path d="M12 3s-6 7-6 11a6 6 0 0 0 12 0c0-4-6-11-6-11Z"/></symbol>
+              <symbol id="ground-icon-plant" viewBox="0 0 24 24"><path d="M12 21v-9M12 16C6 16 4 13 4 9c5 0 8 2 8 7Zm0-4c0-5 3-7 8-7 0 4-2 7-8 7Z"/></symbol>
+              <symbol id="ground-icon-truck" viewBox="0 0 24 24"><path d="M3 7h11v9H3zM14 10h4l3 3v3h-7zM7 19a2 2 0 1 0 0-4 2 2 0 0 0 0 4Zm11 0a2 2 0 1 0 0-4 2 2 0 0 0 0 4Z"/></symbol>
+              <symbol id="ground-icon-drain" viewBox="0 0 24 24"><path d="M4 5h16M6 8h12M8 11h8M10 14h4M12 17v4"/></symbol>
+              <symbol id="ground-icon-shovel" viewBox="0 0 24 24"><path d="m17 3 4 4-3 3-4-4zM16 8 8 16M5 14l5 5-4 3-4-4z"/></symbol>
+            </svg>
             <p>Services listed on the Ground Breakers sign:</p>
             <ul class="ground-portal-services">
-              <li>Clay sales</li><li>Building pads</li><li>Water</li><li>Landscaping</li>
-              <li>Roof &amp; drains</li><li>Soil sales</li><li>Trucking</li><li>Sewer</li>
-              <li>Ponds</li><li>Excavating</li><li>Hydroseed and dirt</li>
+              <li><svg aria-hidden="true"><use href="#ground-icon-earth"></use></svg>Clay sales</li>
+              <li><svg aria-hidden="true"><use href="#ground-icon-house"></use></svg>Building pads</li>
+              <li><svg aria-hidden="true"><use href="#ground-icon-water"></use></svg>Water</li>
+              <li><svg aria-hidden="true"><use href="#ground-icon-plant"></use></svg>Landscaping</li>
+              <li><svg aria-hidden="true"><use href="#ground-icon-drain"></use></svg>Roof &amp; drains</li>
+              <li><svg aria-hidden="true"><use href="#ground-icon-earth"></use></svg>Soil sales</li>
+              <li><svg aria-hidden="true"><use href="#ground-icon-truck"></use></svg>Trucking</li>
+              <li><svg aria-hidden="true"><use href="#ground-icon-drain"></use></svg>Sewer</li>
+              <li><svg aria-hidden="true"><use href="#ground-icon-water"></use></svg>Ponds</li>
+              <li><svg aria-hidden="true"><use href="#ground-icon-shovel"></use></svg>Excavating</li>
+              <li><svg aria-hidden="true"><use href="#ground-icon-plant"></use></svg>Hydroseed and dirt</li>
             </ul>
           </div>
         </details>
@@ -251,12 +267,22 @@
           <div class="ground-portal-card-content">
             <p>Online invoice lookup and payment are not available yet. Call Ground Breakers to discuss your invoice and payment arrangements.</p>
             <a class="ground-portal-call" href="tel:+14172623441">Call 417-262-3441</a>
+            <form id="groundInvoiceForm">
+              <p id="groundInvoiceNotice" class="ground-notice">Invoice lookup is not connected; these fields are disabled.</p>
+              <fieldset id="groundInvoiceFields" disabled>
+                <label for="groundInvoiceNumber">Invoice number</label><input id="groundInvoiceNumber" maxlength="50" required>
+                <label for="groundInvoiceEmail">Email</label><input id="groundInvoiceEmail" type="email" maxlength="254" autocomplete="off" required>
+                <button class="button ground-action" type="submit">Check availability</button>
+              </fieldset>
+              <p id="groundInvoiceStatus" role="status" aria-live="polite"></p>
+            </form>
           </div>
         </details>
         <details class="ground-portal-card">
           <summary>Get Quote</summary>
           <div class="ground-portal-card-content">
-            <p>Call Ground Breakers to discuss your project and request a quote. Online quote requests are not available yet.</p>
+            <p>Online quote requests are not connected yet. Call Ground Breakers or review the form.</p>
+            <button class="button ground-action" type="button" data-ground-contact="quote">Open quote form</button>
             <a class="ground-portal-call" href="tel:+14172623441">Call 417-262-3441</a>
           </div>
         </details>
@@ -271,6 +297,34 @@
         </div>
       </details>
       <button id="backFromGroundBreakers" class="button button-secondary company-back-button" type="button">Back to Companies</button>
+    </section>
+
+    <section id="groundBreakersContactScreen" class="screen ground-screen hidden">
+      <div class="section-heading"><h2 id="groundContactTitle">Contact Us</h2></div>
+      <form id="groundContactForm" class="panel">
+        <p id="groundContactNotice" class="ground-notice">Online delivery is not set up. This form cannot send messages or quotes.</p>
+        <fieldset id="groundContactFields" disabled>
+          <label for="groundContactName">Name</label><input id="groundContactName" autocomplete="off" maxlength="200" required>
+          <label for="groundContactPhone">Phone number</label><input id="groundContactPhone" type="tel" autocomplete="off" maxlength="100" required>
+          <label for="groundContactEmail">Email</label><input id="groundContactEmail" type="email" autocomplete="off" maxlength="254" required>
+          <div id="groundContactAddressGroup" class="hidden"><label for="groundContactAddress">Address</label><input id="groundContactAddress" autocomplete="off" maxlength="500"></div>
+          <label for="groundContactMessage" id="groundContactMessageLabel">Message</label>
+          <textarea id="groundContactMessage" rows="8" maxlength="10000" required aria-describedby="groundContactWordCount"></textarea>
+          <p id="groundContactWordCount" class="helper">0 / 250 words</p>
+          <div id="groundQuotePhotos" class="hidden">
+            <label for="groundPhotoPicker">Photos (optional)</label>
+            <p class="helper">Choose up to 5 JPEG, PNG or WebP images, up to 2 MB each.</p>
+            <input id="groundPhotoPicker" type="file" accept="image/jpeg,image/png,image/webp" multiple>
+            <label for="groundPhotoCamera">Or take a photo</label>
+            <input id="groundPhotoCamera" type="file" accept="image/jpeg,image/png,image/webp" capture="environment">
+            <p id="groundPhotoStatus" class="helper" role="status" aria-live="polite">0 of 5 photos selected.</p>
+            <div id="groundPhotoPreview" class="ground-photo-list"></div>
+          </div>
+          <button id="groundContactSubmit" class="button button-primary" type="submit">Send message</button>
+        </fieldset>
+        <p id="groundContactStatus" class="ground-notice" role="status" aria-live="polite"></p>
+        <button id="backFromGroundContact" class="button button-secondary" type="button">Back to Ground Breakers</button>
+      </form>
     </section>
 
     <section id="groundBreakersLoginScreen" class="screen hidden">
@@ -288,11 +342,16 @@
       </div>
     </section>
 
-    <section id="groundBreakersForemanScreen" class="screen hidden">
+    <section id="groundBreakersForemanScreen" class="screen ground-screen hidden">
       <div class="intro">
         <h2>Ground Breakers Foreman</h2>
         <p>Preview only: sign-in and company data are not set up yet.</p>
       </div>
+      <nav class="ground-alerts" aria-label="Ground Breakers requests">
+        <button id="groundQuoteShortcut" class="ground-alert" type="button" disabled>Quotes <span id="groundQuoteCount" class="ground-alert-count hidden"></span></button>
+        <button id="groundMessageShortcut" class="ground-alert" type="button" disabled>Messages <span id="groundMessageCount" class="ground-alert-count hidden"></span></button>
+      </nav>
+      <p id="groundInboxNotice" class="ground-notice">Messages and quotes are unavailable until Ground Breakers sign-in and inbox access are configured.</p>
       <div class="home-role-grid ground-breakers-menu">
         <button class="home-role-button company-role-bubble ground-breakers-centered ground-breakers-dashboard" type="button" data-ground-breakers-section="Dashboard">Dashboard</button>
         <button class="home-role-button company-role-bubble ground-breakers-crew" type="button" data-ground-breakers-section="Crew Management"><span>Crew<br>Management</span></button>
@@ -304,7 +363,18 @@
       <button id="backFromGroundBreakersForeman" class="button button-secondary company-back-button" type="button">Back to Ground Breakers</button>
     </section>
 
-    <section id="groundBreakersCrewManagementScreen" class="screen hidden">
+    <section id="groundBreakersInboxScreen" class="screen ground-screen hidden">
+      <div class="section-heading"><h2 id="groundInboxTitle">Messages</h2><button id="backFromGroundInbox" class="button button-secondary" type="button">Back to Foreman</button></div>
+      <div class="panel">
+        <p class="ground-notice">Local fictional preview only. Nothing here was delivered, and samples disappear on reload.</p>
+        <button id="groundInboxRefresh" class="button button-secondary" type="button">Refresh</button>
+        <p id="groundInboxStatus" class="helper" role="status" aria-live="polite"></p>
+        <div id="groundInboxList" class="lawn-table-wrap"></div>
+        <div id="groundInboxDetail"></div>
+      </div>
+    </section>
+
+    <section id="groundBreakersCrewManagementScreen" class="screen ground-screen hidden">
       <div class="section-heading">
         <h2>Crew Management</h2>
         <button id="backFromGroundBreakersCrewManagement" class="button button-secondary" type="button">Back to Foreman</button>
@@ -337,7 +407,7 @@
       </form>
     </section>
 
-    <section id="groundBreakersWorkScreen" class="screen hidden">
+    <section id="groundBreakersWorkScreen" class="screen ground-screen hidden">
       <div class="section-heading">
         <h2>Work Orders</h2>
         <button id="backFromGroundBreakersWork" class="button button-secondary" type="button">Back to Foreman</button>
@@ -353,7 +423,7 @@
       </div>
     </section>
 
-    <section id="groundBreakersSectionScreen" class="screen hidden">
+    <section id="groundBreakersSectionScreen" class="screen ground-screen hidden">
       <div class="intro">
         <h2 id="groundBreakersSectionTitle"></h2>
         <p>This Ground Breakers section is not set up yet.</p>
@@ -361,7 +431,7 @@
       <button id="backToGroundBreakersForeman" class="button button-secondary company-back-button" type="button">Back to Foreman</button>
     </section>
 
-    <section id="groundBreakersCrewScreen" class="screen hidden">
+    <section id="groundBreakersCrewScreen" class="screen ground-screen hidden">
       <div class="intro">
         <h2>Ground Breakers Crew</h2>
         <p>Preview only: sign-in and company data are not set up yet.</p>
@@ -374,7 +444,7 @@
       <button id="backToGroundBreakers" class="button button-secondary company-back-button" type="button">Back to Ground Breakers</button>
     </section>
 
-    <section id="groundBreakersCrewSectionScreen" class="screen hidden">
+    <section id="groundBreakersCrewSectionScreen" class="screen ground-screen hidden">
       <div class="intro">
         <h2 id="groundBreakersCrewSectionTitle"></h2>
         <p>This Ground Breakers section is not set up yet.</p>
@@ -1181,5 +1251,6 @@
   <script src="bbb-contact-config.js"></script>
   <script src="bbb-contact.js"></script>
   <script src="bbb-owner-customers.js"></script>
+  <script src="ground-breakers.js"></script>
 </body>
 </html>

@@ -9,31 +9,35 @@ const assets = new Map([
   ["/app.js", "text/javascript; charset=utf-8"],
   ["/bbb-contact.js", "text/javascript; charset=utf-8"],
   ["/bbb-owner-customers.js", "text/javascript; charset=utf-8"],
+  ["/ground-breakers.js", "text/javascript; charset=utf-8"],
   ["/owner-dashboard.js", "text/javascript; charset=utf-8"],
   ["/five-star-logo.png", "image/png"],
   ["/ground-breakers-logo.png", "image/png"],
-  ["/ground-breakers-sign.png", "image/png"],
   ["/bbb-logistics-header.png", "image/png"],
   ["/bbb-page-background.jpg", "image/jpeg"]
+]);
+const previewScripts = new Map([
+  ["/__owner-preview.js", "owner-preview.js"],
+  ["/__ground-preview.js", "ground-breakers-preview.js"]
 ]);
 const csp = "default-src 'self'; connect-src 'none'; img-src 'self' data:; style-src 'self' 'unsafe-inline'; form-action 'none'; frame-src 'none'";
 
 http.createServer(async (req, res) => {
   const pathname = new URL(req.url, "http://127.0.0.1").pathname;
   const asset = pathname === "/" ? "/index.html" : pathname;
-  if (req.method !== "GET" || (!assets.has(asset) && asset !== "/__owner-preview.js")) {
+  if (req.method !== "GET" || (!assets.has(asset) && !previewScripts.has(asset))) {
     res.writeHead(404, { "Content-Type": "text/plain", "Cache-Control": "no-store", "Content-Security-Policy": csp });
     return res.end("Not found");
   }
   try {
-    let content = await fs.readFile(asset === "/__owner-preview.js"
-      ? path.join(__dirname, "owner-preview.js")
+    let content = await fs.readFile(previewScripts.has(asset)
+      ? path.join(__dirname, previewScripts.get(asset))
       : path.join(root, asset.slice(1)));
     if (asset === "/index.html") {
-      content = Buffer.from(content.toString("utf8").replace("</body>", '  <script src="/__owner-preview.js"></script>\n</body>'));
+      content = Buffer.from(content.toString("utf8").replace("</body>", '  <script src="/__owner-preview.js"></script>\n  <script src="/__ground-preview.js"></script>\n</body>'));
     }
     res.writeHead(200, {
-      "Content-Type": asset === "/__owner-preview.js" ? "text/javascript; charset=utf-8" : assets.get(asset),
+      "Content-Type": previewScripts.has(asset) ? "text/javascript; charset=utf-8" : assets.get(asset),
       "Cache-Control": "no-store",
       "Content-Security-Policy": csp
     });
