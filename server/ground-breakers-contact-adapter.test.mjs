@@ -52,17 +52,18 @@ test("Turnstile verification rejects mismatched hostname, action, expired or reu
     }
   }
 });
-test("CAPTCHA-free adapter is restricted to the authorized Ground Breakers preview project", async () => {
-  const preview = { ...settings, previewWithoutCaptcha: true,
-    projectUrl: "https://zsnjuqipjzvfzidxokaw.supabase.co",
-    createClient: () => ({}), verifyFetch: async () => { throw new Error("Should not call provider."); } };
-  delete preview.turnstileSecret;
-  delete preview.turnstileHostname;
-  assert.equal(groundContactDependencies(preview).enabled, true);
-  assert.equal(await groundContactDependencies(preview).verifyCaptcha("unverified-preview"), true);
-  assert.equal(groundContactDependencies({ ...preview, projectUrl: "https://example.supabase.co" }).enabled, false);
-  assert.equal(fiveStarContactDependencies({ ...preview, privateBucket: "Quote Photos" }).enabled, false);
-  assert.equal(groundContactDependencies({ ...preview, previewWithoutCaptcha: false }).enabled, false);
+test("CAPTCHA-free mode requires explicit configuration and never installs a fake verifier", () => {
+  const options = { ...settings, captchaMode: "none", createClient: () => ({}) };
+  delete options.turnstileSecret;
+  delete options.turnstileHostname;
+  for (const [factory, privateBucket] of [[groundContactDependencies, "fictional-photos"], [fiveStarContactDependencies, "Quote Photos"]]) {
+    const adapter = factory({ ...options, privateBucket });
+    assert.equal(adapter.enabled, true);
+    assert.equal(adapter.captchaMode, "none");
+    assert.equal(adapter.verifyCaptcha, undefined);
+    assert.equal(factory({ ...options, privateBucket, captchaMode: undefined }).enabled, false);
+    assert.equal(factory({ ...options, privateBucket, captchaMode: "invalid" }).enabled, false);
+  }
 });
 test("verification and persistence failures never become successful results", async () => {
   const options = { ...settings, createClient: () => ({ storage: { from: () => ({}) }, rpc: async () => ({ data: null, error: { code: "error" } }) }),

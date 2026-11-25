@@ -51,8 +51,10 @@ async function sanitizePhoto(file) {
 // No HTTP server or provider is configured here. All adapters must be trusted server-side implementations.
 async function handleProtectedContact(request, deps, maxPhotos, company) {
   if (request.method !== "POST") return reply(405, "POST is required.");
+  const captchaMode = deps.captchaMode === undefined ? "turnstile" : deps.captchaMode;
   if (deps.enabled !== true || typeof deps.reserveAttempt !== "function" ||
-      typeof deps.verifyCaptcha !== "function" || typeof deps.insertAtomic !== "function") {
+      !["turnstile", "none"].includes(captchaMode) ||
+      (captchaMode === "turnstile" && typeof deps.verifyCaptcha !== "function") || typeof deps.insertAtomic !== "function") {
     return reply(503, "Online delivery is not configured.");
   }
   try {
@@ -81,16 +83,18 @@ async function handleProtectedContact(request, deps, maxPhotos, company) {
   const valid = validateGroundContactText(text);
   const captcha = scalar("captcha"), requestId = scalar("request_id");
   const files = form.getAll("photo");
-  if (!valid.ok || !captcha || captcha.length > 2048 ||
+  if (!valid.ok || (captchaMode === "turnstile" ? !captcha || captcha.length > 2048 : form.has("captcha")) ||
       !requestId || !/^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i.test(requestId) ||
       files.length > maxPhotos || (text.kind !== "quote" && files.length)) {
     return reply(400, "Invalid contact details or photo selection.");
   }
-  try {
-    if (await deps.verifyCaptcha(captcha) !== true) return reply(403, "Verification failed.");
-  } catch {
-    console.error(`${company} contact verification unavailable.`);
-    return reply(503, "Verification is temporarily unavailable.");
+  if (captchaMode === "turnstile") {
+    try {
+      if (await deps.verifyCaptcha(captcha) !== true) return reply(403, "Verification failed.");
+    } catch {
+      console.error(`${company} contact verification unavailable.`);
+      return reply(503, "Verification is temporarily unavailable.");
+    }
   }
   let photos;
   try {

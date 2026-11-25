@@ -5,15 +5,16 @@
       !/^\/[a-z0-9/_-]+$/i.test(config.apiBase) || config.apiBase.startsWith("//")) return;
   const base = config.apiBase.replace(/\/+$/, "");
   const get = id => document.getElementById(id);
-  const submitEnabled = config.submit === true && (config.previewWithoutCaptcha === true || typeof config.getCaptcha === "function" ||
-    (typeof config.captchaSiteKey === "string" && !!config.captchaSiteKey.trim()));
+  const captchaMode = config.captchaMode === undefined ? "turnstile" : config.captchaMode;
+  const submitEnabled = config.submit === true && (captchaMode === "none" || (captchaMode === "turnstile" &&
+    (typeof config.getCaptcha === "function" || (typeof config.captchaSiteKey === "string" && !!config.captchaSiteKey.trim()))));
   const inboxEnabled = config.inbox === true && typeof config.getAccessToken === "function";
   if (submitEnabled) {
     let kind = "message", photos = [], requestId = "", busy = false, draft = 0;
     const form = get("groundContactForm"), fieldset = get("groundContactFields");
     const status = get("groundContactStatus"), list = get("groundPhotoPreview");
     let captchaProvider = null;
-    if (config.previewWithoutCaptcha !== true && typeof config.getCaptcha !== "function") {
+    if (captchaMode === "turnstile" && typeof config.getCaptcha !== "function") {
       const area = document.createElement("div"), widgetElement = document.createElement("div");
       const notice = document.createElement("p"), retry = document.createElement("button");
       notice.className = "helper"; notice.setAttribute("role", "status"); notice.setAttribute("aria-live", "polite");
@@ -55,8 +56,8 @@
       if (captchaProvider) void captchaProvider.prepare();
       queueMicrotask(() => {
         fieldset.disabled = busy;
-        get("groundContactNotice").textContent = config.previewWithoutCaptcha === true
-          ? "Test submissions are not protected against spam." : "Verify to send a request.";
+        get("groundContactNotice").textContent = captchaMode === "none"
+          ? "This form does not use CAPTCHA." : "Verify to send a request.";
       });
     }, true);
     document.addEventListener("change", event => {
@@ -84,21 +85,24 @@
       requestId ||= crypto.randomUUID();
       const currentDraft = draft;
       busy = true; fieldset.disabled = true;
-      status.textContent = config.previewWithoutCaptcha === true ? "Sending your test request." : "Verifying and sending your request.";
+      status.textContent = captchaMode === "none" ? "Sending your request." : "Verifying and sending your request.";
       try {
-        const token = config.previewWithoutCaptcha === true ? "unverified-preview"
-          : captchaProvider ? captchaProvider.take() : await config.getCaptcha();
-        if (typeof token !== "string" || !token) {
-          status.textContent = "Complete verification before sending.";
-          return;
+        let token;
+        if (captchaMode === "turnstile") {
+          token = captchaProvider ? captchaProvider.take() : await config.getCaptcha();
+          if (typeof token !== "string" || !token) {
+            status.textContent = "Complete verification before sending.";
+            return;
+          }
         }
         if (currentDraft !== draft || get("groundBreakersContactScreen").classList.contains("hidden")) return;
         const body = new FormData();
         for (const [key, value] of Object.entries({
           kind, name: get("groundContactName").value, phone: get("groundContactPhone").value,
           email: get("groundContactEmail").value, body: get("groundContactMessage").value,
-          captcha: token, request_id: requestId
+          request_id: requestId
         })) body.append(key, value);
+        if (captchaMode === "turnstile") body.append("captcha", token);
         if (kind === "quote") {
           body.append("address", get("groundContactAddress").value);
           photos.forEach(photo => body.append("photo", photo));

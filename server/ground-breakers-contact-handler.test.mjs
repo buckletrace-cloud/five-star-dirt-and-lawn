@@ -1,7 +1,7 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import sharp from "sharp";
-import { handleGroundContact } from "./ground-breakers-contact-handler.mjs";
+import { handleGroundContact, handleFiveStarContact } from "./ground-breakers-contact-handler.mjs";
 
 const requestId = "9a4184e1-9ae0-441e-a9a8-000000000001";
 const text = { kind: "quote", name: "Sample Person", phone: "Sample phone", email: "sample@example.invalid",
@@ -64,6 +64,24 @@ test("verification, validation and storage failures never report success", async
   const d = deps();
   assert.equal((await handleGroundContact(new Request("https://example.invalid/", { method: "POST", body: "x" }), d)).status, 415);
   assert.equal(d.rows.size, 0);
+});
+
+test("explicit CAPTCHA-free submissions preserve validation, limits and idempotency for both portals", async () => {
+  const { captcha, ...fields } = text;
+  const photo = await image();
+  for (const [handler, limit] of [[handleGroundContact, 5], [handleFiveStarContact, 3]]) {
+    const d = deps(); d.captchaMode = "none"; delete d.verifyCaptcha;
+    assert.equal((await handler(makeRequest(fields, Array(limit).fill(photo)), d)).status, 200);
+    assert.deepEqual(d.calls, ["limit", "insert"]);
+    assert.equal((await handler(makeRequest(fields, Array(limit).fill(photo)), d)).status, 200);
+    assert.equal(d.rows.size, 1);
+    assert.equal((await handler(makeRequest(text), d)).status, 400);
+    assert.equal((await handler(makeRequest({ ...fields, name: " " }), d)).status, 400);
+    assert.equal((await handler(makeRequest(fields, Array(limit + 1).fill(photo)), d)).status, 400);
+    assert.equal((await handler(makeRequest(fields, [new File(["bad"], "bad.png", { type: "image/png" })]), d)).status, 400);
+    d.captchaMode = "invalid";
+    assert.equal((await handler(makeRequest(fields), d)).status, 503);
+  }
 });
 
 test("valid photo types decode and save atomically; retries preserve idempotency", async () => {

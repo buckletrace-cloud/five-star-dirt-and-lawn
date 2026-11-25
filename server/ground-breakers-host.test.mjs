@@ -114,10 +114,9 @@ test("staff-only host does not need Turnstile or a photo bucket but keeps contac
   assert.throws(() => createGroundBreakersHost({ ...options, loginEnabled: true }), /protected access is not configured/);
 });
 
-test("authorized Ground Breakers preview accepts unverified fictional submissions without Turnstile", async () => {
+test("explicit CAPTCHA-free Ground Breakers mode accepts fictional submissions without Turnstile", async () => {
   const { state, options } = fixture();
-  options.projectUrl = "https://zsnjuqipjzvfzidxokaw.supabase.co";
-  options.previewWithoutCaptcha = true;
+  options.captchaMode = "none";
   delete options.turnstileSecret;
   delete options.turnstileHostname;
   options.verifyFetch = async () => { throw new Error("Provider must not be called."); };
@@ -126,7 +125,7 @@ test("authorized Ground Breakers preview accepts unverified fictional submission
   const send = async name => {
     const body = new FormData();
     for (const [key, value] of Object.entries({ kind: "message", name, phone: "Sample",
-      email: "sample@example.invalid", body: "Fictional", captcha: "unverified-preview",
+      email: "sample@example.invalid", body: "Fictional",
       request_id: "10000000-0000-4000-8000-000000000001" })) body.append(key, value);
     return fetch(url, { method: "POST", body });
   };
@@ -136,7 +135,7 @@ test("authorized Ground Breakers preview accepts unverified fictional submission
     state.limit = false;
     assert.equal((await send("Sample")).status, 429);
   } finally { await host.stop(); }
-  assert.throws(() => createGroundBreakersHost({ ...options, projectUrl: "https://example.supabase.co" }), /submission is not configured/);
+  assert.throws(() => createGroundBreakersHost({ ...options, captchaMode: "invalid" }), /submission is not configured/);
 });
 
 test("Ground Breakers shared attempt budget is service-only and resets after its window", async () => {

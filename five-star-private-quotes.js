@@ -6,14 +6,15 @@
     !config.apiBase.startsWith("//");
   const base = validBase ? config.apiBase.replace(/\/+$/, "") : "";
   const form = document.getElementById("fiveStarContactForm");
+  const captchaMode = config.captchaMode === undefined ? "turnstile" : config.captchaMode;
   let captchaProvider = null;
-  if (config.previewWithoutCaptcha === true) {
+  if (captchaMode === "none") {
     const notice = document.createElement("p");
     notice.className = "helper";
-    notice.textContent = "Test submissions are not protected against spam.";
+    notice.textContent = "This form does not use CAPTCHA.";
     form.insertBefore(notice, document.getElementById("fiveStarContactStatus"));
   }
-  if (config.previewWithoutCaptcha !== true && typeof config.getCaptcha !== "function" && typeof config.captchaSiteKey === "string" && config.captchaSiteKey.trim()) {
+  if (captchaMode === "turnstile" && typeof config.getCaptcha !== "function" && typeof config.captchaSiteKey === "string" && config.captchaSiteKey.trim()) {
     const area = document.createElement("div"), widgetElement = document.createElement("div");
     const notice = document.createElement("p"), retry = document.createElement("button");
     notice.className = "helper"; notice.setAttribute("role", "status");
@@ -58,7 +59,8 @@
       const status = document.getElementById("fiveStarContactStatus");
       const submit = document.getElementById("fiveStarContactSubmit");
       if (busy) return;
-      if (!validBase || (config.previewWithoutCaptcha !== true && typeof config.getCaptcha !== "function" && !captchaProvider) ||
+      if (!validBase || !["turnstile", "none"].includes(captchaMode) ||
+          (captchaMode === "turnstile" && typeof config.getCaptcha !== "function" && !captchaProvider) ||
           typeof crypto.randomUUID !== "function") {
         status.textContent = "Secure delivery is unavailable. Please try again later.";
         return;
@@ -67,13 +69,15 @@
       requestId ||= crypto.randomUUID();
       const id = requestId, revision = draft;
       busy = true; submit.disabled = true;
-      status.textContent = config.previewWithoutCaptcha === true ? "Sending your test request." : "Verifying and sending your request.";
+      status.textContent = captchaMode === "none" ? "Sending your request." : "Verifying and sending your request.";
       try {
-        const token = config.previewWithoutCaptcha === true ? "unverified-preview"
-          : captchaProvider ? await captchaProvider.get() : await config.getCaptcha();
-        if (typeof token !== "string" || !token) {
-          if (current(sequence)) status.textContent = "Complete verification before sending.";
-          return;
+        let token;
+        if (captchaMode === "turnstile") {
+          token = captchaProvider ? await captchaProvider.get() : await config.getCaptcha();
+          if (typeof token !== "string" || !token) {
+            if (current(sequence)) status.textContent = "Complete verification before sending.";
+            return;
+          }
         }
         if (!current(sequence)) return;
         if (draft !== revision) {
@@ -81,7 +85,8 @@
           return;
         }
         const body = new FormData();
-        for (const [key, value] of Object.entries({ ...request, captcha: token, request_id: id })) body.append(key, value);
+        for (const [key, value] of Object.entries({ ...request, request_id: id })) body.append(key, value);
+        if (captchaMode === "turnstile") body.append("captcha", token);
         photos.forEach(photo => body.append("photo", photo));
         const response = await fetch(`${base}/contact`, { method: "POST", body, credentials: "same-origin", cache: "no-store" });
         const result = await response.json();

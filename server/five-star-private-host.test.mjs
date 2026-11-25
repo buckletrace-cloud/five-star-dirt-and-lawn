@@ -85,3 +85,20 @@ test("host enforces gateway and shared limits and fails closed on stale cleanup"
   } finally { await host.stop(); }
   assert.equal(host.cleanupReady(), false);
 });
+
+test("explicit CAPTCHA-free Five Star mode uses the same private submission route", async () => {
+  const { state, options } = fixture();
+  options.captchaMode = "none";
+  delete options.turnstileSecret;
+  delete options.turnstileHostname;
+  options.verifyFetch = async () => { throw new Error("Provider must not be called."); };
+  const host = createFiveStarPrivateHost(options), address = await host.start();
+  const url = `http://127.0.0.1:${address.port}/contact`;
+  try {
+    const body = sampleForm(); body.delete("captcha");
+    assert.equal((await fetch(url, { method: "POST", body })).status, 200);
+    state.allowed = false;
+    assert.equal((await fetch(url, { method: "POST", body: sampleForm() })).status, 403);
+  } finally { await host.stop(); }
+  assert.throws(() => createFiveStarPrivateHost({ ...options, captchaMode: "invalid" }), /submission is not configured/);
+});
