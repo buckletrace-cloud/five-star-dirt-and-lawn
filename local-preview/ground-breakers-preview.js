@@ -27,6 +27,13 @@
   get("groundBreakersLoginScreen").querySelector(".ground-login-panel").append(staffPreview);
 
   const foremanMenu = get("groundBreakersForemanScreen").querySelector(".ground-breakers-menu");
+  const dashboardStyle = document.createElement("style");
+  dashboardStyle.textContent = `
+    #groundDashboardPreviewScreen .ground-breakers-menu {
+      width: min(100%, 400px, max(180px, calc(100vh - 460px)));
+      width: min(100%, 400px, max(180px, calc(100dvh - 460px)));
+    }`;
+  document.head.append(dashboardStyle);
   const dashboardScreen = document.createElement("section");
   dashboardScreen.id = "groundDashboardPreviewScreen";
   dashboardScreen.className = "screen ground-screen hidden";
