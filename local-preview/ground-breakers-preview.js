@@ -316,6 +316,10 @@
     #groundHistoryPreviewScreen .ground-history-table { min-width: 640px; }
     #groundHistoryPreviewScreen .ground-history-table th { background: #382b21; color: #ffb360; }
     #groundHistoryPreviewScreen .ground-history-table td { color: #fff3e6; }
+    #groundHistoryPreviewScreen .ground-history-selection { margin: 16px 0; padding: 12px; border: 1px solid #80502c; border-radius: 9px; }
+    #groundHistoryPreviewScreen .ground-history-selection label { display: flex; align-items: center; gap: 10px; min-height: 44px; cursor: pointer; }
+    #groundHistoryPreviewScreen .ground-history-selection input[type="checkbox"] { width: 20px; height: 20px; margin: 0; flex: none; }
+    #groundHistoryPreviewScreen .ground-history-selection button { max-width: 100%; }
     @media screen and (max-width: 560px) {
       #groundHistoryPreviewScreen .ground-history-table, #groundHistoryPreviewScreen .ground-history-table tbody,
       #groundHistoryPreviewScreen .ground-history-table tr, #groundHistoryPreviewScreen .ground-history-table td { display: block; min-width: 0; }
@@ -356,6 +360,13 @@
       <div class="crew-edit-actions"><button id="groundHistoryRefresh" class="button button-secondary" type="button">Refresh</button></div>
       <p class="helper">Groups include each load under its pickup and drop-off PID. Print / Save as PDF opens your browser's print dialog for one driver and PID.</p>
       <p id="groundHistoryStatus" class="ground-notice" role="status" aria-live="polite"></p>
+      <fieldset class="ground-history-selection">
+        <legend>Select sample drivers to print</legend>
+        <label><input id="groundHistorySelectAll" type="checkbox" disabled> Select all drivers</label>
+        <div id="groundHistoryDrivers"></div>
+        <button id="groundHistoryPrintSelected" class="button button-secondary" type="button" disabled>Print Selected / Save as PDF</button>
+        <p id="groundHistorySelectionStatus" class="helper" role="status" aria-live="polite">Refresh a date with samples to select drivers.</p>
+      </fieldset>
       <div id="groundHistoryList"></div>
     </div><div id="groundHistoryPrint" class="hidden"></div>`;
   get("groundBreakersForemanScreen").after(historyScreen);
@@ -377,6 +388,25 @@
   ];
   let historyDate = "";
   let historyGroups = [];
+  let historyDrivers = [];
+  const selectedHistoryDrivers = new Set();
+  function updateHistorySelection() {
+    const all = get("groundHistorySelectAll");
+    const count = selectedHistoryDrivers.size;
+    all.disabled = historyDrivers.length === 0;
+    all.checked = count > 0 && count === historyDrivers.length;
+    all.indeterminate = count > 0 && count < historyDrivers.length;
+    get("groundHistoryPrintSelected").disabled = count === 0;
+    get("groundHistorySelectionStatus").textContent = historyDrivers.length
+      ? `${count} of ${historyDrivers.length} sample drivers selected.`
+      : "Refresh a date with samples to select drivers.";
+  }
+  function clearHistorySelection() {
+    historyDrivers = [];
+    selectedHistoryDrivers.clear();
+    get("groundHistoryDrivers").replaceChildren();
+    updateHistorySelection();
+  }
   function historyTable(rows) {
     return `<div class="lawn-table-wrap"><table class="report-table ground-history-table">
       <thead><tr><th scope="col">Truck</th><th scope="col">Pickup PID</th><th scope="col">Pickup time</th><th scope="col">Drop-off PID</th><th scope="col">Drop-off time</th><th scope="col">Material</th></tr></thead>
@@ -390,6 +420,7 @@
     const list = get("groundHistoryList");
     historyDate = "";
     historyGroups = [];
+    clearHistorySelection();
     list.replaceChildren();
     if (!day || !dateInput.validity.valid) {
       status.textContent = "Select a valid pickup date, then refresh.";
@@ -405,10 +436,15 @@
         driver.pids.get(pid).push(row);
       }
     }
-    historyGroups = [...drivers.values()].sort((a, b) => a.name.localeCompare(b.name)).flatMap(driver =>
-      [...driver.pids.entries()].sort((a, b) => a[0].localeCompare(b[0])).map(([pid, groupRows]) =>
-        ({ driver: driver.name, pid, rows: groupRows })));
+    historyDrivers = [...drivers.entries()].map(([id, driver]) => ({ id, name: driver.name }))
+      .sort((a, b) => a.name.localeCompare(b.name));
+    historyGroups = historyDrivers.flatMap(({ id, name }) =>
+      [...drivers.get(id).pids.entries()].sort((a, b) => a[0].localeCompare(b[0])).map(([pid, groupRows]) =>
+        ({ driverId: id, driver: name, pid, rows: groupRows })));
     historyDate = day;
+    get("groundHistoryDrivers").innerHTML = historyDrivers.map((driver, index) =>
+      `<label><input type="checkbox" data-ground-history-driver="${index}"> ${escapeHtml(driver.name)}</label>`).join("");
+    updateHistorySelection();
     status.textContent = rows.length
       ? `${rows.length} fictional load${rows.length === 1 ? "" : "s"} by ${drivers.size} sample driver${drivers.size === 1 ? "" : "s"} on ${formatDisplayDate(day)}.`
       : `No fictional sample loads for ${formatDisplayDate(day)}.`;
@@ -427,6 +463,7 @@
   get("groundHistoryDate").addEventListener("change", () => {
     historyDate = "";
     historyGroups = [];
+    clearHistorySelection();
     get("groundHistoryList").replaceChildren();
     get("groundHistoryStatus").textContent = "Date changed. Select Refresh to show fictional samples for this date.";
   });
@@ -434,14 +471,9 @@
     document.body.classList.remove("printing-ground-history");
     get("groundHistoryPrint").replaceChildren();
   };
-  get("groundHistoryList").addEventListener("click", event => {
-    const button = event.target.closest("[data-ground-history-print]");
-    if (!button || !historyDate || get("groundHistoryDate").value !== historyDate) return;
-    const group = historyGroups[Number(button.dataset.groundHistoryPrint)];
-    if (!group) return;
+  function printHistory(content) {
     get("groundHistoryPrint").innerHTML = `<h2>Ground Breakers - Fictional Load History</h2>
-      <p>Sample driver: ${escapeHtml(group.driver)} · PID ${escapeHtml(group.pid)} · Pickup date ${escapeHtml(formatDisplayDate(historyDate))} · ${group.rows.length} fictional load${group.rows.length === 1 ? "" : "s"}</p>
-      ${historyTable(group.rows)}`;
+      <p>Pickup date ${escapeHtml(formatDisplayDate(historyDate))} · Fictional samples only</p>${content}`;
     document.body.classList.add("printing-ground-history");
     try {
       window.print();
@@ -450,6 +482,39 @@
       console.error("Could not open sample load history print dialog.", error);
       get("groundHistoryStatus").textContent = "Could not open the print dialog. Check your browser and try again.";
     }
+  }
+  get("groundHistoryDrivers").addEventListener("change", event => {
+    const checkbox = event.target.closest("[data-ground-history-driver]");
+    if (!checkbox) return;
+    const driver = historyDrivers[Number(checkbox.dataset.groundHistoryDriver)];
+    if (!driver) return;
+    if (checkbox.checked) selectedHistoryDrivers.add(driver.id);
+    else selectedHistoryDrivers.delete(driver.id);
+    updateHistorySelection();
+  });
+  get("groundHistorySelectAll").addEventListener("change", event => {
+    selectedHistoryDrivers.clear();
+    if (event.target.checked) historyDrivers.forEach(driver => selectedHistoryDrivers.add(driver.id));
+    get("groundHistoryDrivers").querySelectorAll("[data-ground-history-driver]").forEach(checkbox => {
+      checkbox.checked = event.target.checked;
+    });
+    updateHistorySelection();
+  });
+  get("groundHistoryPrintSelected").addEventListener("click", () => {
+    if (!historyDate || get("groundHistoryDate").value !== historyDate || !selectedHistoryDrivers.size) return;
+    const groups = historyGroups.filter(group => selectedHistoryDrivers.has(group.driverId));
+    if (!groups.length) return;
+    printHistory(groups.map(group => `<section>
+      <h3>Sample driver: ${escapeHtml(group.driver)} · PID ${escapeHtml(group.pid)}</h3>
+      ${historyTable(group.rows)}</section>`).join(""));
+  });
+  get("groundHistoryList").addEventListener("click", event => {
+    const button = event.target.closest("[data-ground-history-print]");
+    if (!button || !historyDate || get("groundHistoryDate").value !== historyDate) return;
+    const group = historyGroups[Number(button.dataset.groundHistoryPrint)];
+    if (!group) return;
+    printHistory(`<p>Sample driver: ${escapeHtml(group.driver)} · PID ${escapeHtml(group.pid)} · ${group.rows.length} fictional load${group.rows.length === 1 ? "" : "s"}</p>
+      ${historyTable(group.rows)}`);
   });
   window.addEventListener("afterprint", clearHistoryPrint);
 
