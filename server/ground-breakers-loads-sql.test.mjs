@@ -20,7 +20,7 @@ test("loads use authenticated driver assignment and atomically check active dest
     await db.query("insert into public.ground_breakers_driver_assignments values ($1, 'Sample Driver', 'Truck A')", [driver]);
     const pid = (await db.query("insert into public.ground_breakers_pids(pid) values ('PID') returning id")).rows[0].id;
     const prop = (await db.query("insert into public.ground_breakers_properties(pid_id, category, status, owner, phone, address) values ($1,'Haul','Active','Sample','000','Sample') returning id", [pid])).rows[0].id;
-    const material = (await db.query("insert into public.ground_breakers_materials(name) values ('Sand') returning id")).rows[0].id;
+    const material = (await db.query("insert into public.ground_breakers_materials(name, name_key) values ('Sand', 'sand') returning id")).rows[0].id;
     const id = "20000000-0000-4000-8000-000000000001";
     const call = "select public.ground_breakers_submit_load($1,$2,$3,$4::date,$5::timestamp,$6::timestamp) as id";
     const args = [id, prop, material, "2026-01-02", "2026-01-02 08:00", "2026-01-02 09:00"];
@@ -28,6 +28,7 @@ test("loads use authenticated driver assignment and atomically check active dest
     await db.exec("set role authenticated");
     assert.equal((await db.query(call, args)).rows[0].id, id);
     assert.equal((await db.query(call, args)).rows[0].id, id);
+    await assert.rejects(() => db.query("select public.ground_breakers_report_loads(null::date)"));
     assert.equal((await db.query("select * from public.ground_breakers_today_loads('UTC')")).rows.length, 1);
     await assert.rejects(() => db.query("select * from public.ground_breakers_today_loads('not-a-timezone')"));
     await assert.rejects(() => db.query(call, [id, prop, material, "2026-01-03", args[4], args[5]]));
@@ -58,6 +59,8 @@ test("loads use authenticated driver assignment and atomically check active dest
     await db.query("select set_config('request.jwt.claim.sub', $1, false)", [foreman]);
     await db.exec("set role authenticated");
     assert.equal((await db.query("select * from public.ground_breakers_loads")).rows.length, 1);
+    assert.equal((await db.query("select jsonb_array_length(public.ground_breakers_report_loads('2026-01-02'::date)) as n")).rows[0].n, 1);
+    assert.equal((await db.query("select jsonb_array_length(public.ground_breakers_report_loads('2026-01-03'::date)) as n")).rows[0].n, 0);
     await assert.rejects(() => db.query("select * from public.ground_breakers_today_loads('UTC')"));
     await assert.rejects(() => db.query(call, ["20000000-0000-4000-8000-000000000002", ...args.slice(1)]));
     await db.exec("reset role");
@@ -71,5 +74,19 @@ test("loads use authenticated driver assignment and atomically check active dest
     await db.exec("set role authenticated");
     assert.equal((await db.query("select * from public.ground_breakers_loads")).rows.length, 0);
     await assert.rejects(() => db.query(call, args));
+    await db.exec("reset role");
+    await db.query(`insert into public.ground_breakers_loads
+      select gen_random_uuid(), l.driver_id, l.driver_name, l.truck, l.property_id, l.pid, l.material_id,
+        l.material, l.load_date, l.pickup_local, l.dropoff_local, l.submitted_at
+      from public.ground_breakers_loads l cross join generate_series(1,9999) where l.id = $1`, [id]);
+    await db.query("select set_config('request.jwt.claim.sub', $1, false)", [foreman]);
+    await db.exec("set role authenticated");
+    assert.equal((await db.query("select jsonb_array_length(public.ground_breakers_report_loads(null::date)) as n")).rows[0].n, 10000);
+    await db.exec("reset role");
+    await db.query(`insert into public.ground_breakers_loads
+      select gen_random_uuid(), driver_id, driver_name, truck, property_id, pid, material_id,
+        material, load_date, pickup_local, dropoff_local, submitted_at from public.ground_breakers_loads where id = $1`, [id]);
+    await db.exec("set role authenticated");
+    await assert.rejects(() => db.query("select public.ground_breakers_report_loads(null::date)"), error => error.code === "54000");
   } finally { await db.close(); }
 });

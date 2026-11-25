@@ -9,6 +9,7 @@ test("staff materials require explicit active membership and enforce role bounda
     await db.exec(`
       create role anon;
       create role authenticated;
+      create role service_role;
       create schema auth;
       create table auth.users (id uuid primary key);
       create function auth.uid() returns uuid language sql stable as $$
@@ -24,7 +25,11 @@ test("staff materials require explicit active membership and enforce role bounda
       await db.query("insert into public.ground_breakers_staff_access (user_id, role, active) values ($1, $2, true)", [users[index], role]);
     }
     await db.query("insert into public.ground_breakers_staff_access (user_id, role) values ($1, 'foreman')", [users[4]]);
-    await db.query("insert into public.ground_breakers_materials (name) values ('Gravel')");
+    const save = "select public.ground_breakers_save_material($1, $2, $3)";
+    const args = (user, name) => [user, name, name.normalize("NFC").toLowerCase()];
+    await db.exec("set role service_role");
+    await db.query(save, args(users[0], "Gravel"));
+    await db.exec("reset role");
     await db.exec("set role anon");
     await assert.rejects(() => db.query("select * from public.ground_breakers_materials"));
     await assert.rejects(() => db.query("insert into public.ground_breakers_materials (name) values ('Sand')"));
@@ -37,13 +42,17 @@ test("staff materials require explicit active membership and enforce role bounda
       await assert.rejects(() => db.query("insert into public.ground_breakers_staff_access (user_id, role, active) values ($1, 'owner', true)", [id]));
       await assert.rejects(() => db.query("update public.ground_breakers_materials set name = 'Changed'"));
       await assert.rejects(() => db.query("delete from public.ground_breakers_materials"));
+      await assert.rejects(() => db.query(save, args(id, "Direct")));
+      await assert.rejects(() => db.query("insert into public.ground_breakers_materials (name,name_key) values ('Direct','direct')"));
+      await db.exec("reset role");
+      await db.exec("set role service_role");
       if (index < 2) {
-        await db.query("insert into public.ground_breakers_materials (name) values ($1)", [`Material ${index}`]);
-        await assert.rejects(() => db.query("insert into public.ground_breakers_materials (name) values ('gRaVeL')"));
-        await assert.rejects(() => db.query("insert into public.ground_breakers_materials (name) values (' ')"));
-        await assert.rejects(() => db.query("insert into public.ground_breakers_materials (name) values ($1)", ["a".repeat(101)]));
+        await db.query(save, args(id, `Material ${index}`));
+        await assert.rejects(() => db.query(save, args(id, "gRaVeL")));
+        await assert.rejects(() => db.query(save, args(id, " ")));
+        await assert.rejects(() => db.query(save, args(id, "a".repeat(101))));
       } else {
-        await assert.rejects(() => db.query("insert into public.ground_breakers_materials (name) values ('Unauthorized')"));
+        await assert.rejects(() => db.query(save, args(id, "Unauthorized")));
       }
       await db.exec("reset role");
     }
@@ -51,15 +60,17 @@ test("staff materials require explicit active membership and enforce role bounda
     await db.query("select set_config('request.jwt.claim.sub', $1, false)", [users[0]]);
     await db.exec("set role authenticated");
     assert.equal((await db.query("select count(*)::int as n from public.ground_breakers_materials")).rows[0].n, 0);
-    await assert.rejects(() => db.query("insert into public.ground_breakers_materials (name) values ('Revoked')"));
+    await assert.rejects(() => db.query(save, args(users[0], "Revoked")));
     await db.exec("reset role");
-    await db.query("select set_config('request.jwt.claim.sub', $1, false)", [users[1]]);
-    await db.exec("set role authenticated");
-    await db.query("insert into public.ground_breakers_materials (name) values ($1)", ["\u00e9"]);
-    await assert.rejects(() => db.query("insert into public.ground_breakers_materials (name) values ($1)", ["e\u0301"]));
-    await assert.rejects(() => db.query("insert into public.ground_breakers_materials (name) values ($1)", ["\u00a0Sand"]));
-    await assert.rejects(() => db.query("insert into public.ground_breakers_materials (name) values ($1)", ["Sand\n"]));
-    await db.query("insert into public.ground_breakers_materials (name) values ($1)", ["😀".repeat(50)]);
-    await assert.rejects(() => db.query("insert into public.ground_breakers_materials (name) values ($1)", ["😀".repeat(51)]));
+    await db.exec("set role service_role");
+    await assert.rejects(() => db.query(save, args(users[0], "Revoked")));
+    await db.query(save, args(users[1], "\u00e9"));
+    await assert.rejects(() => db.query(save, args(users[1], "e\u0301")));
+    await db.query(save, args(users[1], "\u0130"));
+    await assert.rejects(() => db.query(save, args(users[1], "i\u0307")));
+    await assert.rejects(() => db.query(save, args(users[1], "\u00a0Sand")));
+    await assert.rejects(() => db.query(save, args(users[1], "Sand\n")));
+    await db.query(save, args(users[1], "😀".repeat(50)));
+    await assert.rejects(() => db.query(save, args(users[1], "😀".repeat(51))));
   } finally { await db.close(); }
 });

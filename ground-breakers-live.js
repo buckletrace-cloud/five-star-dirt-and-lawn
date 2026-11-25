@@ -257,7 +257,7 @@
     body.printing-ground-staff #groundStaffLivePrint { display:block !important; position:absolute; inset:0 auto auto 0; width:100%; background:white; color:black; }
   }`;
   document.head.append(style);
-  let epoch = 0, role = "", loadId = "", busy = false, viewRevision = 0;
+  let epoch = 0, role = "", loadId = "", pendingKey = "", busy = false, viewRevision = 0;
   const content = get("groundStaffLiveContent"), status = get("groundStaffLiveStatus");
   async function call(path, options = {}) {
     const current = epoch, token = await config.getAccessToken();
@@ -485,9 +485,37 @@
     });
   }
   async function newLoad() {
-    resetView("New Load"); status.textContent = "Loading driver assignment and choices."; loadId = "";
+    resetView("New Load"); status.textContent = "Loading driver assignment and choices.";
     const current = epoch, revision = viewRevision;
     try {
+      try { loadId = sessionStorage.getItem(pendingKey) || ""; }
+      catch { status.textContent = "Tab storage is unavailable; load retries cannot be protected."; return; }
+      if (loadId && !/^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i.test(loadId)) {
+        status.textContent = "Saved retry information is invalid. Contact your foreman before submitting."; return;
+      }
+      const form = element("form", null, content);
+      const pendingControls = element("div", null, form);
+      if (loadId) {
+        const check = action(pendingControls, "Check previous load", async () => {
+          check.disabled = true;
+          try {
+            const result = await call(`/staff/loads/${encodeURIComponent(loadId)}`);
+            if (current !== epoch || revision !== viewRevision) return;
+            if (!result.load) { status.textContent = "Previous load was not found. Retry the same details or check with your foreman."; return; }
+            const previous = result.load;
+            status.textContent = `Previous load saved: PID ${previous.pid}, ${previous.load_date}, ${previous.material}.`;
+            check.remove();
+            action(pendingControls, "Previous load confirmed; start a new load", () => {
+              try { sessionStorage.removeItem(pendingKey); }
+              catch { status.textContent = "Could not clear retry information. Check tab storage."; return; }
+              loadId = ""; pendingControls.replaceChildren(); form.reset();
+              status.textContent = "Previous load confirmed. You can enter a new load.";
+            });
+          } catch { if (current === epoch && revision === viewRevision) status.textContent = "Could not check the previous load."; }
+          finally { check.disabled = false; }
+        });
+        status.textContent = "A previous load was not confirmed. Check it or retry the same details.";
+      }
       const [assignment, destinations, materialsList] = await Promise.all([
         call("/staff/assignment"), all("/staff/destinations", "destinations"), all("/staff/materials", "materials")
       ]);
@@ -495,7 +523,6 @@
       if (!assignment.assignment || !destinations.length || !materialsList.length) {
         status.textContent = "A driver assignment, active destination and material are required."; return;
       }
-      const form = element("form", null, content);
       element("p", `Driver: ${assignment.assignment.driver_name}`, form);
       element("p", `Truck: ${assignment.assignment.truck}`, form);
       const select = (label, name, items, describe) => {
@@ -520,14 +547,17 @@
       stamp(dropoff, "Set drop-off to Now");
       const material = select("Material", "material", materialsList, item => item.name);
       const submit = element("button", "Submit load", form); submit.className = "button button-primary"; submit.type = "submit";
-      form.addEventListener("input", () => { if (!busy) loadId = ""; });
-      form.addEventListener("change", () => { if (!busy) loadId = ""; });
-      status.textContent = "Choose an active destination and material.";
+      if (!loadId) status.textContent = "Choose an active destination and material.";
       form.addEventListener("submit", async event => {
         event.preventDefault();
         if (busy || !form.reportValidity()) return;
         if (typeof crypto.randomUUID !== "function") { status.textContent = "Secure submission is unavailable."; return; }
-        loadId ||= crypto.randomUUID(); busy = true; submit.disabled = true;
+        if (!loadId) {
+          const nextId = crypto.randomUUID();
+          try { sessionStorage.setItem(pendingKey, nextId); loadId = nextId; }
+          catch { status.textContent = "Tab storage is unavailable; load retries cannot be protected."; return; }
+        }
+        busy = true; submit.disabled = true;
         const inputs = [...form.elements]; inputs.forEach(input => { input.disabled = true; });
         status.textContent = "Saving load.";
         try {
@@ -536,9 +566,15 @@
             pickup: pickup.value, dropoff: dropoff.value
           }) });
           if (current === epoch && revision === viewRevision) {
-            form.reset(); loadId = ""; status.textContent = "Load saved.";
+            try { sessionStorage.removeItem(pendingKey); }
+            catch { status.textContent = "Load saved, but retry information could not be cleared. Check tab storage."; return; }
+            form.reset(); pendingControls.replaceChildren(); loadId = ""; status.textContent = "Load saved.";
           }
-        } catch { if (current === epoch && revision === viewRevision) status.textContent = "Could not confirm the load. Retry without changing it, or check with your foreman."; }
+        } catch (error) {
+          if (current === epoch && revision === viewRevision) status.textContent = error?.status === 409
+            ? "This retry ID was used for different details. Check the previous load before starting another."
+            : "Could not confirm the load. Retry without changing it, or check with your foreman.";
+        }
         finally { busy = false; inputs.forEach(input => { input.disabled = false; }); }
       });
     } catch { if (current === epoch && revision === viewRevision) status.textContent = "Could not load driver assignment or choices."; }
@@ -582,8 +618,8 @@
     resetView(byPid ? "PID Loads" : "Load History");
     const current = epoch, revision = viewRevision, form = element("form", null, content);
     let date;
+    date = field(form, byPid ? "Report date (optional)" : "Report date", "date", "date", !byPid);
     if (!byPid) {
-      date = field(form, "Report date", "date", "date");
       const now = new Date();
       date.value = new Date(now.getTime() - now.getTimezoneOffset() * 60000).toISOString().slice(0, 10);
     }
@@ -594,9 +630,14 @@
       if (date && !form.reportValidity()) return;
       const requested = ++requestRevision, selectedDate = date?.value;
       results.replaceChildren(); status.textContent = "Loading loads.";
-      const path = date ? `/staff/loads?load_date=${encodeURIComponent(selectedDate)}` : "/staff/loads";
+      const path = selectedDate ? `/staff/report?load_date=${encodeURIComponent(selectedDate)}` : "/staff/report";
+      const snapshot = async () => {
+        const data = await call(path);
+        if (!Array.isArray(data.loads)) throw new Error("Invalid report.");
+        return data.loads;
+      };
       try {
-        const rows = await all(path, "loads");
+        const rows = await snapshot();
         if (current !== epoch || revision !== viewRevision || requested !== requestRevision || (date && date.value !== selectedDate)) return;
         status.textContent = rows.length ? `${rows.length} load${rows.length === 1 ? "" : "s"}.` : "No loads.";
         if (!byPid && rows.length) {
@@ -625,7 +666,7 @@
             selectedPrint.disabled = true;
             const ids = new Set(chosen), selected = rows.filter(row => ids.has(row.driver_id));
             try {
-              const latest = (await all(path, "loads")).filter(row => ids.has(row.driver_id));
+              const latest = (await snapshot()).filter(row => ids.has(row.driver_id));
               if (current !== epoch || revision !== viewRevision || requested !== requestRevision || date.value !== selectedDate) return;
               if (latest.length !== selected.length || latest.some((row, i) => row.id !== selected[i].id)) {
                 await render(); status.textContent = "Loads changed. Choose drivers again to print."; return;
@@ -663,7 +704,7 @@
           print.addEventListener("click", async () => {
             print.disabled = true;
             try {
-              const latest = (await all(path, "loads")).filter(row => byPid ? row.pid === first.pid
+              const latest = (await snapshot()).filter(row => byPid ? row.pid === first.pid
                 : row.pid === first.pid && row.driver_id === first.driver_id);
               if (current !== epoch || revision !== viewRevision || requested !== requestRevision || (date && date.value !== selectedDate)) return;
               if (latest.length !== groupRows.length || latest.some((row, i) => row.id !== groupRows[i].id)) {
@@ -678,7 +719,11 @@
             finally { print.disabled = false; }
           });
         }
-      } catch { if (current === epoch && revision === viewRevision && requested === requestRevision) status.textContent = "Could not load report."; }
+      } catch (error) {
+        if (current === epoch && revision === viewRevision && requested === requestRevision) {
+          status.textContent = error?.status === 422 ? "Report exceeds 10,000 loads. Choose a date." : "Could not load report.";
+        }
+      }
     }
     form.addEventListener("submit", event => { event.preventDefault(); render(); });
     if (date) date.addEventListener("change", () => { requestRevision++; results.replaceChildren(); status.textContent = "Date changed. Select Refresh."; });
@@ -696,8 +741,10 @@
     async start() {
       this.stop();
       const current = epoch, identity = await call("/staff/me");
-      if (current !== epoch || !["owner", "foreman", "admin", "truck_driver"].includes(identity.role)) throw new Error("Staff access unavailable.");
+      if (current !== epoch || !["owner", "foreman", "admin", "truck_driver"].includes(identity.role) ||
+          typeof identity.id !== "string" || !/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(identity.id)) throw new Error("Staff access unavailable.");
       role = identity.role;
+      pendingKey = `ground-breakers-pending-load:${identity.id}`;
       materialsButton.hidden = pidButton.hidden = propertyButton.hidden = crewButton.hidden = historyButton.hidden = reportButton.hidden = role === "truck_driver";
       newLoadButton.hidden = todayButton.hidden = role !== "truck_driver";
     },
@@ -706,7 +753,7 @@
       showScreen(home.id);
     },
     stop() {
-      epoch++; viewRevision++; role = ""; loadId = "";
+      epoch++; viewRevision++; role = ""; loadId = ""; pendingKey = "";
       materialsButton.hidden = pidButton.hidden = propertyButton.hidden = crewButton.hidden = historyButton.hidden = reportButton.hidden = newLoadButton.hidden = todayButton.hidden = true;
       content.replaceChildren(); status.textContent = "";
       document.body.classList.remove("printing-ground-staff"); get("groundStaffLivePrint").replaceChildren();

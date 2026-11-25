@@ -59,6 +59,32 @@ $$;
 revoke all on function public.ground_breakers_today_loads(text) from public, anon;
 grant execute on function public.ground_breakers_today_loads(text) to authenticated;
 
+create function public.ground_breakers_report_loads(p_load_date date default null)
+returns jsonb language plpgsql stable security invoker set search_path = ''
+as $$
+declare result jsonb;
+begin
+  if (select public.ground_breakers_staff_role()) not in ('owner', 'foreman', 'admin')
+     or (select public.ground_breakers_staff_role()) is null then
+    raise exception 'Access denied' using errcode = '42501';
+  end if;
+  select coalesce(jsonb_agg(to_jsonb(snapshot) order by snapshot.submitted_at, snapshot.id), '[]'::jsonb)
+  into result from (
+    select id, driver_id, driver_name, truck, property_id, pid, material_id, material,
+      load_date, pickup_local, dropoff_local, submitted_at
+    from public.ground_breakers_loads
+    where p_load_date is null or load_date = p_load_date
+    order by submitted_at, id limit 10001
+  ) snapshot;
+  if jsonb_array_length(result) > 10000 then
+    raise exception 'Report exceeds row limit' using errcode = '54000';
+  end if;
+  return result;
+end;
+$$;
+revoke all on function public.ground_breakers_report_loads(date) from public, anon;
+grant execute on function public.ground_breakers_report_loads(date) to authenticated;
+
 -- A trusted provisioning process must manage driver assignments; no client may modify them.
 create function public.ground_breakers_submit_load(p_id uuid, p_property uuid, p_material uuid,
   p_load_date date, p_pickup timestamp, p_dropoff timestamp)

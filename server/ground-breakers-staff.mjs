@@ -58,11 +58,12 @@ function parseLoad(value) {
   return value;
 }
 function parseMaterial(value) {
-  if (!noExtra(value, ["name"]) || typeof value.name !== "string" || value.name.length > 100 ||
-      !validUnicode(value.name) || /[\u0000-\u001f\u007f]/.test(value.name) || !value.name.trim()) {
+  if (!noExtra(value, ["name"]) || typeof value.name !== "string" || !validUnicode(value.name)) {
     throw new Error("Invalid material.");
   }
-  return value.name.trim();
+  const name = value.name.trim();
+  if (!name || name.length > 100 || /[\u0000-\u001f\u007f]/.test(name)) throw new Error("Invalid material.");
+  return name;
 }
 function parseCrew(value) {
   if (!noExtra(value, ["id", "first_name", "last_name", "truck", "dot", "phone", "company", "position", "driver_user_id"]) ||
@@ -103,10 +104,24 @@ export async function handleGroundStaffRoute(request, deps = {}) {
     return reply(403, { error: "Access denied." });
   }
   const path = new URL(request.url).pathname;
-  if (!["/staff/me", "/staff/destinations", "/staff/materials", "/staff/assignment", "/staff/loads", "/staff/today-loads"].includes(path) &&
+  const loadMatch = /^\/staff\/loads\/([0-9a-f-]{36})$/i.exec(path);
+  if (!loadMatch && !["/staff/me", "/staff/destinations", "/staff/materials", "/staff/assignment", "/staff/loads", "/staff/today-loads"].includes(path) &&
       !manager(identity.role)) return reply(403, { error: "Access denied." });
   try {
-    if (request.method === "GET" && path === "/staff/me") return reply(200, { role: identity.role });
+    if (request.method === "GET" && path === "/staff/me") return reply(200, { id: identity.id, role: identity.role });
+    if (request.method === "GET" && loadMatch) {
+      if (identity.role !== "truck_driver" || !idPattern.test(loadMatch[1])) return reply(403, { error: "Access denied." });
+      return reply(200, { load: await deps.staff.load(match[1], loadMatch[1]) });
+    }
+    if (request.method === "GET" && path === "/staff/report") {
+      const params = new URL(request.url).searchParams;
+      if ([...params.keys()].some(key => key !== "load_date") || params.getAll("load_date").length > 1 ||
+          (params.has("load_date") && !validDate(params.get("load_date")))) return reply(400, { error: "Invalid report filter." });
+      const result = await deps.staff.report(match[1], params.get("load_date"));
+      if (result?.error === "too_large") return reply(422, { error: "Report exceeds 10,000 loads. Choose a date." });
+      if (!Array.isArray(result) || result.length > 10000) throw new Error("Invalid report result.");
+      return reply(200, { loads: result });
+    }
     const lists = { "/staff/destinations": "destinations", "/staff/materials": "materials",
       "/staff/pids": "pids", "/staff/properties": "properties", "/staff/crew": "crew" };
     if (request.method === "GET" && Object.hasOwn(lists, path)) {
@@ -164,7 +179,7 @@ export async function handleGroundStaffRoute(request, deps = {}) {
       }
     } catch { return reply(400, { error: "Invalid staff request details." }); }
     const saved = path === "/staff/loads" ? await deps.staff.submitLoad(match[1], data)
-      : path === "/staff/materials" ? await deps.staff.saveMaterial(match[1], data)
+      : path === "/staff/materials" ? await deps.staff.saveMaterial(identity.id, data)
       : await deps.staff.save(identity.id, path, data);
     if (saved?.error === "denied") return reply(403, { error: "Access denied." });
     if (saved?.error === "conflict") return reply(409, { error: "Record or identifier is already in use." });
@@ -215,15 +230,17 @@ export function groundStaffDependencies({ enabled, projectUrl, anonKey, serviceK
       properties: (token, offset) => list(token, "ground_breakers_properties", "id,pid_id,category,status,owner,phone,email,address,notes,ground_breakers_pids(pid)", offset),
       materials: (token, offset) => list(token, "ground_breakers_materials", "id,name", offset),
       crew: (token, offset) => list(token, "ground_breakers_crew", "id,first_name,last_name,truck,dot,phone,company,position,driver_user_id", offset),
-      async saveMaterial(token, name) {
-        const result = await userClient(token).from("ground_breakers_materials").insert({ name }).select("id").single();
+      async saveMaterial(user, name) {
+        const result = await serviceClient().rpc("ground_breakers_save_material", {
+          p_user: user, p_name: name, p_key: name.normalize("NFC").toLowerCase()
+        });
         if (result.error) {
           if (result.error.code === "23505") return { error: "conflict" };
           if (result.error.code === "42501") return { error: "denied" };
           if (result.error.code === "23514") return { error: "invalid" };
           throw new Error("Material persistence unavailable.");
         }
-        return { id: result.data?.id };
+        return { id: result.data };
       },
       async assignment(token, id) {
         const result = await userClient(token).from("ground_breakers_driver_assignments")
@@ -240,11 +257,27 @@ export function groundStaffDependencies({ enabled, projectUrl, anonKey, serviceK
         if (result.error || !Array.isArray(result.data)) throw new Error("Loads unavailable.");
         return result.data;
       },
+      async load(token, id) {
+        const result = await userClient(token).from("ground_breakers_loads")
+          .select("id,pid,truck,material,load_date,pickup_local,dropoff_local,submitted_at")
+          .eq("id", id).maybeSingle();
+        if (result.error) throw new Error("Load lookup unavailable.");
+        return result.data;
+      },
       async todayLoads(token, offset) {
         if (!timeZoneConfigured) throw new Error("Operating timezone unavailable.");
         const result = await userClient(token).rpc("ground_breakers_today_loads", { p_timezone: timeZone })
           .order("submitted_at", { ascending: true }).order("id", { ascending: true }).range(offset, offset + 100);
         if (result.error || !Array.isArray(result.data)) throw new Error("Today's loads unavailable.");
+        return result.data;
+      },
+      async report(token, date) {
+        const result = await userClient(token).rpc("ground_breakers_report_loads", { p_load_date: date });
+        if (result.error) {
+          if (result.error.code === "54000") return { error: "too_large" };
+          throw new Error("Report unavailable.");
+        }
+        if (!Array.isArray(result.data)) throw new Error("Invalid report.");
         return result.data;
       },
       async submitLoad(token, value) {

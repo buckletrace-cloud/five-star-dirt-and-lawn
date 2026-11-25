@@ -22,7 +22,8 @@ test("staff routes verify identity, roles, input and grapheme limits before pers
   let identity = { verified: true, company: "ground-breakers", id: user, role: "foreman" };
   const deps = { enabled: true, verifyIdentity: async () => identity, staff: {
     pids: async () => [], properties: async () => [], destinations: async () => [], materials: async () => [],
-    assignment: async () => ({ driver_name: "Sample", truck: "Sample" }), loads: async () => [],
+    assignment: async () => ({ driver_name: "Sample", truck: "Sample" }), loads: async () => [], report: async () => [],
+    load: async () => null,
     submitLoad: async (...args) => { calls.push(args); return { id: record }; },
     saveMaterial: async (...args) => { calls.push(args); return { id: record }; },
     save: async (...args) => { calls.push(args); return { id: record }; }
@@ -36,11 +37,13 @@ test("staff routes verify identity, roles, input and grapheme limits before pers
   assert.equal((await handleGroundStaffRoute(request("/staff/destinations"), deps)).status, 200);
   assert.equal((await handleGroundStaffRoute(request("/staff/pids"), deps)).status, 403);
   assert.equal((await handleGroundStaffRoute(request("/staff/properties", property), deps)).status, 403);
+  assert.equal((await handleGroundStaffRoute(request("/staff/report"), deps)).status, 403);
   assert.equal((await handleGroundStaffRoute(request("/staff/crew"), deps)).status, 403);
   assert.equal((await handleGroundStaffRoute(request("/staff/materials"), deps)).status, 200);
   assert.equal((await handleGroundStaffRoute(request("/staff/today-loads"), deps)).status, 503);
   assert.equal((await handleGroundStaffRoute(request("/staff/materials", { name: "Sand" }), deps)).status, 403);
   assert.equal((await handleGroundStaffRoute(request("/staff/assignment"), deps)).status, 200);
+  assert.equal((await (await handleGroundStaffRoute(request(`/staff/loads/${record}`), deps)).json()).load, null);
   assert.equal((await handleGroundStaffRoute(request("/staff/loads?load_date=2026-02-30"), deps)).status, 400);
   const load = { id: record, property_id: user, material_id: other, load_date: "2026-02-28",
     pickup: "2026-02-28T08:00", dropoff: "2026-02-28T09:00" };
@@ -49,6 +52,11 @@ test("staff routes verify identity, roles, input and grapheme limits before pers
   assert.equal((await handleGroundStaffRoute(request("/staff/loads", load), deps)).status, 200);
   assert.equal(calls[0][0], "fictional");
   identity.role = "admin";
+  assert.equal((await handleGroundStaffRoute(request(`/staff/loads/${record}`), deps)).status, 403);
+  assert.equal((await handleGroundStaffRoute(request("/staff/report?load_date=2026-02-30"), deps)).status, 400);
+  assert.equal((await handleGroundStaffRoute(request("/staff/report"), deps)).status, 200);
+  deps.staff.report = async () => ({ error: "too_large" });
+  assert.equal((await handleGroundStaffRoute(request("/staff/report"), deps)).status, 422);
   assert.equal((await handleGroundStaffRoute(request("/staff/loads", load), deps)).status, 403);
   assert.equal((await handleGroundStaffRoute(request("/staff/materials", { name: "Sand" }), deps)).status, 403);
   const crew = { id: null, first_name: "Sample", last_name: "Driver", truck: "Truck",
@@ -58,6 +66,7 @@ test("staff routes verify identity, roles, input and grapheme limits before pers
   identity.role = "foreman";
   assert.equal((await handleGroundStaffRoute(request("/staff/materials", { name: " " }), deps)).status, 400);
   assert.equal((await handleGroundStaffRoute(request("/staff/materials", { name: " Sand " }), deps)).status, 200);
+  assert.equal(calls[2][0], user);
   assert.equal(calls[2][1], "Sand");
   identity.role = "admin";
   deps.staff.pids = async () => Array.from({ length: 101 }, (_, index) => ({ id: index }));
@@ -96,6 +105,10 @@ test("staff adapter uses verified user and scoped membership instead of request 
   assert.equal(rpcCalls[1][1], "ground_breakers_save_pid_property");
   assert.equal(rpcCalls[1][2].p_user, user);
   assert.equal(rpcCalls[1][2].p_pid_phone, pid.phone);
+  assert.equal((await adapter.staff.saveMaterial(identity.id, "\u0130")).id, record);
+  assert.equal(rpcCalls[2][1], "ground_breakers_save_material");
+  assert.equal(rpcCalls[2][2].p_user, user);
+  assert.equal(rpcCalls[2][2].p_key, "i\u0307");
   assert.equal(groundStaffDependencies().enabled, false);
 });
 
