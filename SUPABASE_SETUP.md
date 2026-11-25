@@ -20,6 +20,8 @@ Real operation requires a dedicated, securely configured Ground Breakers service
 
 In the fictional BBB owner preview, the Ground Breakers bubble opens a sample Crew and Foremen panel with Add, View / Edit, position, username, login-status and simulated password-reset controls. It substitutes fixed examples for typed names and usernames, never requests passwords, and keeps changes only in memory until exiting the owner preview or reloading. The separate fictional Foreman crew form also shows the position selector and retains its fictional entries until reload. The Truck Driver preview has fictional New Load and Today's Loads screens. These controls do not create or modify any account. Outside the local preview the BBB owner bubble remains disabled and Ground Breakers sign-in remains unavailable.
 
+In the local Foreman preview, Dashboard contains Resources, Work, Financials and Reports; their existing screens remain unconfigured. Crew Management, Load History and Property Management remain on the Foreman screen, along with the fictional Quotes and Messages shortcuts.
+
 The requested positions are **Foreman, Admin, Truck Driver, Operator, and Laborer**. The intended access rules below are requirements, not implemented or enforced permissions:
 
 - Foreman: the BBB owner's equivalent management access, limited exclusively to Ground Breakers. This does not confer BBB owner status or access to BBB or other companies.

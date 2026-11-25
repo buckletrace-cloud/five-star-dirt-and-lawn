@@ -26,6 +26,42 @@
   }
   get("groundBreakersLoginScreen").querySelector(".ground-login-panel").append(staffPreview);
 
+  const foremanMenu = get("groundBreakersForemanScreen").querySelector(".ground-breakers-menu");
+  const dashboardScreen = document.createElement("section");
+  dashboardScreen.id = "groundDashboardPreviewScreen";
+  dashboardScreen.className = "screen ground-screen hidden";
+  dashboardScreen.innerHTML = `<div class="section-heading"><h2>Dashboard</h2>
+      <button id="groundDashboardBack" class="button button-secondary" type="button">Back to Foreman</button></div>
+    <p class="ground-notice">LOCAL PREVIEW ONLY: no one is signed in. These sections are not connected to company data.</p>
+    <div class="home-role-grid ground-breakers-menu"></div>`;
+  get("groundBreakersForemanScreen").after(dashboardScreen);
+  screens.push("groundDashboardPreviewScreen");
+  const dashboardMenu = dashboardScreen.querySelector(".ground-breakers-menu");
+  let dashboardChildOpen = false;
+  for (const name of ["Resources", "Work", "Financials", "Reports"]) {
+    const button = foremanMenu.querySelector(`[data-ground-breakers-section="${name}"]`);
+    button.classList.remove("ground-breakers-centered");
+    dashboardMenu.append(button);
+    button.addEventListener("click", () => {
+      dashboardChildOpen = true;
+      get(name === "Work" ? "backFromGroundBreakersWork" : "backToGroundBreakersForeman").textContent = "Back to Dashboard";
+    }, true);
+  }
+  foremanMenu.querySelector('[data-ground-breakers-section="Dashboard"]').addEventListener("click", event => {
+    event.stopImmediatePropagation();
+    showScreen("groundDashboardPreviewScreen");
+  }, true);
+  for (const id of ["backFromGroundBreakersWork", "backToGroundBreakersForeman"]) {
+    get(id).addEventListener("click", event => {
+      if (!dashboardChildOpen) return;
+      event.stopImmediatePropagation();
+      dashboardChildOpen = false;
+      event.currentTarget.textContent = "Back to Foreman";
+      showScreen("groundDashboardPreviewScreen");
+    }, true);
+  }
+  get("groundDashboardBack").addEventListener("click", () => showScreen("groundBreakersForemanScreen"));
+
   const crewPosition = document.createElement("div");
   crewPosition.innerHTML = `<label for="groundBreakersCrewPosition">Position</label>
     <select id="groundBreakersCrewPosition" required>
