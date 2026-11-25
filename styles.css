@@ -267,8 +267,6 @@ h3 { margin: 0 0 14px; font-size: 17px; }
 .ground-portal-social { margin: 24px auto; text-align: center; }
 .ground-portal-social a { color: #ffd1a5; text-underline-offset: 4px; }
 .ground-portal-social span { font-size: .85em; }
-.ground-bookmark { max-width: 460px; margin: 0 auto 24px; color: #ddd0c2; text-align: center; line-height: 1.5; }
-.ground-bookmark a, .ground-login-notice a { color: #ffd1a5; text-underline-offset: 4px; }
 .ground-portal-card summary:focus-visible, .ground-portal-call:focus-visible, .ground-portal-social a:focus-visible { outline: 3px solid #8cc9ff; outline-offset: -3px; }
 #groundBreakersScreen .company-back-button { color: #f5f5f5; background: #424242; border-color: #686868; }
 #groundBreakersLoginScreen .ground-login-panel { position: relative; isolation: isolate; overflow: hidden; border-color: #b65f20; background: #26221f; }
