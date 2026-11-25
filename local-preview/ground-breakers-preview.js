@@ -47,6 +47,183 @@
     "LOCAL PREVIEW ONLY: this load workflow is not set up. No load data is available or saved.";
   get("backToGroundBreakersCrew").textContent = "Back to Truck Driver";
 
+  const propertyCategories = ["Haul", "Construction", "SOD", "EPA", "Space-Force"];
+  const propertyStatuses = ["Active", "Inactive", "Not set"];
+  const propertyStyle = document.createElement("style");
+  propertyStyle.textContent = `
+    #groundPropertiesPreviewScreen .ground-property-category { margin: 20px 0; padding: 16px; border: 1px solid #80502c; border-radius: 9px; background: #26221f; }
+    #groundPropertiesPreviewScreen .ground-property-category h3 { color: #ffb360; }
+    #groundPropertiesPreviewScreen .ground-property-table { min-width: 640px; }
+    #groundPropertiesPreviewScreen .ground-property-table th { background: #382b21; color: #ffb360; }
+    #groundPropertiesPreviewScreen .ground-property-table td { color: #fff3e6; }
+    #groundPropertiesPreviewScreen select, #groundPropertyForm select { background: #171615; border-color: #80502c; color: #fff3e6; }
+    @media (max-width: 560px) {
+      #groundPropertiesPreviewScreen .ground-property-table, #groundPropertiesPreviewScreen .ground-property-table tbody,
+      #groundPropertiesPreviewScreen .ground-property-table tr, #groundPropertiesPreviewScreen .ground-property-table td { display: block; min-width: 0; }
+      #groundPropertiesPreviewScreen .ground-property-table thead { display: none; }
+      #groundPropertiesPreviewScreen .ground-property-table tr { margin-bottom: 10px; border: 1px solid #80502c; }
+      #groundPropertiesPreviewScreen .ground-property-table td { border: 0; padding: 5px 8px; overflow-wrap: anywhere; }
+      #groundPropertiesPreviewScreen .ground-property-table td::before { content: attr(data-label) ": "; color: #ffb360; font-weight: bold; }
+      #groundPropertiesPreviewScreen .ground-property-table td:last-child::before { content: none; }
+    }`;
+  document.head.append(propertyStyle);
+  const propertyBubble = document.createElement("button");
+  propertyBubble.type = "button";
+  propertyBubble.className = "home-role-button company-role-bubble ground-breakers-centered ground-breakers-resources";
+  propertyBubble.textContent = "Property Management";
+  get("groundBreakersForemanScreen").querySelector(".ground-breakers-menu").append(propertyBubble);
+  const propertyScreen = document.createElement("section");
+  propertyScreen.id = "groundPropertiesPreviewScreen";
+  propertyScreen.className = "screen ground-screen hidden";
+  propertyScreen.innerHTML = `<div class="section-heading"><h2>Property Management</h2>
+      <button id="groundPropertiesBack" class="button button-secondary" type="button">Back to Foreman</button></div>
+    <div class="panel">
+      <p class="ground-notice">LOCAL PREVIEW ONLY: use fictional information. Properties stay in memory until reload and are not sent or saved. No one is signed in.</p>
+      <div class="section-heading"><h3>Properties</h3><button id="groundPropertiesRefresh" class="button button-secondary" type="button">Refresh</button></div>
+      <button id="groundPropertyAdd" class="button button-primary" type="button">+ Add Property</button>
+      <p id="groundPropertiesStatus" class="ground-notice" role="status" aria-live="polite"></p>
+      <div id="groundPropertiesList"></div>
+      <label for="groundPropertyDestinations">Active destination preview</label>
+      <select id="groundPropertyDestinations"></select>
+      <p class="helper">Only active properties appear in this fictional preview. Ground Breakers load-entry forms are not set up.</p>
+    </div>
+    <form id="groundPropertyForm" class="panel hidden" autocomplete="off">
+      <h3 id="groundPropertyHeading">Add property</h3>
+      <p class="helper">Use fictional details only. Changes are temporary and do not create a real property.</p>
+      <label for="groundPropertyPid">PID</label><input id="groundPropertyPid" type="text" required aria-describedby="groundPropertyPidHelp">
+      <p id="groundPropertyPidHelp" class="helper">Enter 1-10 characters. Letters, numbers and other characters are allowed; PIDs are compared exactly.</p>
+      <label for="groundPropertyCategory">Property category</label>
+      <select id="groundPropertyCategory" required><option value="">Select a category</option>${propertyCategories.map(category => `<option>${category}</option>`).join("")}</select>
+      <label for="groundPropertyStatus">Property status</label>
+      <select id="groundPropertyStatus">${propertyStatuses.map(status => `<option${status === "Not set" ? " selected" : ""}>${status}</option>`).join("")}</select>
+      <div class="two-column"><div><label for="groundPropertyOwner">Name</label><input id="groundPropertyOwner" required></div>
+      <div><label for="groundPropertyPhone">Phone number</label><input id="groundPropertyPhone" type="tel" required></div></div>
+      <label for="groundPropertyEmail">Email (optional)</label><input id="groundPropertyEmail" type="email">
+      <label for="groundPropertyAddress">Address</label><input id="groundPropertyAddress" required>
+      <label for="groundPropertyNotes">Property notes (optional)</label><textarea id="groundPropertyNotes" rows="3"></textarea>
+      <p id="groundPropertyError" class="five-star-auth-error hidden" role="alert"></p>
+      <div class="crew-edit-actions"><button class="button button-primary" type="submit">Save sample</button>
+      <button id="groundPropertyCancel" class="button button-secondary" type="button">Cancel</button></div>
+    </form>`;
+  get("groundBreakersForemanScreen").after(propertyScreen);
+  screens.push("groundPropertiesPreviewScreen");
+  const sampleProperties = [
+    { id: 1, pid: "HAUL-00001", category: "Haul", status: "Active", owner: "Sample Owner A", phone: "(000) 555-0101", email: "", address: "Sample address A", notes: "" },
+    { id: 2, pid: "BUILD-0001", category: "Construction", status: "Inactive", owner: "Sample Owner B", phone: "(000) 555-0102", email: "", address: "Sample address B", notes: "" },
+    { id: 3, pid: "EPA-000001", category: "EPA", status: "Not set", owner: "Sample Owner C", phone: "(000) 555-0103", email: "", address: "Sample address C", notes: "" }
+  ];
+  let nextPropertyId = 4;
+  let editingPropertyId = null;
+  const propertyForm = get("groundPropertyForm");
+  const propertyPid = get("groundPropertyPid");
+  const pidSegmenter = typeof Intl.Segmenter === "function" ? new Intl.Segmenter(undefined, { granularity: "grapheme" }) : null;
+  function validatePropertyPid() {
+    const error = !pidSegmenter ? "This browser cannot validate PID length. Use a supported browser."
+      : [...pidSegmenter.segment(propertyPid.value)].length > 10 ? "Enter no more than 10 characters." : "";
+    propertyPid.setCustomValidity(error);
+  }
+  propertyPid.addEventListener("input", validatePropertyPid);
+  function closePropertyEditor() {
+    propertyForm.reset();
+    propertyPid.setCustomValidity("");
+    propertyForm.classList.add("hidden");
+    get("groundPropertyError").classList.add("hidden");
+    editingPropertyId = null;
+  }
+  function renderProperties() {
+    const list = get("groundPropertiesList");
+    list.innerHTML = propertyCategories.map(category => {
+      const entries = sampleProperties.filter(property => property.category === category)
+        .sort((a, b) => a.pid.localeCompare(b.pid));
+      return `<section class="ground-property-category"><h3>${escapeHtml(category)}</h3>${entries.length
+        ? `<div class="lawn-table-wrap"><table class="report-table ground-property-table">
+          <thead><tr><th scope="col">PID</th><th scope="col">Address</th><th scope="col">Name</th><th scope="col">Phone</th><th scope="col">Status</th><th scope="col">Actions</th></tr></thead>
+          <tbody>${entries.map(property => `<tr><td data-label="PID">${escapeHtml(property.pid)}</td><td data-label="Address">${escapeHtml(property.address)}</td>
+          <td data-label="Name">${escapeHtml(property.owner)}</td><td data-label="Phone">${escapeHtml(property.phone)}</td>
+          <td data-label="Status">${escapeHtml(property.status)}</td><td><button class="button button-secondary" type="button" data-ground-property-edit="${property.id}" aria-label="View or edit sample property ${escapeHtml(property.pid)}">View / Edit</button></td></tr>`).join("")}</tbody></table></div>`
+        : '<p class="helper">No sample properties in this category.</p>'}</section>`;
+    }).join("");
+    const destinations = get("groundPropertyDestinations");
+    const activeProperties = sampleProperties.filter(property => property.status === "Active")
+      .sort((a, b) => a.pid.localeCompare(b.pid));
+    destinations.replaceChildren(new Option(activeProperties.length ? "Select a fictional active destination" : "No fictional active destinations", ""));
+    activeProperties.forEach(property => destinations.add(new Option(`${property.pid} - ${property.address} (${property.category})`, String(property.id))));
+    destinations.disabled = activeProperties.length === 0;
+    get("groundPropertiesStatus").textContent = `${sampleProperties.length} fictional propert${sampleProperties.length === 1 ? "y" : "ies"}. Changes are not saved.`;
+  }
+  function openPropertyEditor(property) {
+    if (!propertyForm.classList.contains("hidden")) {
+      get("groundPropertiesStatus").textContent = "Finish or cancel the open sample property form first.";
+      return;
+    }
+    closePropertyEditor();
+    editingPropertyId = property?.id ?? null;
+    get("groundPropertyHeading").textContent = property ? "View / Edit sample property" : "Add sample property";
+    for (const [id, key] of [["groundPropertyPid", "pid"], ["groundPropertyCategory", "category"], ["groundPropertyStatus", "status"],
+      ["groundPropertyOwner", "owner"], ["groundPropertyPhone", "phone"], ["groundPropertyEmail", "email"],
+      ["groundPropertyAddress", "address"], ["groundPropertyNotes", "notes"]]) {
+      get(id).value = property ? property[key] : id === "groundPropertyStatus" ? "Not set" : "";
+    }
+    propertyForm.classList.remove("hidden");
+    validatePropertyPid();
+    propertyPid.focus();
+  }
+  propertyBubble.addEventListener("click", () => {
+    closePropertyEditor();
+    renderProperties();
+    showScreen("groundPropertiesPreviewScreen");
+  });
+  get("groundPropertiesBack").addEventListener("click", () => {
+    if (!propertyForm.classList.contains("hidden") && !window.confirm("Discard the open sample property form?")) return;
+    closePropertyEditor();
+    showScreen("groundBreakersForemanScreen");
+  });
+  get("groundPropertiesRefresh").addEventListener("click", renderProperties);
+  get("groundPropertyAdd").addEventListener("click", () => openPropertyEditor(null));
+  get("groundPropertyCancel").addEventListener("click", closePropertyEditor);
+  get("groundPropertiesList").addEventListener("click", event => {
+    const button = event.target.closest("[data-ground-property-edit]");
+    if (!button) return;
+    const property = sampleProperties.find(item => item.id === Number(button.dataset.groundPropertyEdit));
+    if (property) openPropertyEditor(property);
+  });
+  propertyForm.addEventListener("submit", event => {
+    event.preventDefault();
+    validatePropertyPid();
+    if (!propertyForm.reportValidity()) return;
+    const pid = propertyPid.value;
+    const category = get("groundPropertyCategory").value;
+    const status = get("groundPropertyStatus").value;
+    const owner = get("groundPropertyOwner").value.trim();
+    const phone = get("groundPropertyPhone").value.trim();
+    const address = get("groundPropertyAddress").value.trim();
+    const error = get("groundPropertyError");
+    if (!propertyCategories.includes(category) || !propertyStatuses.includes(status) || !owner || !phone || !address) {
+      error.textContent = "Enter a name, phone number and address, and select a valid category and status.";
+      error.classList.remove("hidden");
+      return;
+    }
+    if (sampleProperties.some(property => property.id !== editingPropertyId && property.pid === pid)) {
+      error.textContent = "That PID is already in use in this preview.";
+      error.classList.remove("hidden");
+      return;
+    }
+    const values = { pid, category, status, owner, phone, address,
+      email: get("groundPropertyEmail").value.trim(), notes: get("groundPropertyNotes").value.trim() };
+    if (editingPropertyId === null) sampleProperties.push({ id: nextPropertyId++, ...values });
+    else {
+      const property = sampleProperties.find(item => item.id === editingPropertyId);
+      if (!property) {
+        error.textContent = "This sample property is no longer available. Refresh and try again.";
+        error.classList.remove("hidden");
+        return;
+      }
+      Object.assign(property, values);
+    }
+    closePropertyEditor();
+    renderProperties();
+  });
+
   const historyStyle = document.createElement("style");
   historyStyle.textContent = `
     #groundHistoryPreviewScreen .ground-history-group { margin-top: 20px; padding: 16px; border: 1px solid #80502c; border-radius: 9px; background: #26221f; }
