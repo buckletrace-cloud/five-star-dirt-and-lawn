@@ -1,5 +1,6 @@
 ﻿.vs/
 .netlify/
+server/node_modules/
 supabase/.vs/
 supabase/.temp/
 supabase/.branches/
