@@ -131,7 +131,7 @@ h3 { margin: 0 0 14px; font-size: 17px; }
   box-shadow: 0 0 16px #ffffffbb, 0 12px 25px #00000055;
 }
 .company-ground-breakers {
-  padding: 0;
+  padding: 0; overflow: hidden;
   background: radial-gradient(circle at 50% 35%, #263039, #101417 55%, #090b0d 80%);
   border-color: #ff8a24;
   box-shadow: 0 0 12px #ff8a2488, 0 12px 25px #00000055;
