@@ -1,10 +1,6 @@
 -- Apply to the Five Star project after five_star_admin.sql and five_star_crew.sql.
 begin;
 
-alter table public.five_star_crew drop constraint if exists five_star_crew_position_check;
-alter table public.five_star_crew add constraint five_star_crew_position_check
-  check (position in ('Owner', 'Lawn Care', 'SOD', 'Truck Driver'));
-
 create table if not exists public.five_star_customer_requests (
   id uuid primary key default gen_random_uuid(),
   kind text not null check (kind in ('message', 'quote')),
