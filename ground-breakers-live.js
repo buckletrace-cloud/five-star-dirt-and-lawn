@@ -790,3 +790,65 @@
   };
   get("groundStaffLiveExit").addEventListener("click", () => { window.groundBreakersLiveStaff.stop(); showScreen("groundBreakersScreen"); });
 })();
+
+(() => {
+  const config = window.GROUND_BREAKERS_LIVE_CONFIG;
+  if (!config || config.login !== true || config.staff !== true ||
+      typeof config.getAccessToken !== "function" || typeof config.setSession !== "function" ||
+      typeof config.clearSession !== "function" || typeof config.apiBase !== "string" ||
+      !/^\/[a-z0-9/_-]+$/i.test(config.apiBase) || config.apiBase.startsWith("//") ||
+      (location.hostname === "127.0.0.1" && location.port === "18742")) return;
+  const get = id => document.getElementById(id);
+  const username = get("groundBreakersLoginUsername"), password = get("groundBreakersLoginPassword");
+  const submit = get("groundBreakersLoginSubmit"), notice = document.querySelector(".ground-login-notice");
+  username.disabled = password.disabled = submit.disabled = false;
+  notice.setAttribute("role", "status");
+  notice.textContent = "Sign in with your Ground Breakers username and password.";
+  let busy = false, epoch = 0;
+  submit.addEventListener("click", async () => {
+    if (busy) return;
+    const name = username.value.trim(), secret = password.value;
+    password.value = "";
+    if (!/^[a-z0-9._-]{3,32}$/i.test(name) || !secret || secret.length > 1024) {
+      notice.textContent = "Enter your username and password."; return;
+    }
+    const current = epoch;
+    busy = true; submit.disabled = true; notice.textContent = "Signing in.";
+    try {
+      const response = await fetch(`${config.apiBase.replace(/\/+$/, "")}/auth/sign-in`, {
+        method: "POST", credentials: "same-origin", cache: "no-store",
+        headers: { "Content-Type": "application/json" }, body: JSON.stringify({ username: name, password: secret })
+      });
+      if (!response.ok) { const error = new Error("Sign-in failed."); error.status = response.status; throw error; }
+      const session = await response.json();
+      if (current !== epoch || typeof session.access_token !== "string" || !session.access_token ||
+          !Number.isSafeInteger(session.expires_at) || session.expires_at * 1000 <= Date.now()) throw new Error("Invalid session.");
+      await config.setSession(session.access_token, session.expires_at);
+      if (current !== epoch) throw new Error("Sign-in changed.");
+      await window.groundBreakersLiveStaff.start();
+      if (current !== epoch) throw new Error("Sign-in changed.");
+      window.groundBreakersLiveStaff.open();
+      notice.textContent = "Signed in.";
+    } catch (error) {
+      window.groundBreakersLiveStaff.stop();
+      let cleared = true;
+      try { await config.clearSession(); } catch { cleared = false; console.error("Ground Breakers session could not be cleared."); }
+      if (current === epoch) notice.textContent = !cleared ? "Could not clear the session. Close this browser session and contact Ground Breakers."
+        : error?.status === 401 ? "Invalid username or password."
+        : error?.status === 429 ? "Too many attempts. Try again later."
+          : "Sign-in is unavailable. Try again later.";
+    } finally { busy = false; submit.disabled = false; }
+  });
+  for (const input of [username, password]) input.addEventListener("keydown", event => {
+    if (event.key === "Enter") { event.preventDefault(); submit.click(); }
+  });
+  get("groundStaffLiveExit").addEventListener("click", async () => {
+    epoch++; password.value = ""; busy = true; submit.disabled = true;
+    try { await config.clearSession(); }
+    catch {
+      console.error("Ground Breakers session could not be cleared.");
+      notice.textContent = "Could not clear the session. Close this browser session and contact Ground Breakers.";
+    } finally { busy = false; submit.disabled = false; }
+  });
+  get("backFromGroundBreakersLogin").addEventListener("click", () => { epoch++; password.value = ""; });
+})();

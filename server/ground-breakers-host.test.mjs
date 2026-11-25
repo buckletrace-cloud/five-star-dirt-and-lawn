@@ -97,3 +97,40 @@ test("Ground Breakers shared attempt budget is service-only and resets after its
     }
   } finally { await db.close(); }
 });
+
+test("opt-in username route requires both the gateway and its dedicated limiter", async () => {
+  const { state, options } = fixture();
+  const original = options.createClient;
+  const user = "10000000-0000-4000-8000-000000000001";
+  options.anonKey = "fictional-anon";
+  options.staffEnabled = options.loginEnabled = true;
+  let loginAllowed = false, logins = 0;
+  options.gateway.reserveSignInAttempt = async () => loginAllowed;
+  options.createClient = (url, key, settings) => {
+    if (key === options.anonKey) return { auth: {
+      signInWithPassword: async () => { logins++; return { data: { session: {
+        access_token: "fictional-token", expires_at: 2000000000 } } }; },
+      getUser: async () => ({ data: { user: { id: user } } })
+    } };
+    const client = original(url, key, settings), rpc = client.rpc;
+    client.rpc = async (name, args) => name === "ground_breakers_login_identity"
+      ? { data: [{ user_id: user, internal_email: "gb-20000000-0000-4000-8000-000000000001@ground-breakers.invalid" }] }
+      : rpc(name, args);
+    return client;
+  };
+  const host = createGroundBreakersHost(options), address = await host.start();
+  const send = () => fetch(`http://127.0.0.1:${address.port}/auth/sign-in`, { method: "POST",
+    headers: { "content-type": "application/json" }, body: JSON.stringify({ username: "sample", password: "fictional" }) });
+  try {
+    state.allowed = false;
+    assert.equal((await send()).status, 403);
+    state.allowed = true;
+    assert.equal((await send()).status, 429);
+    assert.equal(logins, 0);
+    loginAllowed = true;
+    const result = await send();
+    assert.equal(result.status, 200);
+    assert.deepEqual(await result.json(), { access_token: "fictional-token", expires_at: 2000000000 });
+    assert.equal(logins, 1);
+  } finally { await host.stop(); }
+});

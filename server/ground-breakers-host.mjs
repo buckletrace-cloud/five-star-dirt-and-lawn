@@ -4,17 +4,23 @@ import { groundContactDependencies } from "./ground-breakers-contact-adapter.mjs
 import { groundInboxDependencies } from "./ground-breakers-inbox-adapter.mjs";
 import { reconcileGroundPhotos } from "./ground-breakers-photo-cleanup.mjs";
 import { groundStaffDependencies } from "./ground-breakers-staff.mjs";
+import { groundLoginDependencies } from "./ground-breakers-login.mjs";
 
 export function createGroundBreakersHost(options = {}) {
   return createProtectedContactHost(options, {
     name: "Ground Breakers", bucket: "ground-breakers-quote-photos",
     reserveRpc: "ground_breakers_contact_reserve_attempt",
     protectedAccess(settings, hostOptions) {
+      if (hostOptions.loginEnabled === true && hostOptions.staffEnabled !== true) return { enabled: false };
       const inbox = groundInboxDependencies(settings);
       const staffAccess = groundStaffDependencies({ ...settings, enabled: hostOptions.staffEnabled === true,
         timeZone: hostOptions.staffTimeZone });
       if (hostOptions.staffEnabled === true && !staffAccess.enabled) return { enabled: false };
-      return { ...inbox, staffAccess };
+      const login = groundLoginDependencies({ ...settings, enabled: hostOptions.loginEnabled === true,
+        reserveAttempt: typeof hostOptions.gateway?.reserveSignInAttempt === "function"
+          ? request => hostOptions.gateway.reserveSignInAttempt(request) : undefined });
+      if (hostOptions.loginEnabled === true && !login.enabled) return { enabled: false };
+      return { ...inbox, staffAccess, login };
     },
     contact: groundContactDependencies,
     reconcile: reconcileGroundPhotos, createServer: createGroundHttpServer

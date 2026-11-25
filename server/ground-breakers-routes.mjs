@@ -2,6 +2,7 @@ import { createServer } from "node:http";
 import { Readable } from "node:stream";
 import { handleGroundContact } from "./ground-breakers-contact-handler.mjs";
 import { handleGroundStaffRoute } from "./ground-breakers-staff.mjs";
+import { handleGroundLogin } from "./ground-breakers-login.mjs";
 
 const uuid = "[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}";
 const response = (status, data) => Response.json(data, { status, headers: { "Cache-Control": "no-store" } });
@@ -26,6 +27,7 @@ export async function handleGroundRoute(request, deps = {}) {
   const url = new URL(request.url);
   if (deps.enabled !== true) return response(503, { error: "Ground Breakers service is not configured." });
   if (url.pathname === "/contact" && request.method === "POST") return handleGroundContact(request, deps.contact);
+  if (url.pathname === "/auth/sign-in" && request.method === "POST") return handleGroundLogin(request, deps.login);
   if (url.pathname.startsWith("/staff/")) return handleGroundStaffRoute(request, deps.staffAccess);
   if (typeof deps.verifyIdentity !== "function" || !deps.inbox ||
       typeof deps.inbox.list !== "function" || typeof deps.inbox.setRead !== "function" ||
