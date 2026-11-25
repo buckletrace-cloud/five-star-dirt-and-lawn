@@ -762,9 +762,9 @@
       <button id="groundHistoryBack" class="button button-secondary" type="button">Back to Foreman</button></div>
     <div class="panel">
       <p class="ground-notice">LOCAL PREVIEW ONLY: all drivers, PIDs and loads shown are fictional samples. No company data is connected or saved.</p>
-      <label for="groundHistoryDate">Pickup date</label><input id="groundHistoryDate" type="date" required>
+      <label for="groundHistoryDate">Report date</label><input id="groundHistoryDate" type="date" required>
       <div class="crew-edit-actions"><button id="groundHistoryRefresh" class="button button-secondary" type="button">Refresh</button></div>
-      <p class="helper">Groups include each load under its pickup and drop-off PID. Print / Save as PDF opens your browser's print dialog for one driver and PID.</p>
+      <p class="helper">Samples use pickup date for older examples and the entered load date for new submissions. Older examples appear under each pickup and drop-off PID; new submissions use their selected PID. Print / Save as PDF opens your browser's print dialog for one driver and PID.</p>
       <p id="groundHistoryStatus" class="ground-notice" role="status" aria-live="polite"></p>
       <fieldset class="ground-history-selection">
         <legend>Select sample drivers to print</legend>
@@ -787,11 +787,21 @@
   const sampleToday = todayLocal();
   const sampleYesterday = localDate(previousDate);
   const sampleLoads = [
-    { day: sampleToday, driverId: "a", driver: "Sample Driver A", truck: "Sample 01", pickup: "000101", pickupTime: "08:00", dropoff: "000102", dropoffTime: "08:45", material: "Sample material A" },
-    { day: sampleToday, driverId: "a", driver: "Sample Driver A", truck: "Sample 01", pickup: "000101", pickupTime: "10:00", dropoff: "000101", dropoffTime: "10:30", material: "Sample material B" },
-    { day: sampleToday, driverId: "b", driver: "Sample Driver B", truck: "Sample 02", pickup: "000101", pickupTime: "09:00", dropoff: "000103", dropoffTime: "09:40", material: "Sample material C" },
-    { day: sampleYesterday, driverId: "b", driver: "Sample Driver B", truck: "Sample 02", pickup: "000104", pickupTime: "11:00", dropoff: "000105", dropoffTime: "11:45", material: "Sample material D" }
+    { day: sampleToday, driverId: "sample-a", driver: "Sample Driver A", truck: "Sample 01", pickup: "000101", pickupTime: "08:00", dropoff: "000102", dropoffTime: "08:45", material: "Sample material A" },
+    { day: sampleToday, driverId: "sample-a", driver: "Sample Driver A", truck: "Sample 01", pickup: "000101", pickupTime: "10:00", dropoff: "000101", dropoffTime: "10:30", material: "Sample material B" },
+    { day: sampleToday, driverId: "sample-b", driver: "Sample Driver B", truck: "Sample 02", pickup: "000101", pickupTime: "09:00", dropoff: "000103", dropoffTime: "09:40", material: "Sample material C" },
+    { day: sampleYesterday, driverId: "sample-b", driver: "Sample Driver B", truck: "Sample 02", pickup: "000104", pickupTime: "11:00", dropoff: "000105", dropoffTime: "11:45", material: "Sample material D" }
   ];
+  function allSampleLoads() {
+    return [
+      ...sampleLoads.map(load => ({ ...load, pids: [...new Set([load.pickup, load.dropoff])] })),
+      ...previewSubmittedLoads.map(load => ({
+        day: load.date, driverId: load.driverId, driver: load.driver, truck: load.truck,
+        pids: [load.pid], pickup: "Not recorded", dropoff: "Not recorded",
+        pickupTime: load.pickup.replace("T", " "), dropoffTime: load.dropoff.replace("T", " "), material: load.material
+      }))
+    ];
+  }
   let historyDate = "";
   let historyGroups = [];
   let historyDrivers = [];
@@ -829,15 +839,15 @@
     clearHistorySelection();
     list.replaceChildren();
     if (!day || !dateInput.validity.valid) {
-      status.textContent = "Select a valid pickup date, then refresh.";
+      status.textContent = "Select a valid report date, then refresh.";
       return;
     }
-    const rows = sampleLoads.filter(load => load.day === day);
+    const rows = allSampleLoads().filter(load => load.day === day);
     const drivers = new Map();
     for (const row of rows) {
       if (!drivers.has(row.driverId)) drivers.set(row.driverId, { name: row.driver, pids: new Map() });
       const driver = drivers.get(row.driverId);
-      for (const pid of new Set([row.pickup, row.dropoff])) {
+      for (const pid of row.pids) {
         if (!driver.pids.has(pid)) driver.pids.set(pid, []);
         driver.pids.get(pid).push(row);
       }
@@ -879,7 +889,7 @@
   };
   function printHistory(content) {
     get("groundHistoryPrint").innerHTML = `<h2>Ground Breakers - Fictional Load History</h2>
-      <p>Pickup date ${escapeHtml(formatDisplayDate(historyDate))} · Fictional samples only</p>${content}`;
+      <p>Report date ${escapeHtml(formatDisplayDate(historyDate))} · Fictional samples only</p>${content}`;
     document.body.classList.add("printing-ground-history");
     try {
       window.print();
@@ -923,6 +933,206 @@
       ${historyTable(group.rows)}`);
   });
   window.addEventListener("afterprint", clearHistoryPrint);
+
+  const reportStyle = document.createElement("style");
+  reportStyle.textContent = `
+    #groundPidLoadsScreen .ground-report-card { margin: 16px 0; padding: 16px; border: 1px solid #80502c; border-radius: 9px; background: #26221f; overflow-wrap: anywhere; }
+    #groundPidLoadsScreen .ground-report-card h3, #groundPidLoadsScreen .ground-report-card h4 { color: #ffb360; }
+    #groundPidLoadsScreen .ground-report-drivers { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 13px; max-width: 360px; margin: 16px auto; }
+    #groundPidLoadsScreen .ground-report-drivers button { width: 100%; color: #ffab5d; border-color: #ff8a24; font-size: clamp(14px, 4vw, 19px); overflow-wrap: anywhere; }
+    #groundPidLoadsScreen .ground-history-table { min-width: 640px; }
+    @media screen and (max-width: 560px) {
+      #groundPidLoadsScreen .ground-history-table, #groundPidLoadsScreen .ground-history-table tbody,
+      #groundPidLoadsScreen .ground-history-table tr, #groundPidLoadsScreen .ground-history-table td { display: block; min-width: 0; }
+      #groundPidLoadsScreen .ground-history-table thead { display: none; }
+      #groundPidLoadsScreen .ground-history-table tr { margin-bottom: 10px; border: 1px solid #80502c; }
+      #groundPidLoadsScreen .ground-history-table td { border: 0; padding: 5px 8px; overflow-wrap: anywhere; }
+      #groundPidLoadsScreen .ground-history-table td::before { content: attr(data-label) ": "; color: #ffb360; font-weight: bold; }
+    }
+    @media print {
+      body.printing-ground-report { background: white !important; }
+      body.printing-ground-report > :not(.app-shell), body.printing-ground-report .app-shell > :not(#groundPidLoadsScreen),
+      body.printing-ground-report #groundPidLoadsScreen > :not(#groundPidLoadsPrint) { display: none !important; }
+      body.printing-ground-report::before, body.printing-ground-report::after { display: none !important; }
+      body.printing-ground-report * { visibility: hidden !important; }
+      body.printing-ground-report #groundPidLoadsPrint, body.printing-ground-report #groundPidLoadsPrint * { visibility: visible !important; }
+      body.printing-ground-report #groundPidLoadsPrint { display: block !important; position: absolute; inset: 0 auto auto 0; width: 100%; background: white; color: black; }
+      body.printing-ground-report #groundPidLoadsPrint .lawn-table-wrap { overflow: visible; }
+      body.printing-ground-report #groundPidLoadsPrint table { width: 100%; min-width: 0; table-layout: fixed; border-collapse: collapse; background: white; color: black; }
+      body.printing-ground-report #groundPidLoadsPrint th, body.printing-ground-report #groundPidLoadsPrint td { border: 1px solid #777; padding: 4px; font-size: 9px; overflow-wrap: anywhere; color: black; }
+      body.printing-ground-report #groundPidLoadsPrint th { background: #ddd; }
+      body.printing-ground-report #groundPidLoadsPrint thead { display: table-header-group; }
+      body.printing-ground-report #groundPidLoadsPrint tr { break-inside: avoid; page-break-inside: avoid; }
+    }`;
+  document.head.append(reportStyle);
+  const reportsScreen = document.createElement("section");
+  reportsScreen.id = "groundReportsPreviewScreen";
+  reportsScreen.className = "screen ground-screen hidden";
+  reportsScreen.innerHTML = `<div class="section-heading"><h2>Reports</h2>
+      <button id="groundReportsBack" class="button button-secondary" type="button">Back to Dashboard</button></div>
+    <p class="ground-notice">LOCAL PREVIEW ONLY: fictional sample reports, not connected to company data.</p>
+    <div class="home-role-grid ground-breakers-menu">
+      <button id="groundPidLoadsBubble" class="home-role-button company-role-bubble ground-breakers-centered ground-breakers-reports" type="button">PID Loads</button>
+    </div>`;
+  dashboardScreen.after(reportsScreen);
+  screens.push("groundReportsPreviewScreen");
+  const pidLoadsScreen = document.createElement("section");
+  pidLoadsScreen.id = "groundPidLoadsScreen";
+  pidLoadsScreen.className = "screen ground-screen hidden";
+  pidLoadsScreen.innerHTML = `<div class="section-heading"><h2>PID Loads</h2>
+      <button id="groundPidLoadsBack" class="button button-secondary" type="button">Back to Reports</button></div>
+    <div class="panel">
+      <p class="ground-notice">LOCAL PREVIEW ONLY: fictional sample loads. Nothing is connected, sent or saved beyond this tab.</p>
+      <p class="helper">All sample dates are included. Older examples use pickup date; new submissions use their entered load date. A load counts once per PID, including when both older PID fields match.</p>
+      <p id="groundPidLoadsStatus" class="ground-notice" role="status" aria-live="polite"></p>
+      <div id="groundPidLoadsContent"></div>
+    </div><div id="groundPidLoadsPrint" class="hidden"></div>`;
+  reportsScreen.after(pidLoadsScreen);
+  screens.push("groundPidLoadsScreen");
+  dashboardMenu.querySelector('[data-ground-breakers-section="Reports"]').addEventListener("click", event => {
+    event.stopImmediatePropagation();
+    dashboardChildOpen = false;
+    showScreen("groundReportsPreviewScreen");
+  }, true);
+  get("groundReportsBack").addEventListener("click", () => showScreen("groundDashboardPreviewScreen"));
+  let reportView = "list";
+  let reportPid = "";
+  let reportDriver = "";
+  let reportGroups = [];
+  let reportDrivers = [];
+  let reportDates = [];
+  function reportSummary(rows) {
+    const materials = new Map();
+    rows.forEach(row => materials.set(row.material, (materials.get(row.material) || 0) + 1));
+    return `<p><strong>Total loads: ${rows.length}</strong></p><h4>Materials hauled</h4>
+      <ul>${[...materials.entries()].sort((a, b) => a[0].localeCompare(b[0]))
+        .map(([material, count]) => `<li>${escapeHtml(material)}: ${count}</li>`).join("")}</ul>`;
+  }
+  function refreshPidReport() {
+    const groups = new Map();
+    for (const load of allSampleLoads()) {
+      for (const pid of new Set(load.pids)) {
+        if (!groups.has(pid)) groups.set(pid, []);
+        groups.get(pid).push(load);
+      }
+    }
+    reportGroups = [...groups.entries()].sort((a, b) => a[0].localeCompare(b[0]));
+    const selected = reportGroups.find(([pid]) => pid === reportPid);
+    const content = get("groundPidLoadsContent");
+    const status = get("groundPidLoadsStatus");
+    const back = get("groundPidLoadsBack");
+    if (reportView === "list") {
+      back.textContent = "Back to Reports";
+      status.textContent = reportGroups.length ? `${reportGroups.length} fictional PIDs with sample loads.` : "No fictional sample loads yet.";
+      content.innerHTML = reportGroups.map(([pid, rows], index) => `<section class="ground-report-card">
+        <h3>PID ${escapeHtml(pid)}</h3>${reportSummary(rows)}
+        <button class="button button-secondary" type="button" data-report-pid="${index}" aria-label="View sample PID ${escapeHtml(pid)}">View</button></section>`).join("");
+      return;
+    }
+    if (!selected) {
+      reportView = "list";
+      refreshPidReport();
+      return;
+    }
+    const [pid, rows] = selected;
+    const drivers = new Map();
+    for (const row of rows) {
+      if (!drivers.has(row.driverId)) drivers.set(row.driverId, { name: row.driver, rows: [] });
+      drivers.get(row.driverId).rows.push(row);
+    }
+    reportDrivers = [...drivers.entries()].sort((a, b) => a[1].name.localeCompare(b[1].name));
+    if (reportView === "pid") {
+      back.textContent = "Back to PID Loads";
+      status.textContent = `Fictional sample PID ${pid}.`;
+      content.innerHTML = `<section class="ground-report-card"><h3>PID ${escapeHtml(pid)}</h3>${reportSummary(rows)}
+        <button class="button button-secondary" type="button" data-report-print="pid">Print PID Summary / Save as PDF</button></section>
+        <h3>Sample drivers</h3><div class="ground-report-drivers">${reportDrivers.map(([, driver], index) =>
+          `<button class="home-role-button" type="button" data-report-driver="${index}">${escapeHtml(driver.name)}</button>`).join("")}</div>`;
+      return;
+    }
+    const driver = drivers.get(reportDriver);
+    if (!driver) {
+      reportView = "pid";
+      refreshPidReport();
+      return;
+    }
+    const dates = new Map();
+    for (const row of driver.rows) {
+      if (!dates.has(row.day)) dates.set(row.day, []);
+      dates.get(row.day).push(row);
+    }
+    reportDates = [...dates.entries()].sort((a, b) => b[0].localeCompare(a[0]));
+    back.textContent = "Back to PID";
+    status.textContent = `Fictional sample PID ${pid}, ${driver.name}.`;
+    content.innerHTML = `<section class="ground-report-card"><h3>PID ${escapeHtml(pid)} · ${escapeHtml(driver.name)}</h3>
+      ${reportSummary(driver.rows)}<button class="button button-secondary" type="button" data-report-print="driver">Print Driver / Save as PDF</button></section>
+      ${reportDates.map(([day, dateRows], index) => `<section class="ground-report-card">
+        <h4>Load date ${escapeHtml(formatDisplayDate(day))}</h4>
+        <button class="button button-secondary" type="button" data-report-date-print="${index}">Print Date / Save as PDF</button>
+        ${historyTable(dateRows)}</section>`).join("")}`;
+  }
+  get("groundPidLoadsBubble").addEventListener("click", () => {
+    reportView = "list";
+    reportPid = "";
+    reportDriver = "";
+    refreshPidReport();
+    showScreen("groundPidLoadsScreen");
+  });
+  get("groundPidLoadsBack").addEventListener("click", () => {
+    if (reportView === "list") showScreen("groundReportsPreviewScreen");
+    else {
+      reportView = reportView === "driver" ? "pid" : "list";
+      refreshPidReport();
+    }
+  });
+  function printPidReport(content) {
+    get("groundPidLoadsPrint").innerHTML = `<h2>Ground Breakers - Fictional PID Loads</h2>
+      <p>Fictional samples only. New submissions use entered load date; older examples use pickup date.</p>${content}`;
+    document.body.classList.add("printing-ground-report");
+    try { window.print(); }
+    catch (error) {
+      clearPidReportPrint();
+      console.error("Could not open sample PID report print dialog.", error);
+      get("groundPidLoadsStatus").textContent = "Could not open the print dialog. Check your browser and try again.";
+    }
+  }
+  function clearPidReportPrint() {
+    document.body.classList.remove("printing-ground-report");
+    get("groundPidLoadsPrint").replaceChildren();
+  }
+  get("groundPidLoadsContent").addEventListener("click", event => {
+    const pidButton = event.target.closest("[data-report-pid]");
+    const driverButton = event.target.closest("[data-report-driver]");
+    const printButton = event.target.closest("[data-report-print]");
+    const dateButton = event.target.closest("[data-report-date-print]");
+    if (pidButton && reportView === "list") {
+      const group = reportGroups[Number(pidButton.dataset.reportPid)];
+      if (!group) return;
+      reportPid = group[0];
+      reportView = "pid";
+      refreshPidReport();
+    } else if (driverButton && reportView === "pid") {
+      const driver = reportDrivers[Number(driverButton.dataset.reportDriver)];
+      if (!driver) return;
+      reportDriver = driver[0];
+      reportView = "driver";
+      refreshPidReport();
+    } else if (printButton || dateButton) {
+      const group = reportGroups.find(([pid]) => pid === reportPid);
+      if (!group) return;
+      if (printButton && printButton.dataset.reportPrint === "pid" && reportView === "pid") {
+        printPidReport(`<h3>PID ${escapeHtml(reportPid)}</h3>${reportSummary(group[1])}`);
+      } else if (reportView === "driver") {
+        const driver = reportDrivers.find(([id]) => id === reportDriver);
+        if (!driver) return;
+        const selectedDates = dateButton ? [reportDates[Number(dateButton.dataset.reportDatePrint)]] : reportDates;
+        if (selectedDates.some(date => !date)) return;
+        printPidReport(`<h3>PID ${escapeHtml(reportPid)} · ${escapeHtml(driver[1].name)}</h3>
+          ${selectedDates.map(([day, rows]) => `<h4>Load date ${escapeHtml(formatDisplayDate(day))}</h4>${historyTable(rows)}`).join("")}`);
+      }
+    }
+  });
+  window.addEventListener("afterprint", clearPidReportPrint);
 
   let nextId = 1;
   let activeKind = "message";
