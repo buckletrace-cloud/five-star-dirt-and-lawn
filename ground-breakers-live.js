@@ -508,8 +508,15 @@
     const phone = labeled(form, "Phone number", "phone", existing?.phone);
     const company = labeled(form, "Company", "company", existing?.company);
     const position = choices(form, "Position", "position", ["Foreman", "Admin", "Truck Driver", "Operator", "Laborer"], existing?.position);
-    let driverAccount = null;
-    if (existing?.driver_user_id) element("p", "This profile has an assigned driver account. Suspend access through trusted provisioning before unlinking or changing its position.", form);
+    let driverAccount = null, unlinkDriver = null;
+    if (existing?.driver_user_id) {
+      element("p", "Suspend the existing driver account before unlinking or changing its position.", form);
+      if (config.driverLinking === true) {
+        const wrapper = element("label", null, form);
+        unlinkDriver = element("input", null, wrapper); unlinkDriver.type = "checkbox";
+        wrapper.append(document.createTextNode(" Unlink suspended driver account"));
+      }
+    }
     else if (config.driverLinking === true) {
       const wrapper = element("label", "Existing driver sign-in", form);
       driverAccount = element("select", null, wrapper); driverAccount.name = "driver_user_id"; driverAccount.disabled = true;
@@ -531,7 +538,7 @@
       event.preventDefault(); if (busy || !form.reportValidity()) return;
       const data = { id: existing?.id || null, first_name: first.value, last_name: last.value, truck: truck.value,
         dot: dot.value, phone: phone.value, company: company.value, position: position.value,
-        driver_user_id: existing?.driver_user_id || driverAccount?.value || null };
+        driver_user_id: unlinkDriver?.checked ? null : existing?.driver_user_id || driverAccount?.value || null };
       if (data.driver_user_id && data.position !== "Truck Driver") {
         status.textContent = existing?.driver_user_id ? "Suspend and unlink the existing driver account before changing position."
           : "Select Truck Driver or remove the driver account."; return;
@@ -541,7 +548,9 @@
       catch (error) {
         blocked = uncertain(error);
         if (current === epoch && revision === viewRevision) status.textContent = blocked
-          ? "Could not confirm the save. Return to crew and check before trying again." : "Could not save crew profile.";
+          ? "Could not confirm the save. Return to crew and check before trying again."
+          : unlinkDriver?.checked ? "Could not unlink the account. Confirm the driver is suspended and try again."
+          : "Could not save crew profile.";
       } finally { busy = false; save.disabled = blocked; }
     });
   }

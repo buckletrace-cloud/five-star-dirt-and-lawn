@@ -1,6 +1,29 @@
 const idPattern = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 const reply = (status, data) => Response.json(data, { status, headers: { "Cache-Control": "no-store" } });
 
+export function createBbbOwnerVerifier({ ownerAuthUrl, ownerAuthPublicKey, createClient } = {}) {
+  if (!/^https:\/\/[a-z0-9-]+\.supabase\.co$/i.test(ownerAuthUrl || "") ||
+      typeof ownerAuthPublicKey !== "string" || !ownerAuthPublicKey.trim() ||
+      typeof createClient !== "function") return null;
+  return async token => {
+    const client = createClient(ownerAuthUrl, ownerAuthPublicKey, {
+      auth: { persistSession: false, autoRefreshToken: false, detectSessionInUrl: false },
+      global: { headers: { Authorization: `Bearer ${token}` } }
+    });
+    const identity = await client.auth.getUser(token);
+    if (identity.error) {
+      if (identity.error.status === 401 || identity.error.status === 403) return null;
+      throw new Error("BBB identity provider unavailable.");
+    }
+    const id = identity.data?.user?.id;
+    if (typeof id !== "string" || !idPattern.test(id)) return null;
+    const owner = await client.from("bbb_owners").select("user_id").eq("user_id", id).maybeSingle();
+    if (owner.error) throw new Error("BBB owner membership unavailable.");
+    if (owner.data?.user_id !== id) return null;
+    return { verified: true, company: "bbb", role: "owner", id };
+  };
+}
+
 async function readTarget(request) {
   const length = request.headers.get("content-length");
   if (!length || !/^\d+$/.test(length) || Number(length) > 1024 ||
@@ -41,6 +64,22 @@ export async function handleGroundOwnerAccounts(request, deps = {}) {
   catch { console.error("BBB owner verification unavailable."); return reply(503, { error: "Owner verification is unavailable." }); }
   if (!identity || identity.verified !== true || identity.company !== "bbb" ||
       identity.role !== "owner" || !idPattern.test(identity.id || "")) return reply(403, { error: "Access denied." });
+  if (request.method === "GET") {
+    if (typeof deps.list !== "function") return reply(503, { error: "Account listing is unavailable." });
+    try {
+      const entries = await deps.list();
+      if (!Array.isArray(entries) || entries.length > 200 || entries.some(entry =>
+        !entry || !idPattern.test(entry.user_id || "") || typeof entry.username !== "string" ||
+        !/^[a-z0-9._-]{3,32}$/.test(entry.username) ||
+        !["foreman", "admin", "truck_driver"].includes(entry.role) || typeof entry.active !== "boolean")) {
+        throw new Error("Invalid account list.");
+      }
+      return reply(200, { accounts: entries.map(({ user_id, username, role, active }) => ({ user_id, username, role, active })) });
+    } catch {
+      console.error("Ground Breakers account list unavailable.");
+      return reply(503, { error: "Could not load accounts." });
+    }
+  }
   let target;
   try { target = await readTarget(request); } catch { return reply(400, { error: "Invalid account request." }); }
   try {
@@ -60,6 +99,14 @@ export function groundOwnerAccountDependencies({ enabled, projectUrl, serviceKey
       typeof verifyBbbOwner !== "function" || typeof reserveAttempt !== "function") return { enabled: false };
   return {
     enabled: true, verifyBbbOwner, reserveAttempt,
+    async list() {
+      const client = createClient(projectUrl, serviceKey, {
+        auth: { persistSession: false, autoRefreshToken: false, detectSessionInUrl: false }
+      });
+      const result = await client.rpc("ground_breakers_list_logins");
+      if (result.error) throw new Error("Account list unavailable.");
+      return result.data;
+    },
     async suspend(actor, target) {
       const client = createClient(projectUrl, serviceKey, {
         auth: { persistSession: false, autoRefreshToken: false, detectSessionInUrl: false }

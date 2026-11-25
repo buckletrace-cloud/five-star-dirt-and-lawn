@@ -33,4 +33,18 @@ $$;
 revoke all on function public.ground_breakers_suspend_login(uuid,uuid) from public, anon, authenticated;
 grant execute on function public.ground_breakers_suspend_login(uuid,uuid) to service_role;
 
+create function public.ground_breakers_list_logins()
+returns table (user_id uuid, username text, role text, active boolean)
+language sql stable security definer set search_path = ''
+as $$
+  select s.user_id, l.username, s.role, s.active
+  from public.ground_breakers_staff_access s
+  join public.ground_breakers_login_names l on l.user_id = s.user_id
+  where s.role in ('foreman', 'admin', 'truck_driver')
+  order by l.username
+  limit 201;
+$$;
+revoke all on function public.ground_breakers_list_logins() from public, anon, authenticated;
+grant execute on function public.ground_breakers_list_logins() to service_role;
+
 commit;
