@@ -1,3 +1,5 @@
+const groundPreviewPositions = Object.freeze(["Foreman", "Admin", "Truck Driver", "Operator", "Laborer"]);
+
 (() => {
   if (location.protocol !== "http:" || location.hostname !== "127.0.0.1" || location.port !== "18742") return;
   document.getElementById("bbbContactButton").classList.add("hidden");
@@ -373,15 +375,15 @@
   let nextGroundCrewId = 1;
   function resetGroundCrew() {
     groundCrew = [
-      { id: 1, name: "Sample Foreman", role: "Foreman", username: "sample.foreman", enabled: true },
-      { id: 2, name: "Sample Crew", role: "Crew", username: "sample.crew", enabled: true }
+      { id: 1, name: "Sample Foreman", position: "Foreman", username: "sample.foreman", enabled: true },
+      { id: 2, name: "Sample Laborer", position: "Laborer", username: "sample.crew", enabled: true }
     ];
     nextGroundCrewId = 3;
   }
   function renderGroundCrew() {
     const list = $preview("groundOwnerPreviewList");
-    list.innerHTML = `<table class="preview-grid"><thead><tr><th>Name</th><th>Role</th><th>Username</th><th>Login</th><th>Actions</th></tr></thead><tbody>${groundCrew.map(member => `
-      <tr><td data-label="Name">${escape(member.name)}</td><td data-label="Role">${escape(member.role)}</td>
+    list.innerHTML = `<table class="preview-grid"><thead><tr><th>Name</th><th>Position</th><th>Username</th><th>Login</th><th>Actions</th></tr></thead><tbody>${groundCrew.map(member => `
+      <tr><td data-label="Name">${escape(member.name)}</td><td data-label="Position">${escape(member.position)}</td>
       <td data-label="Username">${escape(member.username)}</td><td data-label="Login">${member.enabled ? "Sample active" : "Sample suspended"}</td>
       <td><button class="button button-secondary" type="button" data-ground-owner-edit="${member.id}" aria-label="View or edit ${escape(member.name)}">View / Edit</button></td></tr>`).join("")}</tbody></table>`;
   }
@@ -391,7 +393,9 @@
       <h4>${member ? "Edit sample crew member" : "Add sample crew member"}</h4>
       <p class="helper">Use fictional details only. Typed names and usernames are discarded and replaced with fixed examples. No password is entered, created, or changed.</p>
       <label for="groundOwnerSampleName">Name</label><input id="groundOwnerSampleName" maxlength="100" autocomplete="off" required>
-      <label for="groundOwnerSampleRole">Role</label><select id="groundOwnerSampleRole"><option>Crew</option><option>Foreman</option></select>
+      <label for="groundOwnerSamplePosition">Position</label><select id="groundOwnerSamplePosition" aria-describedby="groundOwnerPositionHelp" required>
+        <option value="">Select a position</option>${groundPreviewPositions.map(position => `<option>${position}</option>`).join("")}</select>
+      <p id="groundOwnerPositionHelp" class="helper" aria-live="polite"></p>
       <label for="groundOwnerSampleUsername">Username</label><input id="groundOwnerSampleUsername" maxlength="32" minlength="3" pattern="[A-Za-z0-9._\\-]{3,32}" autocomplete="off" aria-describedby="groundOwnerUsernameHelp" required>
       <p id="groundOwnerUsernameHelp" class="helper">Use 3-32 letters, numbers, dots, underscores or hyphens.</p>
       <label for="groundOwnerSampleAccess">Login status</label><select id="groundOwnerSampleAccess"><option value="enabled">Sample active</option><option value="suspended">Sample suspended</option></select>
@@ -401,23 +405,38 @@
       <p id="groundOwnerSampleStatus" class="helper" role="status"></p>
     </form>`;
     $preview("groundOwnerSampleName").value = member?.name || "";
-    $preview("groundOwnerSampleRole").value = member?.role || "Crew";
+    const positionSelect = $preview("groundOwnerSamplePosition");
+    const positionHelp = $preview("groundOwnerPositionHelp");
+    const positionDescriptions = {
+      "Foreman": "Planned: owner-equivalent management access only within Ground Breakers, not BBB or other companies.",
+      "Admin": "Planned: view and print everything in Ground Breakers; changes only to properties and crew.",
+      "Truck Driver": "Planned: New Load and Today's Loads. Both workflows are not set up.",
+      "Operator": "Access for this position has not been specified or set up.",
+      "Laborer": "Access for this position has not been specified or set up."
+    };
+    const updatePositionHelp = () => {
+      positionHelp.textContent = positionDescriptions[positionSelect.value] || "Select a position. No access is granted in this preview.";
+    };
+    positionSelect.value = member?.position || "";
+    positionSelect.addEventListener("change", updatePositionHelp);
+    updatePositionHelp();
     $preview("groundOwnerSampleUsername").value = member?.username || "";
     $preview("groundOwnerSampleAccess").value = member?.enabled === false ? "suspended" : "enabled";
     $preview("groundOwnerPreviewForm").addEventListener("submit", event => {
       event.preventDefault();
       if (!active || !event.currentTarget.reportValidity()) return;
-      const role = $preview("groundOwnerSampleRole").value;
+      const position = positionSelect.value;
+      if (!groundPreviewPositions.includes(position)) return;
       const enabled = $preview("groundOwnerSampleAccess").value === "enabled";
       if (member) {
         if ($preview("groundOwnerSampleUsername").value.trim().toLowerCase() !== member.username) {
           member.username = `sample.updated${member.id}`;
         }
-        member.role = role;
+        member.position = position;
         member.enabled = enabled;
       } else {
         const id = nextGroundCrewId++;
-        groundCrew.push({ id, name: `New Sample ${id}`, role, username: `sample.crew${id}`, enabled });
+        groundCrew.push({ id, name: `New Sample ${id}`, position, username: `sample.crew${id}`, enabled });
       }
       event.currentTarget.reset();
       editor.replaceChildren();

@@ -10,16 +10,42 @@
   const staffNotice = document.createElement("p");
   staffNotice.textContent = "LOCAL PREVIEW ONLY: fictional staff screens. You are not signed in.";
   staffPreview.append(staffNotice);
-  for (const role of ["Foreman", "Crew"]) {
+  for (const [role, screen] of [["Foreman", "groundBreakersForemanScreen"], ["Truck Driver", "groundBreakersCrewScreen"]]) {
     const button = document.createElement("button");
     button.type = "button";
     button.className = "button button-secondary";
     button.dataset.groundPreviewRole = role;
     button.textContent = `Preview ${role}`;
-    button.addEventListener("click", () => showScreen(`groundBreakers${role}Screen`));
+    button.addEventListener("click", () => showScreen(screen));
     staffPreview.append(button);
   }
   get("groundBreakersLoginScreen").querySelector(".ground-login-panel").append(staffPreview);
+
+  const crewPosition = document.createElement("div");
+  crewPosition.innerHTML = `<label for="groundBreakersCrewPosition">Position</label>
+    <select id="groundBreakersCrewPosition" required>
+      <option value="">Select a position</option>${groundPreviewPositions.map(position => `<option>${position}</option>`).join("")}
+    </select>`;
+  get("groundBreakersCrewForm").querySelector(".two-column").append(crewPosition);
+  groundBreakersCrewFields.push("Position");
+  const positionHeader = document.createElement("th");
+  positionHeader.scope = "col";
+  positionHeader.textContent = "Position";
+  document.querySelector(".ground-breakers-crew-table thead tr").append(positionHeader);
+  get("groundBreakersCrewRows").querySelector("td").colSpan = groundBreakersCrewFields.length;
+
+  const driverScreen = get("groundBreakersCrewScreen");
+  driverScreen.querySelector(".intro h2").textContent = "Ground Breakers Truck Driver";
+  driverScreen.querySelector(".intro p").textContent = "LOCAL PREVIEW ONLY: no one is signed in, and load workflows are not set up.";
+  const driverButtons = driverScreen.querySelectorAll("[data-ground-breakers-crew-section]");
+  for (const [button, label] of [[driverButtons[0], "New Load"], [driverButtons[1], "Today's Loads"]]) {
+    button.dataset.groundBreakersCrewSection = label;
+    button.textContent = label;
+  }
+  driverButtons[2].remove();
+  get("groundBreakersCrewSectionScreen").querySelector(".intro p").textContent =
+    "LOCAL PREVIEW ONLY: this load workflow is not set up. No load data is available or saved.";
+  get("backToGroundBreakersCrew").textContent = "Back to Truck Driver";
 
   let nextId = 1;
   let activeKind = "message";
