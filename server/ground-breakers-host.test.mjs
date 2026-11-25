@@ -75,6 +75,45 @@ test("Ground Breakers host denies unconfigured gateways and fails closed on clea
   } finally { await host.stop(); }
 });
 
+test("staff-only host does not need Turnstile or a photo bucket but keeps contact disabled", async () => {
+  const { state, options } = fixture();
+  const user = "10000000-0000-4000-8000-000000000001";
+  options.contactEnabled = false;
+  options.staffEnabled = true;
+  delete options.turnstileSecret;
+  delete options.turnstileHostname;
+  delete options.gateway.reserveAttempt;
+  options.createClient = () => ({
+    auth: { getUser: async token => token === "fictional" ? { data: { user: { id: user } } } : { error: { status: 401 } } },
+    rpc: async name => {
+      state.calls.push(name);
+      if (name === "ground_breakers_staff_role") return { data: "foreman" };
+      throw new Error("Unexpected RPC");
+    }
+  });
+  assert.throws(() => createGroundBreakersHost({ ...options, gateway: {} }));
+  const host = createGroundBreakersHost(options);
+  const address = await host.start(), base = `http://127.0.0.1:${address.port}`;
+  try {
+    assert.equal(host.cleanupReady(), false);
+    await assert.rejects(() => host.sweep(), /disabled/);
+    assert.equal((await fetch(`${base}/contact`, { method: "POST" })).status, 503);
+    assert.equal((await fetch(`${base}/staff/me`)).status, 401);
+    assert.equal((await fetch(`${base}/staff/me`, { headers: { authorization: "Bearer invalid" } })).status, 403);
+    const result = await fetch(`${base}/staff/me`, { headers: { authorization: "Bearer fictional" } });
+    assert.deepEqual(await result.json(), { id: user, role: "foreman" });
+    assert.deepEqual(state.calls, ["ground_breakers_staff_role"]);
+    state.allowed = false;
+    assert.equal((await fetch(`${base}/staff/me`, { headers: { authorization: "Bearer fictional" } })).status, 403);
+    assert.equal((await fetch(`${base}/contact`, { method: "POST" })).status, 403);
+  } finally { await host.stop(); }
+  const protectedOptions = { ...options, gateway: { ...options.gateway, reserveAttempt: async () => true } };
+  assert.throws(() => createGroundBreakersHost({ ...protectedOptions, contactEnabled: true }), /submission is not configured/);
+  delete protectedOptions.contactEnabled;
+  assert.throws(() => createGroundBreakersHost(protectedOptions), /submission is not configured/);
+  assert.throws(() => createGroundBreakersHost({ ...options, loginEnabled: true }), /protected access is not configured/);
+});
+
 test("Ground Breakers shared attempt budget is service-only and resets after its window", async () => {
   const db = new PGlite();
   try {

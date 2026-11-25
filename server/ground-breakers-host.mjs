@@ -9,7 +9,7 @@ import { groundOwnerAccountDependencies } from "./ground-breakers-owner-accounts
 
 export function createGroundBreakersHost(options = {}) {
   return createProtectedContactHost(options, {
-    name: "Ground Breakers", bucket: "ground-breakers-quote-photos",
+    name: "Ground Breakers", bucket: "ground-breakers-quote-photos", allowContactDisabled: true,
     reserveRpc: "ground_breakers_contact_reserve_attempt",
     protectedAccess(settings, hostOptions) {
       if (hostOptions.loginEnabled === true && hostOptions.staffEnabled !== true) return { enabled: false };

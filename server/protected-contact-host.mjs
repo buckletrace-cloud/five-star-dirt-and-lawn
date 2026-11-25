@@ -5,8 +5,9 @@ const maxSweepAge = 15 * 60 * 1000;
 export function createProtectedContactHost(options, company) {
   const { enabled, projectUrl, anonKey, serviceKey, turnstileSecret, turnstileHostname, createClient, gateway,
     verifyFetch = fetch, now = Date.now } = options;
+  const contactEnabled = !(company.allowContactDisabled === true && options.contactEnabled === false);
   if (enabled !== true || typeof gateway?.authorizeIncoming !== "function" ||
-      typeof gateway?.reserveAttempt !== "function" || typeof createClient !== "function" ||
+      (contactEnabled && typeof gateway?.reserveAttempt !== "function") || typeof createClient !== "function" ||
       typeof now !== "function") throw new Error(`${company.name} private host is not configured.`);
   const settings = { enabled: true, projectUrl, anonKey, serviceKey, turnstileSecret, turnstileHostname,
     createClient, privateBucket: company.bucket, verifyFetch };
@@ -18,6 +19,7 @@ export function createProtectedContactHost(options, company) {
     return lastSweep !== null && Number.isFinite(age) && age >= 0 && age <= maxSweepAge;
   };
   async function sweep() {
+    if (!contactEnabled) throw new Error("Contact submission is disabled.");
     if (sweepRunning) return false;
     sweepRunning = true;
     const currentGeneration = generation;
@@ -42,8 +44,8 @@ export function createProtectedContactHost(options, company) {
     if (result.error || typeof result.data !== "boolean") throw new Error("Shared attempt budget unavailable.");
     return result.data;
   }
-  const contact = company.contact({ ...settings, cleanupReady, reserveAttempt });
-  if (!contact.enabled) throw new Error(`${company.name} submission is not configured.`);
+  const contact = contactEnabled ? company.contact({ ...settings, cleanupReady, reserveAttempt }) : { enabled: false };
+  if (contactEnabled && !contact.enabled) throw new Error(`${company.name} submission is not configured.`);
   const dependencies = { ...protectedAccess, enabled: true, contact, cleanupReady,
     authorizeIncoming: request => gateway.authorizeIncoming(request) };
   return {
@@ -52,16 +54,18 @@ export function createProtectedContactHost(options, company) {
     async start({ port = 0 } = {}) {
       if (server) throw new Error(`${company.name} private host is already running.`);
       if (!Number.isInteger(port) || port < 0 || port > 65535) throw new Error("Invalid port.");
-      if (await sweep() !== true || !cleanupReady()) throw new Error("Photo cleanup is unavailable.");
+      if (contactEnabled && (await sweep() !== true || !cleanupReady())) throw new Error("Photo cleanup is unavailable.");
       const next = company.createServer(dependencies);
       await new Promise((resolve, reject) => {
         next.once("error", reject);
         next.listen(port, "127.0.0.1", () => { next.removeListener("error", reject); resolve(); });
       });
       server = next;
-      timer = setInterval(() => {
-        sweep().catch(() => console.error(`${company.name} photo cleanup unavailable.`));
-      }, sweepInterval);
+      if (contactEnabled) {
+        timer = setInterval(() => {
+          sweep().catch(() => console.error(`${company.name} photo cleanup unavailable.`));
+        }, sweepInterval);
+      }
       return next.address();
     },
     async stop() {
