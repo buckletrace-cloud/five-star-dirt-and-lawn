@@ -148,6 +148,14 @@ This requires a server-side Edge Function; running SQL alone is not enough. Keep
 PINs are salted and hashed with a server-only pepper, and sign-in attempts are rate-limited. Four-digit PINs have limited entropy; protect the pepper, restrict access to the project, and avoid reusing PINs. Redeploy the crew authentication function after changing its code.
 Resetting a PIN prevents new sign-ins with the old PIN, but does not immediately sign out an existing crew session. To immediately remove a crew member's data access, remove that member's row from `five_star_crew_accounts` in the Five Star SQL Editor; their login will need to be provisioned again.
 
+### BBB company management dashboard
+
+BBB owners open each connected company from their company bubbles. Each company has one management page with list/grid boxes and inline Add/Edit controls for crew/Foremen, properties/customers, trucks, equipment, materials and loads. Five Star also includes work orders, recorded financials, invoices and customer requests. Ordinary company sign-ins retain their existing screens; Ground Breakers is unchanged. Dirtworks work orders, financials and invoices are explicitly marked as not configured.
+
+After the owner/Foreman setup, apply `supabase/five_star_owner_load_management.sql` to Five Star and `supabase/dirtworks_owner_load_management.sql` to Dirtworks. These owner-only RPCs permit load additions and corrections with a required reason. Corrections preserve the original submission date and driver/log type, reject stale versions, and retain before/after snapshots in the protected `bbb_load_changes` audit table. Foremen do not receive these owner-only historical-correction permissions. Operator additions snapshot the assigned truck and equipment; Operator edits preserve historical load/resource snapshots.
+
+Run `supabase/tests/five_star_owner_load_management.sql` and `supabase/tests/dirtworks_owner_load_management.sql` using database administration access; both roll back their fixtures. Publish `owner-dashboard.js` alongside the existing static app files. Save or cancel an open editor before changing boxes; Refresh All reloads the company overview. Financial and invoice edits use the associated work order, and customer submissions remain read-only. Online payment collection is still not configured.
+
 ### Five Star financials
 
 After the preceding scripts, apply `supabase/five_star_financials.sql` in the Five Star SQL Editor. Only the Admin and crew granted the Financials section can use the financial summary. The optional date range uses work scheduled dates, not payment dates. Totals sum recorded work-order amounts marked Paid or Unpaid; they are not verified payments and the printable summary is not a tax form or invoice. Missing amounts are counted separately. Customer lists apply the same combined-status rules as the customer grid to the selected date range and omit Not set customers.

@@ -5,7 +5,7 @@
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
   <meta name="theme-color" content="#111820">
   <title>BBB Logistics</title>
-  <link rel="stylesheet" href="styles.css?v=20261124-owner-foremen">
+  <link rel="stylesheet" href="styles.css?v=20261124-company-management">
 </head>
 <body>
   <header class="topbar">
@@ -14,7 +14,7 @@
     </div>
     <div class="topbar-actions">
       <button id="homeButton" class="button button-quiet" type="button">Home</button>
-      <button id="bbbOwnerSignIn" class="button button-primary" type="button">BBB Sign In</button>
+      <button id="bbbOwnerSignIn" class="button button-quiet" type="button">Sign In</button>
       <button id="bbbOwnerSignOut" class="button button-secondary hidden" type="button">BBB Sign Out</button>
       <button id="fiveStarSignIn" class="button five-star-sign-in hidden" type="button">Sign In</button>
     </div>
@@ -76,6 +76,16 @@
       </div>
       <p class="helper">Ground Breakers remains a preview and is not connected to owner management.</p>
       <p id="bbbOwnerStatus" class="helper" role="status" aria-live="polite"></p>
+    </section>
+
+    <section id="bbbCompanyDashboardScreen" class="screen hidden">
+      <div class="section-heading">
+        <div><div class="eyebrow">BBB LOGISTICS MANAGEMENT</div><h2 id="bbbCompanyDashboardTitle"></h2></div>
+        <button id="bbbBackToCompanies" class="button button-secondary" type="button">Back to Companies</button>
+      </div>
+      <p class="helper">All company information is below. Use Add or Edit in a box; the editor opens right here. Save or cancel before moving to another box.</p>
+      <button id="bbbRefreshCompany" class="button button-secondary" type="button">Refresh All</button>
+      <div id="bbbCompanyPanels" class="bbb-company-panels"></div>
     </section>
 
     <section id="groundBreakersScreen" class="screen hidden">
@@ -958,6 +968,7 @@
   <script src="five-star-config.js"></script>
   <script src="dirtworks-config.js"></script>
   <script src="https://cdn.jsdelivr.net/npm/qrcode-generator@1.4.4/qrcode.js"></script>
-  <script src="app.js?v=20261124-owner-foremen"></script>
+  <script src="app.js?v=20261124-company-management"></script>
+  <script src="owner-dashboard.js?v=20261124-company-management"></script>
 </body>
 </html>
