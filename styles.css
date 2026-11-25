@@ -736,6 +736,7 @@ input:focus, select:focus, textarea:focus { outline: 2px solid #8cc9ff; outline-
 .toast { position: fixed; bottom: 20px; left: 50%; transform: translate(-50%, 20px); opacity: 0; pointer-events: none; background: #0c131a; color: #f5f8fb; border: 1px solid #354451; padding: 12px 18px; border-radius: 8px; transition: .2s; max-width: calc(100% - 30px); text-align: center; box-shadow: 0 8px 24px #00000055; }
 .toast.show { opacity: 1; transform: translate(-50%, 0); }
 @media screen and (max-width: 560px) {
+  .owner-controls { padding-bottom: 96px; }
   .button, .five-star-estimate { min-height: 44px; }
   input:not([type="checkbox"]):not([type="radio"]):not(.pin-input), select, textarea,
   .pid-view-date-group input[type="date"] { min-width: 0; min-height: 44px; font-size: 16px; }
