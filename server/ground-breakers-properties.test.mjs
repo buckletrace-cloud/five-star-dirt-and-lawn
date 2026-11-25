@@ -21,7 +21,7 @@ test("staff routes verify identity, roles, input and grapheme limits before pers
   const calls = [];
   let identity = { verified: true, company: "ground-breakers", id: user, role: "foreman" };
   const deps = { enabled: true, verifyIdentity: async () => identity, staff: {
-    pids: async () => [], properties: async () => [], destinations: async () => [], materials: async () => [],
+    pids: async () => [], properties: async () => [], destinations: async () => [], materials: async () => [], availableDrivers: async () => [],
     assignment: async () => ({ driver_name: "Sample", truck: "Sample" }), loads: async () => [], report: async () => [],
     load: async () => null,
     submitLoad: async (...args) => { calls.push(args); return { id: record }; },
@@ -39,6 +39,7 @@ test("staff routes verify identity, roles, input and grapheme limits before pers
   assert.equal((await handleGroundStaffRoute(request("/staff/properties", property), deps)).status, 403);
   assert.equal((await handleGroundStaffRoute(request("/staff/report"), deps)).status, 403);
   assert.equal((await handleGroundStaffRoute(request("/staff/crew"), deps)).status, 403);
+  assert.equal((await handleGroundStaffRoute(request("/staff/available-drivers"), deps)).status, 403);
   assert.equal((await handleGroundStaffRoute(request("/staff/materials"), deps)).status, 200);
   assert.equal((await handleGroundStaffRoute(request("/staff/today-loads"), deps)).status, 503);
   assert.equal((await handleGroundStaffRoute(request("/staff/materials", { name: "Sand" }), deps)).status, 403);
@@ -52,6 +53,7 @@ test("staff routes verify identity, roles, input and grapheme limits before pers
   assert.equal((await handleGroundStaffRoute(request("/staff/loads", load), deps)).status, 200);
   assert.equal(calls[0][0], "fictional");
   identity.role = "admin";
+  assert.equal((await handleGroundStaffRoute(request("/staff/available-drivers"), deps)).status, 200);
   assert.equal((await handleGroundStaffRoute(request(`/staff/loads/${record}`), deps)).status, 403);
   assert.equal((await handleGroundStaffRoute(request("/staff/report?load_date=2026-02-30"), deps)).status, 400);
   assert.equal((await handleGroundStaffRoute(request("/staff/report"), deps)).status, 200);

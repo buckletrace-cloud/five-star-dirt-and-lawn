@@ -5,6 +5,7 @@ import { groundInboxDependencies } from "./ground-breakers-inbox-adapter.mjs";
 import { reconcileGroundPhotos } from "./ground-breakers-photo-cleanup.mjs";
 import { groundStaffDependencies } from "./ground-breakers-staff.mjs";
 import { groundLoginDependencies } from "./ground-breakers-login.mjs";
+import { groundOwnerAccountDependencies } from "./ground-breakers-owner-accounts.mjs";
 
 export function createGroundBreakersHost(options = {}) {
   return createProtectedContactHost(options, {
@@ -20,7 +21,12 @@ export function createGroundBreakersHost(options = {}) {
         reserveAttempt: typeof hostOptions.gateway?.reserveSignInAttempt === "function"
           ? request => hostOptions.gateway.reserveSignInAttempt(request) : undefined });
       if (hostOptions.loginEnabled === true && !login.enabled) return { enabled: false };
-      return { ...inbox, staffAccess, login };
+      const ownerAccounts = groundOwnerAccountDependencies({ ...settings, enabled: hostOptions.ownerAccountsEnabled === true,
+        verifyBbbOwner: hostOptions.verifyBbbOwner,
+        reserveAttempt: typeof hostOptions.gateway?.reserveOwnerAttempt === "function"
+          ? request => hostOptions.gateway.reserveOwnerAttempt(request) : undefined });
+      if (hostOptions.ownerAccountsEnabled === true && !ownerAccounts.enabled) return { enabled: false };
+      return { ...inbox, staffAccess, login, ownerAccounts };
     },
     contact: groundContactDependencies,
     reconcile: reconcileGroundPhotos, createServer: createGroundHttpServer

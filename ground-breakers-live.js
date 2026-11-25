@@ -474,17 +474,33 @@
     const phone = labeled(form, "Phone number", "phone", existing?.phone);
     const company = labeled(form, "Company", "company", existing?.company);
     const position = choices(form, "Position", "position", ["Foreman", "Admin", "Truck Driver", "Operator", "Laborer"], existing?.position);
+    let driverAccount = null;
     if (existing?.driver_user_id) element("p", "This profile has an assigned driver account. Suspend access through trusted provisioning before unlinking or changing its position.", form);
-    else element("p", "This profile does not create or assign a sign-in account.", form);
+    else if (config.driverLinking === true) {
+      const wrapper = element("label", "Existing driver sign-in", form);
+      driverAccount = element("select", null, wrapper); driverAccount.name = "driver_user_id"; driverAccount.disabled = true;
+      driverAccount.append(new Option("No sign-in linked", ""));
+      element("p", "Only an already-provisioned active driver can be linked; this does not create an account.", form);
+      all("/staff/available-drivers", "availableDrivers").then(items => {
+        if (current !== epoch || revision !== viewRevision) return;
+        if (items.some(item => !/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(item.user_id || "") ||
+            !/^[a-z0-9._-]{3,32}$/.test(item.username || ""))) throw new Error("Invalid driver account.");
+        items.forEach(item => driverAccount.append(new Option(item.username, item.user_id)));
+        driverAccount.disabled = false;
+      }).catch(() => {
+        if (current === epoch && revision === viewRevision) status.textContent = "Driver accounts could not be loaded; this profile can still be saved without a new link.";
+      });
+    } else element("p", "This profile does not create or assign a sign-in account.", form);
     const save = element("button", "Save Crew", form); save.type = "submit"; save.className = "button button-primary";
     action(form, "Cancel", crew);
     form.addEventListener("submit", async event => {
       event.preventDefault(); if (busy || !form.reportValidity()) return;
       const data = { id: existing?.id || null, first_name: first.value, last_name: last.value, truck: truck.value,
         dot: dot.value, phone: phone.value, company: company.value, position: position.value,
-        driver_user_id: existing?.driver_user_id || null };
+        driver_user_id: existing?.driver_user_id || driverAccount?.value || null };
       if (data.driver_user_id && data.position !== "Truck Driver") {
-        status.textContent = "Suspend and unlink the existing driver account before changing position."; return;
+        status.textContent = existing?.driver_user_id ? "Suspend and unlink the existing driver account before changing position."
+          : "Select Truck Driver or remove the driver account."; return;
       }
       let blocked = false; busy = true; save.disabled = true; status.textContent = "Saving crew profile.";
       try { await write("/staff/crew", data); if (current === epoch && revision === viewRevision) await crew(); }

@@ -122,7 +122,7 @@ export async function handleGroundStaffRoute(request, deps = {}) {
       if (!Array.isArray(result) || result.length > 10000) throw new Error("Invalid report result.");
       return reply(200, { loads: result });
     }
-    const lists = { "/staff/destinations": "destinations", "/staff/materials": "materials",
+    const lists = { "/staff/destinations": "destinations", "/staff/materials": "materials", "/staff/available-drivers": "availableDrivers",
       "/staff/pids": "pids", "/staff/properties": "properties", "/staff/crew": "crew" };
     if (request.method === "GET" && Object.hasOwn(lists, path)) {
       const params = new URL(request.url).searchParams;
@@ -230,6 +230,12 @@ export function groundStaffDependencies({ enabled, projectUrl, anonKey, serviceK
       properties: (token, offset) => list(token, "ground_breakers_properties", "id,pid_id,category,status,owner,phone,email,address,notes,ground_breakers_pids(pid)", offset),
       materials: (token, offset) => list(token, "ground_breakers_materials", "id,name", offset),
       crew: (token, offset) => list(token, "ground_breakers_crew", "id,first_name,last_name,truck,dot,phone,company,position,driver_user_id", offset),
+      async availableDrivers(token, offset) {
+        const result = await userClient(token).rpc("ground_breakers_available_drivers")
+          .order("username").range(offset, offset + 100);
+        if (result.error || !Array.isArray(result.data)) throw new Error("Driver accounts unavailable.");
+        return result.data;
+      },
       async saveMaterial(user, name) {
         const result = await serviceClient().rpc("ground_breakers_save_material", {
           p_user: user, p_name: name, p_key: name.normalize("NFC").toLowerCase()
