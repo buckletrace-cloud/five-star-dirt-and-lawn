@@ -40,7 +40,7 @@ export async function handleGroundRoute(request, deps = {}) {
     return response(503, { error: "Sign-in verification is unavailable." });
   }
   if (!identity || identity.verified !== true || identity.company !== "ground-breakers" ||
-      !["owner", "foreman"].includes(identity.role) ||
+      !["owner", "foreman", "admin"].includes(identity.role) ||
       typeof identity.id !== "string" || !new RegExp(`^${uuid}$`, "i").test(identity.id)) {
     return response(403, { error: "Access denied." });
   }

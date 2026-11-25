@@ -101,7 +101,7 @@
       <div id="groundLiveInboxList"></div><div id="groundLiveInboxDetail"></div></div>`;
   get("groundBreakersInboxScreen").after(screen);
   screens.push(screen.id);
-  let activeKind = "message", generation = 0, authEpoch = 0, objectUrls = [];
+  let activeKind = "message", generation = 0, authEpoch = 0, objectUrls = [], started = false, backScreen = "groundBreakersForemanScreen";
   function clearDetail() {
     generation++;
     objectUrls.forEach(url => URL.revokeObjectURL(url)); objectUrls = [];
@@ -187,25 +187,32 @@
     }
   }
   for (const [id, kind] of [["groundQuoteShortcut", "quote"], ["groundMessageShortcut", "message"]]) {
-    get(id).addEventListener("click", () => {
-      activeKind = kind; get("groundLiveInboxTitle").textContent = kind === "quote" ? "Quotes" : "Messages";
-      showScreen(screen.id); refresh();
-    });
+    get(id).addEventListener("click", () => window.groundBreakersLiveInbox.open(kind));
   }
   get("groundLiveInboxRefresh").addEventListener("click", refresh);
-  get("groundLiveInboxBack").addEventListener("click", () => { clearDetail(); showScreen("groundBreakersForemanScreen"); });
+  get("groundLiveInboxBack").addEventListener("click", () => { clearDetail(); showScreen(backScreen); });
   window.groundBreakersLiveInbox = {
     async start() {
       try {
         const epoch = authEpoch;
         await refreshCounts();
         if (epoch !== authEpoch) throw new Error("Sign-in changed.");
+        started = true;
         get("groundQuoteShortcut").disabled = false; get("groundMessageShortcut").disabled = false;
         get("groundInboxNotice").textContent = "Messages and quote requests.";
       } catch { this.stop(); throw new Error("Inbox access could not be verified."); }
     },
+    open(kind, fromStaff = false) {
+      if (!started || !["message", "quote"].includes(kind)) throw new Error("Inbox access unavailable.");
+      activeKind = kind;
+      backScreen = fromStaff === true ? "groundStaffLiveHome" : "groundBreakersForemanScreen";
+      get("groundLiveInboxBack").textContent = fromStaff === true ? "Back to Staff" : "Back to Foreman";
+      get("groundLiveInboxTitle").textContent = kind === "quote" ? "Quotes" : "Messages";
+      showScreen(screen.id); refresh();
+    },
     stop() {
       authEpoch++;
+      started = false;
       clearDetail(); get("groundLiveInboxList").replaceChildren();
       for (const id of ["groundQuoteShortcut", "groundMessageShortcut"]) get(id).disabled = true;
       for (const id of ["groundQuoteCount", "groundMessageCount"]) { get(id).textContent = ""; get(id).classList.add("hidden"); }
@@ -225,6 +232,7 @@
   home.id = "groundStaffLiveHome"; home.className = "screen ground-screen hidden";
   home.innerHTML = `<div class="intro"><h2>Ground Breakers Staff</h2></div>
     <div class="home-role-grid ground-breakers-menu"></div>
+    <p id="groundStaffLiveHomeStatus" role="status" aria-live="polite"></p>
     <button id="groundStaffLiveExit" class="button button-secondary" type="button">Back to Ground Breakers</button>`;
   get("groundBreakersCrewScreen").after(home); screens.push(home.id);
   const menu = home.querySelector(".ground-breakers-menu");
@@ -239,6 +247,8 @@
   const crewButton = makeButton("Crew Management", menu);
   const historyButton = makeButton("Load History", menu);
   const reportButton = makeButton("PID Loads", menu);
+  const messagesButton = makeButton("Messages", menu);
+  const quotesButton = makeButton("Quotes", menu);
   const newLoadButton = makeButton("New Load", menu);
   const todayButton = makeButton("Today's Loads", menu);
   const section = document.createElement("section");
@@ -249,7 +259,8 @@
     <div id="groundStaffLiveContent"></div></div><div id="groundStaffLivePrint" class="hidden"></div>`;
   get("groundBreakersCrewScreen").after(section); screens.push(section.id);
   const style = document.createElement("style");
-  style.textContent = `@media print {
+  style.textContent = `#groundStaffLiveHome button[hidden] { display:none; }
+  @media print {
     body.printing-ground-staff > :not(.app-shell), body.printing-ground-staff .app-shell > :not(#groundStaffLiveScreen),
     body.printing-ground-staff #groundStaffLiveScreen > :not(#groundStaffLivePrint) { display:none !important; }
     body.printing-ground-staff * { visibility:hidden !important; }
@@ -735,6 +746,20 @@
   crewButton.addEventListener("click", crew);
   historyButton.addEventListener("click", () => report(false));
   reportButton.addEventListener("click", () => report(true));
+  async function openInbox(kind) {
+    const current = epoch, homeStatus = get("groundStaffLiveHomeStatus");
+    messagesButton.disabled = quotesButton.disabled = true;
+    homeStatus.textContent = "Checking inbox access.";
+    try {
+      await window.groundBreakersLiveInbox.start();
+      if (current !== epoch) return;
+      homeStatus.textContent = "";
+      window.groundBreakersLiveInbox.open(kind, true);
+    } catch { if (current === epoch) homeStatus.textContent = "Could not verify inbox access."; }
+    finally { messagesButton.disabled = quotesButton.disabled = false; }
+  }
+  messagesButton.addEventListener("click", () => openInbox("message"));
+  quotesButton.addEventListener("click", () => openInbox("quote"));
   get("groundStaffLiveBack").addEventListener("click", () => { viewRevision++; content.replaceChildren(); showScreen(home.id); });
   window.addEventListener("afterprint", () => { document.body.classList.remove("printing-ground-staff"); get("groundStaffLivePrint").replaceChildren(); });
   window.groundBreakersLiveStaff = {
@@ -746,6 +771,7 @@
       role = identity.role;
       pendingKey = `ground-breakers-pending-load:${identity.id}`;
       materialsButton.hidden = pidButton.hidden = propertyButton.hidden = crewButton.hidden = historyButton.hidden = reportButton.hidden = role === "truck_driver";
+      messagesButton.hidden = quotesButton.hidden = role === "truck_driver" || !window.groundBreakersLiveInbox;
       newLoadButton.hidden = todayButton.hidden = role !== "truck_driver";
     },
     open() {
@@ -755,6 +781,8 @@
     stop() {
       epoch++; viewRevision++; role = ""; loadId = ""; pendingKey = "";
       materialsButton.hidden = pidButton.hidden = propertyButton.hidden = crewButton.hidden = historyButton.hidden = reportButton.hidden = newLoadButton.hidden = todayButton.hidden = true;
+      messagesButton.hidden = quotesButton.hidden = true; get("groundStaffLiveHomeStatus").textContent = "";
+      window.groundBreakersLiveInbox?.stop();
       content.replaceChildren(); status.textContent = "";
       document.body.classList.remove("printing-ground-staff"); get("groundStaffLivePrint").replaceChildren();
       if (!section.classList.contains("hidden") || !home.classList.contains("hidden")) showScreen("groundBreakersLoginScreen");

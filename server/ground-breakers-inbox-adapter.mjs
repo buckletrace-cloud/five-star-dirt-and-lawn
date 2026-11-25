@@ -24,7 +24,7 @@ export function groundInboxDependencies({ enabled, projectUrl, anonKey, serviceK
       if (membership.error) throw new Error("Membership lookup unavailable.");
       if (!Array.isArray(membership.data) || membership.data.length !== 1 ||
           membership.data[0].user_id !== user.data.user.id ||
-          !["owner", "foreman"].includes(membership.data[0].role)) return null;
+          !["owner", "foreman", "admin"].includes(membership.data[0].role)) return null;
       return { verified: true, company: "ground-breakers", id: user.data.user.id, role: membership.data[0].role };
     },
     inbox: {

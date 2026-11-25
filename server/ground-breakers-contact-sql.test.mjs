@@ -21,12 +21,15 @@ test("isolated PostgreSQL enforces inbox permissions and atomic request/photo in
       grant usage on schema auth to authenticated;
       grant execute on function auth.uid() to authenticated;
     `);
+    await db.exec(await readFile(new URL("../supabase/ground_breakers_staff_materials_preparation.sql", import.meta.url), "utf8"));
     await db.exec(await readFile(new URL("../supabase/ground_breakers_contact_preparation.sql", import.meta.url), "utf8"));
     const owner = "10000000-0000-4000-8000-000000000001";
     const foreman = "10000000-0000-4000-8000-000000000002";
     const other = "10000000-0000-4000-8000-000000000003";
-    await db.query("insert into auth.users values ($1), ($2), ($3)", [owner, foreman, other]);
-    await db.query("insert into public.ground_breakers_inbox_members values ($1, 'owner'), ($2, 'foreman')", [owner, foreman]);
+    const admin = "10000000-0000-4000-8000-000000000004";
+    const driver = "10000000-0000-4000-8000-000000000005";
+    await db.query("insert into auth.users values ($1), ($2), ($3), ($4), ($5)", [owner, foreman, other, admin, driver]);
+    await db.query("insert into public.ground_breakers_staff_access (user_id, role, active) values ($1, 'owner', true), ($2, 'foreman', true), ($3, 'admin', true), ($4, 'truck_driver', true)", [owner, foreman, admin, driver]);
     const id = "20000000-0000-4000-8000-000000000001";
     const fingerprint = "a".repeat(64);
     const text = { kind: "quote", name: "Sample", phone: "Sample", email: "sample@example.invalid", address: "Sample", body: "Sample" };
@@ -55,7 +58,7 @@ test("isolated PostgreSQL enforces inbox permissions and atomic request/photo in
     await assert.rejects(() => db.query("select * from public.ground_breakers_requests"));
     await assert.rejects(() => db.query(insert, insertArgs));
     await db.exec("reset role");
-    for (const [user, visible] of [[owner, 1], [foreman, 1], [other, 0]]) {
+    for (const [user, visible] of [[owner, 1], [foreman, 1], [admin, 1], [driver, 0], [other, 0]]) {
       await db.query("select set_config('request.jwt.claim.sub', $1, false)", [user]);
       await db.exec("set role authenticated");
       assert.equal((await db.query("select count(*)::int as count from public.ground_breakers_requests")).rows[0].count, visible);
@@ -63,12 +66,24 @@ test("isolated PostgreSQL enforces inbox permissions and atomic request/photo in
       assert.equal((await db.query("select count(*)::int as count from public.ground_breakers_inbox_identity()")).rows[0].count, visible);
       assert.equal((await db.query("select count(*)::int as count from public.ground_breakers_requests where is_read = false")).rows[0].count, user === owner ? 1 : 0);
       await assert.rejects(() => db.query(insert, insertArgs));
-      await assert.rejects(() => db.query("select * from public.ground_breakers_inbox_members"));
+      await assert.rejects(() => db.query("select * from public.ground_breakers_staff_access"));
       await assert.rejects(() => db.query("update public.ground_breakers_requests set body = 'changed'"));
       const changed = await db.query("update public.ground_breakers_requests set is_read = true returning id");
       assert.equal(changed.rows.length, visible);
       await db.exec("reset role");
     }
+    await db.query("update public.ground_breakers_staff_access set active = false where user_id = $1", [admin]);
+    await db.query("select set_config('request.jwt.claim.sub', $1, false)", [admin]);
+    await db.exec("set role authenticated");
+    assert.equal((await db.query("select count(*)::int as count from public.ground_breakers_requests")).rows[0].count, 0);
+    assert.equal((await db.query("select count(*)::int as count from public.ground_breakers_request_photos")).rows[0].count, 0);
+    assert.equal((await db.query("select count(*)::int as count from public.ground_breakers_inbox_identity()")).rows[0].count, 0);
+    assert.equal((await db.query("update public.ground_breakers_requests set is_read = false returning id")).rows.length, 0);
+    await db.exec("reset role");
+    await db.query("update public.ground_breakers_staff_access set active = true, role = 'truck_driver' where user_id = $1", [admin]);
+    await db.exec("set role authenticated");
+    assert.equal((await db.query("select count(*)::int as count from public.ground_breakers_inbox_identity()")).rows[0].count, 0);
+    assert.equal((await db.query("select count(*)::int as count from public.ground_breakers_request_photos")).rows[0].count, 0);
   } finally { await db.close(); }
 });
 
@@ -79,6 +94,7 @@ test("local handler and adapter insert sanitized photos through isolated Postgre
       create schema auth; create table auth.users (id uuid primary key);
       create function auth.uid() returns uuid language sql stable as $$ select null::uuid $$;
       grant usage on schema auth to authenticated;`);
+    await db.exec(await readFile(new URL("../supabase/ground_breakers_staff_materials_preparation.sql", import.meta.url), "utf8"));
     await db.exec(await readFile(new URL("../supabase/ground_breakers_contact_preparation.sql", import.meta.url), "utf8"));
     await db.exec("set role service_role");
     const adapter = groundContactDependencies({

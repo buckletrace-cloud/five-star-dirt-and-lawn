@@ -1,19 +1,12 @@
--- REVIEW ONLY: not applied or deployed. Requires a dedicated, verified Ground Breakers identity model.
+-- REVIEW ONLY: not applied or deployed. Requires the staff/materials draft and a verified Ground Breakers identity model.
 begin;
-
-create table public.ground_breakers_inbox_members (
-  user_id uuid primary key references auth.users(id) on delete cascade,
-  role text not null check (role in ('owner', 'foreman'))
-);
-alter table public.ground_breakers_inbox_members enable row level security;
-revoke all on public.ground_breakers_inbox_members from public, anon, authenticated;
 
 create function public.ground_breakers_can_read_inbox()
 returns boolean language sql stable security definer set search_path = ''
 as $$
   select exists (
-    select 1 from public.ground_breakers_inbox_members
-    where user_id = (select auth.uid()) and role in ('owner', 'foreman')
+    select 1 from public.ground_breakers_staff_access
+    where user_id = (select auth.uid()) and active and role in ('owner', 'foreman', 'admin')
   );
 $$;
 revoke all on function public.ground_breakers_can_read_inbox() from public, anon;
@@ -22,8 +15,8 @@ grant execute on function public.ground_breakers_can_read_inbox() to authenticat
 create function public.ground_breakers_inbox_identity()
 returns table (user_id uuid, role text) language sql stable security definer set search_path = ''
 as $$
-  select m.user_id, m.role from public.ground_breakers_inbox_members m
-  where m.user_id = (select auth.uid()) and m.role in ('owner', 'foreman');
+  select m.user_id, m.role from public.ground_breakers_staff_access m
+  where m.user_id = (select auth.uid()) and m.active and m.role in ('owner', 'foreman', 'admin');
 $$;
 revoke all on function public.ground_breakers_inbox_identity() from public, anon;
 grant execute on function public.ground_breakers_inbox_identity() to authenticated;
