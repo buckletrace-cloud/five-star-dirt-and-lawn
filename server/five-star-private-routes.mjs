@@ -8,6 +8,12 @@ const reply = (status, data) => Response.json(data, { status, headers: { "Cache-
 export async function handleFiveStarPrivateRoute(request, deps = {}) {
   if (deps.enabled !== true) return reply(503, { error: "Five Star service is not configured." });
   const url = new URL(request.url);
+  if (url.pathname === "/cleanup-health" && request.method === "GET") {
+    try {
+      if (typeof deps.cleanupReady === "function" && await deps.cleanupReady() === true) return reply(200, { ready: true });
+    } catch { console.error("Five Star cleanup health unavailable."); }
+    return reply(503, { ready: false });
+  }
   if (url.pathname === "/contact" && request.method === "POST") return handleFiveStarContact(request, deps.contact);
   const match = new RegExp(`^/photos/(${uuid})(?:/([0-2]))?$`, "i").exec(url.pathname);
   if (!match || request.method !== "GET") return reply(404, { error: "Not found." });
@@ -89,6 +95,18 @@ export function fiveStarPhotoDependencies({ enabled, projectUrl, anonKey, servic
 export function createFiveStarPrivateServer(deps = {}) {
   return createServer(async (req, res) => {
     try {
+      if (deps.enabled === true) {
+        if (typeof deps.authorizeIncoming !== "function") {
+          res.writeHead(503, { "Cache-Control": "no-store" }); return res.end();
+        }
+        let allowed;
+        try { allowed = await deps.authorizeIncoming(req); }
+        catch {
+          console.error("Five Star gateway verification unavailable.");
+          res.writeHead(503, { "Cache-Control": "no-store" }); return res.end();
+        }
+        if (allowed !== true) { res.writeHead(403, { "Cache-Control": "no-store" }); return res.end(); }
+      }
       const url = new URL(req.url || "/", "http://localhost");
       if (url.origin !== "http://localhost") throw new Error("Invalid URL.");
       const options = { method: req.method, headers: req.headers };

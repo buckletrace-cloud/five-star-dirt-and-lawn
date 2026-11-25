@@ -31,6 +31,18 @@ test("private photo draft preserves legacy requests, limits access and supports 
       [legacy, JSON.stringify(["data:image/png;base64,YQ=="])]);
     await db.exec(await read("five_star_private_quote_preparation.sql"));
     assert.equal((await db.query("select has_column_privilege('anon','public.five_star_customer_requests','photos','INSERT') as allowed")).rows[0].allowed, true);
+    await db.exec("set role service_role");
+    const budget = (await db.query("select public.five_star_contact_reserve_attempt() as allowed from generate_series(1,121)")).rows;
+    assert.equal(budget.filter(row => row.allowed).length, 120);
+    assert.equal(budget[120].allowed, false);
+    await db.exec("reset role");
+    await db.exec("update public.five_star_contact_attempt_budget set window_started_at = clock_timestamp() - interval '11 minutes'");
+    await db.exec("set role service_role");
+    assert.equal((await db.query("select public.five_star_contact_reserve_attempt() as allowed")).rows[0].allowed, true);
+    await db.exec("reset role");
+    await db.exec("set role anon");
+    await assert.rejects(() => db.query("select public.five_star_contact_reserve_attempt()"));
+    await db.exec("reset role");
     assert.deepEqual((await db.query("select photos from public.five_star_customer_requests where id=$1", [legacy])).rows[0].photos,
       ["data:image/png;base64,YQ=="]);
     const owner = "20000000-0000-4000-8000-000000000001";

@@ -6,6 +6,56 @@
     !config.apiBase.startsWith("//");
   const base = validBase ? config.apiBase.replace(/\/+$/, "") : "";
   const form = document.getElementById("fiveStarContactForm");
+  let captchaProvider = null;
+  if (typeof config.getCaptcha !== "function" && typeof config.captchaSiteKey === "string" && config.captchaSiteKey.trim()) {
+    const area = document.createElement("div"), widgetElement = document.createElement("div");
+    const notice = document.createElement("p"), retry = document.createElement("button");
+    notice.className = "helper"; notice.setAttribute("role", "status");
+    retry.type = "button"; retry.className = "button button-secondary"; retry.textContent = "Retry verification";
+    retry.hidden = true;
+    area.append(widgetElement, notice, retry);
+    form.insertBefore(area, document.getElementById("fiveStarContactStatus"));
+    let widget = null, loading = null, token = "";
+    function reset() {
+      token = "";
+      if (widget) { notice.textContent = "Checking verification."; retry.hidden = true; widget.reset(); }
+    }
+    async function prepare() {
+      if (widget) { reset(); return; }
+      if (loading) return loading;
+      notice.textContent = "Loading verification."; retry.hidden = true;
+      loading = (async () => {
+        try {
+          const { FriendlyCaptchaSDK } = await import("https://cdn.jsdelivr.net/npm/@friendlycaptcha/sdk@1.1.5/+esm");
+          widget = new FriendlyCaptchaSDK().createWidget({ element: widgetElement,
+            sitekey: config.captchaSiteKey.trim(), startMode: "auto" });
+          widget.addEventListener("frc:widget.complete", event => {
+            token = typeof event.detail?.response === "string" ? event.detail.response : "";
+            notice.textContent = token ? "Verification complete." : "Verification failed.";
+            retry.hidden = Boolean(token);
+          });
+          for (const name of ["frc:widget.error", "frc:widget.expire"]) widget.addEventListener(name, () => {
+            token = ""; notice.textContent = "Verification unavailable or expired."; retry.hidden = false;
+          });
+          widget.addEventListener("frc:widget.reset", () => { token = ""; });
+        } catch {
+          notice.textContent = "Could not load verification. Please try again.";
+          retry.hidden = false;
+        } finally { loading = null; }
+      })();
+      return loading;
+    }
+    retry.addEventListener("click", () => { void prepare(); });
+    document.querySelectorAll('[data-five-star-action="Get Quote"], [data-five-star-action="Message Mark"]')
+      .forEach(button => button.addEventListener("click", () => { void prepare(); }));
+    captchaProvider = {
+      async get() {
+        if (!token) { notice.textContent = "Complete verification before sending."; return ""; }
+        const value = token; token = ""; return value;
+      },
+      reset
+    };
+  }
   let requestId = "", draft = 0, lastSequence = -1, busy = false;
   function changed() { requestId = ""; draft++; }
   form.addEventListener("input", changed);
@@ -21,7 +71,8 @@
       const status = document.getElementById("fiveStarContactStatus");
       const submit = document.getElementById("fiveStarContactSubmit");
       if (busy) return;
-      if (!validBase || typeof config.getCaptcha !== "function" || typeof crypto.randomUUID !== "function") {
+      if (!validBase || (typeof config.getCaptcha !== "function" && !captchaProvider) ||
+          typeof crypto.randomUUID !== "function") {
         status.textContent = "Secure delivery is unavailable. Please try again later.";
         return;
       }
@@ -31,8 +82,11 @@
       busy = true; submit.disabled = true;
       status.textContent = "Verifying and sending your request.";
       try {
-        const token = await config.getCaptcha();
-        if (typeof token !== "string" || !token) throw new Error("Verification unavailable.");
+        const token = captchaProvider ? await captchaProvider.get() : await config.getCaptcha();
+        if (typeof token !== "string" || !token) {
+          if (current(sequence)) status.textContent = "Complete verification before sending.";
+          return;
+        }
         if (!current(sequence)) return;
         if (draft !== revision) {
           status.textContent = "The form changed. Review it and send again.";
@@ -54,7 +108,10 @@
         }
       } catch {
         if (current(sequence)) status.textContent = "Could not confirm delivery. Check with Five Star before sending a new request.";
-      } finally { busy = false; submit.disabled = false; }
+      } finally {
+        if (captchaProvider) captchaProvider.reset();
+        busy = false; submit.disabled = false;
+      }
     }
   };
 
