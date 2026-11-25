@@ -16,6 +16,7 @@
       <button id="bbbManageCustomers" class="button button-secondary hidden" type="button">Customers</button>
       <button id="bbbWorkflow" class="button button-secondary hidden" type="button" disabled title="Workflow is not available yet" aria-label="Workflow, not available yet">Workflow</button>
       <button id="fiveStarSignIn" class="button five-star-sign-in hidden" type="button">Sign In</button>
+      <button id="groundBreakersSignIn" class="button ground-sign-in hidden" type="button" aria-label="Ground Breakers Sign In">Sign In</button>
     </div>
   </header>
 
@@ -270,6 +271,21 @@
         </div>
       </details>
       <button id="backFromGroundBreakers" class="button button-secondary company-back-button" type="button">Back to Companies</button>
+    </section>
+
+    <section id="groundBreakersLoginScreen" class="screen hidden">
+      <div class="intro"><h2>Ground Breakers Sign In</h2></div>
+      <div class="panel auth-panel ground-login-panel">
+        <p class="ground-login-notice">Ground Breakers sign-in is not set up yet. Account access through BBB Logistics is not available until it is configured.</p>
+        <label for="groundBreakersLoginEmail">Email</label>
+        <input id="groundBreakersLoginEmail" type="email" autocomplete="username" disabled>
+        <label for="groundBreakersLoginPassword">Password</label>
+        <input id="groundBreakersLoginPassword" type="password" autocomplete="current-password" disabled>
+        <div class="auth-actions">
+          <button id="backFromGroundBreakersLogin" class="button button-secondary" type="button">Back</button>
+          <button class="button button-primary" type="button" disabled>Sign In</button>
+        </div>
+      </div>
     </section>
 
     <section id="groundBreakersForemanScreen" class="screen hidden">

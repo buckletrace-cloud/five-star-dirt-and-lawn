@@ -57,6 +57,7 @@ body::before {
 }
 #homeButton, #bbbOwnerSignIn { width: 88px; flex: 0 0 auto; white-space: nowrap; }
 .five-star-sign-in { background: #000; color: #ff3131; border: 2px solid #ff3131; font-family: "Times New Roman", Times, serif; box-shadow: 0 0 8px #ff313177; }
+button.ground-sign-in { background: #171615; color: #ffb360; border: 2px solid #ff8a24; box-shadow: 0 0 8px #ff8a2477; }
 h1 { margin: 4px 0 0; font-size: 22px; }
 .brand-title {
   display: flex; justify-content: center; width: min(100%, 920px); margin: 0;
@@ -256,6 +257,10 @@ h3 { margin: 0 0 14px; font-size: 17px; }
 .ground-portal-staff .home-role-grid { max-width: 300px; }
 .ground-portal-card summary:focus-visible, .ground-portal-staff summary:focus-visible, .ground-portal-call:focus-visible, .ground-portal-social a:focus-visible { outline: 3px solid #8cc9ff; outline-offset: -3px; }
 #groundBreakersScreen .company-back-button { color: #f5f5f5; background: #424242; border-color: #686868; }
+#groundBreakersLoginScreen .ground-login-panel { border-color: #b65f20; background: #26221f; }
+.ground-login-notice { margin: 0 0 20px; color: #ffe0be; line-height: 1.5; }
+.ground-login-panel input:disabled, .ground-login-panel button:disabled { opacity: .6; cursor: not-allowed; }
+#groundBreakersLoginScreen .button-primary { background: #ff8a24; color: #171615; }
 @media (max-width: 560px) {
   .ground-portal-intro { flex-direction: column; gap: 12px; text-align: center; }
   .ground-portal-intro img { flex-basis: auto; width: 130px; height: 130px; }

@@ -10,7 +10,7 @@ The demo is injected only by this loopback server and is not included in the liv
 
 ## Ground Breakers customer portal (review branch)
 
-The portal is available locally at `http://127.0.0.1:18742/?page=ground-breakers`. Contact and quote requests use the phone number on the supplied Ground Breakers sign; there is no online message or quote submission. Online invoice lookup and payment are unavailable. A dedicated, securely configured Ground Breakers contact service and payment provider would be needed before those online capabilities can be offered; do not reuse another company's accounts or data. Foreman and Crew remain disconnected previews only.
+The portal is available locally at `http://127.0.0.1:18742/?page=ground-breakers`. Its Sign In button opens a disabled login preview at `http://127.0.0.1:18742/?page=ground-breakers-login`; no accounts can sign in or be provisioned from BBB management yet. Dedicated Ground Breakers authentication, authorization, and BBB-managed account provisioning must be designed, configured, and tested before enabling sign-in. Contact and quote requests use the phone number on the supplied Ground Breakers sign; there is no online message or quote submission. Online invoice lookup and payment are unavailable. A dedicated, securely configured Ground Breakers contact service and payment provider would be needed before those online capabilities can be offered; do not reuse another company's accounts or data. Foreman and Crew remain disconnected previews only.
 
 ## BBB owner customers and prospects (review only)
 

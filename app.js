@@ -125,7 +125,7 @@ let fiveStarCrewViewEpoch = 0;
 let fiveStarCrewLoadSequence = 0;
 
 const $ = (id) => document.getElementById(id);
-const screens = ["companyScreen", "bbbOwnerAuthScreen", "bbbOwnerResetScreen", "bbbOwnerScreen", "bbbAccountsScreen", "bbbAccountDetailScreen", "bbbContactScreen", "bbbInboxScreen", "bbbMessageScreen", "bbbCustomersScreen", "bbbCustomerConfirmScreen", "bbbCompanyDashboardScreen", "groundBreakersScreen", "groundBreakersCrewScreen", "groundBreakersCrewSectionScreen", "groundBreakersForemanScreen", "groundBreakersCrewManagementScreen", "groundBreakersWorkScreen", "groundBreakersSectionScreen", "dirtworksScreen", "dirtworksSignInScreen", "dirtworksCrewHomeScreen", "dirtworksCrewLogScreen", "dirtworksForemanScreen", "dirtworksForemanSectionScreen", "dirtworksLoadHistoryScreen", "dirtworksPropertiesScreen", "dirtworksEquipmentScreen", "dirtworksCrewScreen", "dirtworksResourcesScreen", "fiveStarScreen", "fiveStarContactScreen", "fiveStarInvoiceScreen", "fiveStarLoginScreen", "fiveStarAdminAuthScreen", "fiveStarCrewAuthScreen", "fiveStarAdminScreen", "fiveStarForemanScreen", "fiveStarResourcesScreen", "fiveStarInvoiceListScreen", "fiveStarInboxScreen", "fiveStarCrewScreen", "fiveStarLawnScreen", "fiveStarLoadScreen", "fiveStarLoadHistoryScreen", "fiveStarAddLoadScreen", "fiveStarTodayLoadsScreen", "fiveStarFinancialScreen"];
+const screens = ["companyScreen", "bbbOwnerAuthScreen", "bbbOwnerResetScreen", "bbbOwnerScreen", "bbbAccountsScreen", "bbbAccountDetailScreen", "bbbContactScreen", "bbbInboxScreen", "bbbMessageScreen", "bbbCustomersScreen", "bbbCustomerConfirmScreen", "bbbCompanyDashboardScreen", "groundBreakersScreen", "groundBreakersLoginScreen", "groundBreakersCrewScreen", "groundBreakersCrewSectionScreen", "groundBreakersForemanScreen", "groundBreakersCrewManagementScreen", "groundBreakersWorkScreen", "groundBreakersSectionScreen", "dirtworksScreen", "dirtworksSignInScreen", "dirtworksCrewHomeScreen", "dirtworksCrewLogScreen", "dirtworksForemanScreen", "dirtworksForemanSectionScreen", "dirtworksLoadHistoryScreen", "dirtworksPropertiesScreen", "dirtworksEquipmentScreen", "dirtworksCrewScreen", "dirtworksResourcesScreen", "fiveStarScreen", "fiveStarContactScreen", "fiveStarInvoiceScreen", "fiveStarLoginScreen", "fiveStarAdminAuthScreen", "fiveStarCrewAuthScreen", "fiveStarAdminScreen", "fiveStarForemanScreen", "fiveStarResourcesScreen", "fiveStarInvoiceListScreen", "fiveStarInboxScreen", "fiveStarCrewScreen", "fiveStarLawnScreen", "fiveStarLoadScreen", "fiveStarLoadHistoryScreen", "fiveStarAddLoadScreen", "fiveStarTodayLoadsScreen", "fiveStarFinancialScreen"];
 
 function makeId() {
   return typeof crypto !== "undefined" && crypto.randomUUID
@@ -139,6 +139,7 @@ function showScreen(screenId) {
   if (typeof onBbbAccountsScreenChange === "function") onBbbAccountsScreenChange(screenId);
   if (screenId !== "bbbOwnerAuthScreen") bbbOwnerAuthEpoch++;
   const page = screenId === "groundBreakersScreen" ? "ground-breakers"
+    : screenId === "groundBreakersLoginScreen" ? "ground-breakers-login"
     : screenId === "fiveStarScreen" ? "five-star"
     : screenId === "fiveStarCrewAuthScreen" ? "five-star-crew"
     : screenId === "dirtworksSignInScreen" ? `dirtworks-${dirtworksSignInRole.toLowerCase()}`
@@ -203,6 +204,7 @@ function showScreen(screenId) {
   $("bbbManageCustomers").classList.toggle("hidden", !bbbOwnerSignedIn);
   $("bbbWorkflow").classList.toggle("hidden", !bbbOwnerSignedIn);
   $("fiveStarSignIn").classList.toggle("hidden", screenId !== "fiveStarScreen");
+  $("groundBreakersSignIn").classList.toggle("hidden", screenId !== "groundBreakersScreen");
   $("fiveStarAlerts").classList.toggle("hidden", !fiveStarSignedIn ||
     !["fiveStarAdminScreen", "fiveStarForemanScreen", "fiveStarInboxScreen", "fiveStarResourcesScreen",
       "fiveStarInvoiceListScreen", "fiveStarCrewScreen", "fiveStarLawnScreen", "fiveStarLoadScreen", "fiveStarLoadHistoryScreen",
@@ -1974,6 +1976,8 @@ document.querySelectorAll("[data-company]").forEach(button => {
   });
 });
 $("backFromGroundBreakers").addEventListener("click", () => showScreen("companyScreen"));
+$("groundBreakersSignIn").addEventListener("click", () => showScreen("groundBreakersLoginScreen"));
+$("backFromGroundBreakersLogin").addEventListener("click", () => showScreen("groundBreakersScreen"));
 document.querySelectorAll("[data-ground-breakers-role]").forEach(button => {
   button.addEventListener("click", () => {
     if (button.dataset.groundBreakersRole === "Foreman") {
@@ -4806,6 +4810,7 @@ window.addEventListener("hashchange", () => {
 if (initialPage === "bbb-reset" || new URLSearchParams(window.location.hash.slice(1)).get("type") === "recovery") openBbbOwnerRecovery();
 else if (initialPage === "bbb-owner") showScreen("bbbOwnerAuthScreen");
 else if (initialPage === "ground-breakers") showScreen("groundBreakersScreen");
+else if (initialPage === "ground-breakers-login") showScreen("groundBreakersLoginScreen");
 else if (initialPage === "five-star") showScreen("fiveStarScreen");
 else if (initialPage === "five-star-crew") $("fiveStarOpenCrewLogin").click();
 else if (initialPage === "dirtworks-crew" || initialPage === "dirtworks-foreman") {
