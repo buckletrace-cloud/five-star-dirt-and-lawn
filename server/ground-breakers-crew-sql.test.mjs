@@ -1,0 +1,51 @@
+import { test } from "node:test";
+import assert from "node:assert/strict";
+import { readFile } from "node:fs/promises";
+import { PGlite } from "@electric-sql/pglite";
+
+test("crew profiles do not grant accounts and link only explicitly active drivers", async () => {
+  const db = new PGlite();
+  try {
+    await db.exec(`create role anon; create role authenticated; create role service_role;
+      create schema auth; create table auth.users (id uuid primary key);
+      create function auth.uid() returns uuid language sql stable as $$
+        select nullif(current_setting('request.jwt.claim.sub', true), '')::uuid
+      $$; grant usage on schema auth to authenticated; grant execute on function auth.uid() to authenticated;`);
+    for (const file of ["ground_breakers_staff_materials_preparation.sql", "ground_breakers_properties_preparation.sql",
+      "ground_breakers_loads_preparation.sql", "ground_breakers_crew_preparation.sql"]) {
+      await db.exec(await readFile(new URL(`../supabase/${file}`, import.meta.url), "utf8"));
+    }
+    const [admin, driver, outsider, assigned] = Array.from({ length: 4 }, (_, i) => `10000000-0000-4000-8000-00000000000${i + 1}`);
+    for (const id of [admin, driver, outsider, assigned]) await db.query("insert into auth.users values ($1)", [id]);
+    await db.query("insert into public.ground_breakers_staff_access values ($1, 'admin', true), ($2, 'truck_driver', true), ($3, 'truck_driver', true)", [admin, driver, assigned]);
+    await db.query("insert into public.ground_breakers_driver_assignments(user_id,driver_name,truck) values ($1,'Existing Driver','Existing Truck')", [assigned]);
+    const save = "select public.ground_breakers_save_crew($1,$2,$3,$4,$5,$6,$7,$8,$9,$10) as id";
+    const args = [admin, null, "Sample", "Driver", "Truck A", "", "", "", "Truck Driver", driver];
+    await db.exec("set role service_role");
+    const id = (await db.query(save, args)).rows[0].id;
+    await assert.rejects(() => db.query(save, [outsider, null, "Other", "Driver", "Truck B", "", "", "", "Truck Driver", driver]));
+    await assert.rejects(() => db.query(save, [admin, null, "Other", "Driver", "Truck B", "", "", "", "Truck Driver", outsider]));
+    await assert.rejects(() => db.query(save, [admin, null, "Other", "Driver", "Truck B", "", "", "", "Truck Driver", assigned]));
+    await assert.rejects(() => db.query(save, [admin, null, "Other", "Driver", "Truck B", "", "", "", "Truck Driver", driver]));
+    await db.query(save, [admin, id, "Sample", "Driver", "Truck B", "", "", "", "Truck Driver", driver]);
+    await db.exec("reset role");
+    const assignment = (await db.query("select driver_name, truck, crew_id from public.ground_breakers_driver_assignments where user_id = $1", [driver])).rows[0];
+    assert.deepEqual(assignment, { driver_name: "Sample Driver", truck: "Truck B", crew_id: id });
+    assert.equal((await db.query("select truck from public.ground_breakers_driver_assignments where user_id = $1", [assigned])).rows[0].truck, "Existing Truck");
+    await db.query("select set_config('request.jwt.claim.sub', $1, false)", [driver]);
+    await db.exec("set role authenticated");
+    assert.equal((await db.query("select * from public.ground_breakers_crew")).rows.length, 0);
+    await assert.rejects(() => db.query(save, args));
+    await assert.rejects(() => db.query("update public.ground_breakers_driver_assignments set truck = 'Changed'"));
+    await db.exec("reset role");
+    await db.exec("set role service_role");
+    await assert.rejects(() => db.query(save, [admin, id, "Sample", "Driver", "", "", "", "", "Operator", null]));
+    await db.exec("reset role");
+    await db.query("update public.ground_breakers_staff_access set active = false where user_id = $1", [driver]);
+    await db.exec("set role service_role");
+    await db.query(save, [admin, id, "Sample", "Driver", "", "", "", "", "Operator", null]);
+    await db.exec("reset role");
+    assert.equal((await db.query("select * from public.ground_breakers_driver_assignments where user_id = $1", [driver])).rows.length, 0);
+    assert.equal((await db.query("select role from public.ground_breakers_staff_access where user_id = $1", [driver])).rows[0].role, "truck_driver");
+  } finally { await db.close(); }
+});

@@ -10,7 +10,7 @@ export function createProtectedContactHost(options, company) {
       typeof now !== "function") throw new Error(`${company.name} private host is not configured.`);
   const settings = { enabled: true, projectUrl, anonKey, serviceKey, siteKey, captchaApiKey,
     createClient, privateBucket: company.bucket, verifyFetch };
-  const protectedAccess = company.protectedAccess(settings);
+  const protectedAccess = company.protectedAccess(settings, options);
   if (!protectedAccess.enabled) throw new Error(`${company.name} protected access is not configured.`);
   let lastSweep = null, sweepRunning = false, server = null, timer = null, generation = 0;
   const cleanupReady = () => {

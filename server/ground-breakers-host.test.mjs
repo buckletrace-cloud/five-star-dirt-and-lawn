@@ -43,6 +43,7 @@ test("Ground Breakers host denies unconfigured gateways and fails closed on clea
   state.private = true;
   const address = await host.start();
   const url = `http://127.0.0.1:${address.port}/contact`;
+  const staffUrl = `http://127.0.0.1:${address.port}/staff/pids`;
   const post = () => {
     const body = new FormData();
     for (const [key, value] of Object.entries({ kind: "message", name: "Sample", phone: "Sample",
@@ -53,8 +54,10 @@ test("Ground Breakers host denies unconfigured gateways and fails closed on clea
   try {
     state.allowed = false;
     assert.equal((await post()).status, 403);
+    assert.equal((await fetch(staffUrl)).status, 403);
     assert.equal(state.calls.includes("ground_breakers_contact_reserve_attempt"), false);
     state.allowed = true; state.limit = false;
+    assert.equal((await fetch(staffUrl, { headers: { authorization: "Bearer fictional" } })).status, 503);
     assert.equal((await post()).status, 429);
     state.limit = true; state.budget = false;
     assert.equal((await post()).status, 429);

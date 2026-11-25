@@ -214,3 +214,504 @@
     }
   };
 })();
+
+(() => {
+  const config = window.GROUND_BREAKERS_LIVE_CONFIG;
+  if (!config || config.staff !== true || typeof config.getAccessToken !== "function" ||
+      typeof config.apiBase !== "string" || !/^\/[a-z0-9/_-]+$/i.test(config.apiBase) ||
+      config.apiBase.startsWith("//") || (location.hostname === "127.0.0.1" && location.port === "18742")) return;
+  const base = config.apiBase.replace(/\/+$/, ""), get = id => document.getElementById(id);
+  const home = document.createElement("section");
+  home.id = "groundStaffLiveHome"; home.className = "screen ground-screen hidden";
+  home.innerHTML = `<div class="intro"><h2>Ground Breakers Staff</h2></div>
+    <div class="home-role-grid ground-breakers-menu"></div>
+    <button id="groundStaffLiveExit" class="button button-secondary" type="button">Back to Ground Breakers</button>`;
+  get("groundBreakersCrewScreen").after(home); screens.push(home.id);
+  const menu = home.querySelector(".ground-breakers-menu");
+  const makeButton = (text, parent) => {
+    const button = document.createElement("button");
+    button.type = "button"; button.className = "home-role-button company-role-bubble ground-breakers-resources";
+    button.textContent = text; button.hidden = true; parent.append(button); return button;
+  };
+  const materialsButton = makeButton("Materials", menu);
+  const pidButton = makeButton("PIDs", menu);
+  const propertyButton = makeButton("Properties", menu);
+  const crewButton = makeButton("Crew Management", menu);
+  const historyButton = makeButton("Load History", menu);
+  const reportButton = makeButton("PID Loads", menu);
+  const newLoadButton = makeButton("New Load", menu);
+  const todayButton = makeButton("Today's Loads", menu);
+  const section = document.createElement("section");
+  section.id = "groundStaffLiveScreen"; section.className = "screen ground-screen hidden";
+  section.innerHTML = `<div class="section-heading"><h2 id="groundStaffLiveTitle"></h2>
+    <button id="groundStaffLiveBack" class="button button-secondary" type="button">Back</button></div>
+    <div class="panel"><p id="groundStaffLiveStatus" role="status" aria-live="polite"></p>
+    <div id="groundStaffLiveContent"></div></div><div id="groundStaffLivePrint" class="hidden"></div>`;
+  get("groundBreakersCrewScreen").after(section); screens.push(section.id);
+  const style = document.createElement("style");
+  style.textContent = `@media print {
+    body.printing-ground-staff > :not(.app-shell), body.printing-ground-staff .app-shell > :not(#groundStaffLiveScreen),
+    body.printing-ground-staff #groundStaffLiveScreen > :not(#groundStaffLivePrint) { display:none !important; }
+    body.printing-ground-staff * { visibility:hidden !important; }
+    body.printing-ground-staff #groundStaffLivePrint, body.printing-ground-staff #groundStaffLivePrint * { visibility:visible !important; }
+    body.printing-ground-staff #groundStaffLivePrint { display:block !important; position:absolute; inset:0 auto auto 0; width:100%; background:white; color:black; }
+  }`;
+  document.head.append(style);
+  let epoch = 0, role = "", loadId = "", busy = false, viewRevision = 0;
+  const content = get("groundStaffLiveContent"), status = get("groundStaffLiveStatus");
+  async function call(path, options = {}) {
+    const current = epoch, token = await config.getAccessToken();
+    if (current !== epoch || typeof token !== "string" || !token) throw new Error("Sign-in required.");
+    const response = await fetch(`${base}${path}`, { ...options, credentials: "same-origin", cache: "no-store",
+      headers: { ...options.headers, Authorization: `Bearer ${token}` } });
+    const data = await response.json();
+    if (current !== epoch) throw new Error("Sign-in changed.");
+    if (!response.ok) { const error = new Error("Request unavailable."); error.status = response.status; throw error; }
+    return data;
+  }
+  const uncertain = error => !Number.isInteger(error?.status) || error.status >= 500;
+  async function all(path, key) {
+    const items = [];
+    for (let offset = 0; offset <= 100000; offset += 100) {
+      const data = await call(`${path}${path.includes("?") ? "&" : "?"}offset=${offset}`);
+      if (!Array.isArray(data[key]) || (data.nextOffset !== null && data.nextOffset !== offset + 100)) throw new Error("Invalid page.");
+      items.push(...data[key]);
+      if (data.nextOffset === null) return items;
+    }
+    throw new Error("Too many results.");
+  }
+  const element = (tag, text, parent) => {
+    const node = document.createElement(tag); if (text !== null) node.textContent = text;
+    parent.append(node); return node;
+  };
+  const field = (form, label, type, name, required = true) => {
+    const wrapper = element("label", label, form), input = element("input", null, wrapper);
+    input.type = type; input.name = name; input.required = required; return input;
+  };
+  function resetView(title) {
+    viewRevision++; content.replaceChildren(); status.textContent = ""; get("groundStaffLiveTitle").textContent = title;
+    showScreen(section.id);
+  }
+  async function materials() {
+    resetView("Materials"); status.textContent = "Loading materials.";
+    const current = epoch, revision = viewRevision;
+    try {
+      const list = await all("/staff/materials", "materials");
+      if (current !== epoch || revision !== viewRevision) return;
+      const ul = element("ul", null, content);
+      list.forEach(item => element("li", item.name, ul));
+      status.textContent = list.length ? `${list.length} material${list.length === 1 ? "" : "s"}.` : "No materials yet.";
+      if (!["owner", "foreman"].includes(role)) return;
+      const form = element("form", null, content), input = field(form, "Material name", "text", "name");
+      input.maxLength = 100;
+      const add = element("button", "Add", form); add.className = "button button-primary"; add.type = "submit";
+      form.addEventListener("submit", async event => {
+        event.preventDefault();
+        if (busy || !form.reportValidity() || !input.value.trim()) return;
+        busy = true; add.disabled = true; status.textContent = "Saving material.";
+        try {
+          await call("/staff/materials", { method: "POST", headers: { "Content-Type": "application/json" },
+            body: JSON.stringify({ name: input.value }) });
+          if (current === epoch && revision === viewRevision) await materials();
+        } catch { if (current === epoch && revision === viewRevision) status.textContent = "Could not save material. Check for duplicates and try again."; }
+        finally { busy = false; add.disabled = false; }
+      });
+    } catch { if (current === epoch && revision === viewRevision) status.textContent = "Could not load materials."; }
+  }
+  const action = (parent, title, handler) => {
+    const button = element("button", title, parent); button.type = "button";
+    button.className = "button button-secondary"; button.addEventListener("click", handler); return button;
+  };
+  const write = (path, body) => call(path, { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(body) });
+  const pidLengthOkay = value => typeof Intl.Segmenter === "function" &&
+    [...new Intl.Segmenter(undefined, { granularity: "grapheme" }).segment(value)].length <= 10 && value.length > 0;
+  function labeled(form, label, name, value = "", required = false, type = "text") {
+    const input = field(form, label, type, name, required); input.value = value || ""; return input;
+  }
+  function choices(form, label, name, values, selected) {
+    const wrapper = element("label", label, form), select = element("select", null, wrapper);
+    select.name = name; select.required = true; select.add(new Option("Select", ""));
+    values.forEach(value => select.add(new Option(value, value))); select.value = selected || ""; return select;
+  }
+  async function pids() {
+    resetView("PIDs"); const current = epoch, revision = viewRevision;
+    action(content, "Add PID", () => pidEditor(null));
+    try {
+      const items = await all("/staff/pids", "pids");
+      if (current !== epoch || revision !== viewRevision) return;
+      status.textContent = items.length ? `${items.length} PIDs.` : "No PIDs yet.";
+      items.forEach(item => {
+        const row = element("div", null, content); element("span", `${item.pid} - ${item.company || "Not set"} `, row);
+        action(row, "View / Edit", () => pidEditor(item));
+      });
+    } catch { if (current === epoch && revision === viewRevision) status.textContent = "Could not load PIDs."; }
+  }
+  function pidEditor(existing) {
+    resetView(existing?.id ? "View / Edit PID" : "Add PID");
+    const current = epoch, revision = viewRevision, form = element("form", null, content);
+    const code = labeled(form, "PID", "pid", existing?.pid, true);
+    const company = labeled(form, "Company name", "company", existing?.company, true);
+    const contact = labeled(form, "Contact name", "contact", existing?.contact);
+    const phone = labeled(form, "Contact phone", "phone", existing?.phone);
+    const email = labeled(form, "Contact email", "email", existing?.email, false, "email");
+    const commentLabel = element("label", "Comments", form), comments = element("textarea", null, commentLabel);
+    comments.name = "comments"; comments.value = existing?.comments || ""; comments.rows = 3;
+    const draft = () => ({ id: existing?.id || null, pid: code.value, company: company.value,
+      contact: contact.value, phone: phone.value, email: email.value, comments: comments.value });
+    const valid = () => {
+      if (!form.reportValidity() || !company.value.trim()) return false;
+      if (!pidLengthOkay(code.value)) { status.textContent = "Enter a PID of 1-10 characters in a supported browser."; return false; }
+      if (comments.value.trim() && comments.value.trim().split(/\s+/).length > 250) { status.textContent = "Comments must not exceed 250 words."; return false; }
+      return true;
+    };
+    const save = element("button", "Save PID", form); save.type = "submit"; save.className = "button button-primary";
+    action(form, "Create Property", () => { if (valid()) propertyEditor(null, draft()); });
+    action(form, "Cancel", pids);
+    form.addEventListener("submit", async event => {
+      event.preventDefault(); if (busy || !valid()) return;
+      let blocked = false; busy = true; save.disabled = true; status.textContent = "Saving PID.";
+      try { await write("/staff/pids", draft()); if (current === epoch && revision === viewRevision) await pids(); }
+      catch (error) {
+        blocked = uncertain(error);
+        if (current === epoch && revision === viewRevision) status.textContent = blocked
+          ? "Could not confirm the save. Return to the PID list and check before trying again."
+          : "Could not save PID. Check its details and whether it is already in use.";
+      } finally { busy = false; save.disabled = blocked; }
+    });
+  }
+  async function properties() {
+    resetView("Properties"); const current = epoch, revision = viewRevision;
+    action(content, "Add Property", () => propertyEditor(null, null));
+    try {
+      const items = await all("/staff/properties", "properties");
+      if (current !== epoch || revision !== viewRevision) return;
+      status.textContent = items.length ? `${items.length} properties.` : "No properties yet.";
+      for (const category of ["Haul", "Construction", "SOD", "EPA", "Space-Force"]) {
+        const group = element("section", null, content); element("h3", category, group);
+        items.filter(item => item.category === category).forEach(item => {
+          const row = element("div", null, group);
+          element("span", `${item.ground_breakers_pids?.pid || ""} - ${item.address} (${item.status}) `, row);
+          action(row, "View / Edit", () => propertyEditor(item, null));
+        });
+      }
+    } catch { if (current === epoch && revision === viewRevision) status.textContent = "Could not load properties."; }
+  }
+  function propertyEditor(existing, pidDraft) {
+    resetView(existing ? "View / Edit Property" : "Add Property");
+    const current = epoch, revision = viewRevision, form = element("form", null, content);
+    const code = labeled(form, "PID", "pid", pidDraft?.pid || existing?.ground_breakers_pids?.pid, true); code.readOnly = !!pidDraft;
+    const category = choices(form, "Property category", "category", ["Haul", "Construction", "SOD", "EPA", "Space-Force"], existing?.category);
+    const state = choices(form, "Property status", "status", ["Active", "Inactive", "Not set"], existing?.status || "Not set");
+    const owner = labeled(form, "Name", "owner", pidDraft?.contact || existing?.owner, true);
+    const phone = labeled(form, "Phone number", "phone", pidDraft?.phone || existing?.phone, true);
+    const email = labeled(form, "Email", "email", pidDraft?.email || existing?.email, false, "email");
+    const address = labeled(form, "Address", "address", existing?.address, true);
+    const notesLabel = element("label", "Property notes", form), notes = element("textarea", null, notesLabel);
+    notes.name = "notes"; notes.value = existing?.notes || ""; notes.rows = 3;
+    const save = element("button", "Save Property", form); save.type = "submit"; save.className = "button button-primary";
+    action(form, "Cancel", () => pidDraft ? pidEditor(pidDraft) : properties());
+    form.addEventListener("submit", async event => {
+      event.preventDefault(); if (busy || !form.reportValidity()) return;
+      if (!pidLengthOkay(code.value)) { status.textContent = "Enter a PID of 1-10 characters in a supported browser."; return; }
+      const property = { id: existing?.id || null, pid: code.value, category: category.value, status: state.value,
+        owner: owner.value, phone: phone.value, email: email.value, address: address.value, notes: notes.value };
+      let blocked = false; busy = true; save.disabled = true; status.textContent = "Saving property.";
+      try {
+        await write(pidDraft ? "/staff/pid-property" : "/staff/properties", pidDraft ? { pid: pidDraft, property } : property);
+        if (current === epoch && revision === viewRevision) {
+          if (!pidDraft) await properties();
+          else {
+            try {
+              const found = (await all("/staff/pids", "pids")).find(item => item.pid === pidDraft.pid);
+              if (!found) throw new Error("Saved PID unavailable.");
+              if (current === epoch && revision === viewRevision) { pidEditor(found); status.textContent = "PID and property saved."; }
+            } catch {
+              if (current === epoch && revision === viewRevision) {
+                await properties(); status.textContent = "PID and property saved, but the PID could not be reopened.";
+              }
+            }
+          }
+        }
+      } catch (error) {
+        blocked = uncertain(error);
+        if (current === epoch && revision === viewRevision) status.textContent = blocked
+          ? "Could not confirm the save. Return to the property list and check before trying again."
+          : "Could not save property. Check its details and whether its PID is already in use.";
+      } finally { busy = false; save.disabled = blocked; }
+    });
+  }
+  async function crew() {
+    resetView("Crew Management"); const current = epoch, revision = viewRevision;
+    action(content, "Add Crew Member", () => crewEditor(null));
+    try {
+      const items = await all("/staff/crew", "crew");
+      if (current !== epoch || revision !== viewRevision) return;
+      status.textContent = items.length ? `${items.length} crew profiles.` : "No crew profiles yet.";
+      items.forEach(item => {
+        const row = element("div", null, content); element("span", `${item.last_name}, ${item.first_name} - ${item.position} `, row);
+        action(row, "View / Edit", () => crewEditor(item));
+      });
+    } catch { if (current === epoch && revision === viewRevision) status.textContent = "Could not load crew profiles."; }
+  }
+  function crewEditor(existing) {
+    resetView(existing ? "View / Edit Crew" : "Add Crew Member");
+    const current = epoch, revision = viewRevision, form = element("form", null, content);
+    const first = labeled(form, "First name", "first", existing?.first_name, true);
+    const last = labeled(form, "Last name", "last", existing?.last_name, true);
+    const truck = labeled(form, "Truck #", "truck", existing?.truck);
+    const dot = labeled(form, "DOT #", "dot", existing?.dot);
+    const phone = labeled(form, "Phone number", "phone", existing?.phone);
+    const company = labeled(form, "Company", "company", existing?.company);
+    const position = choices(form, "Position", "position", ["Foreman", "Admin", "Truck Driver", "Operator", "Laborer"], existing?.position);
+    if (existing?.driver_user_id) element("p", "This profile has an assigned driver account. Suspend access through trusted provisioning before unlinking or changing its position.", form);
+    else element("p", "This profile does not create or assign a sign-in account.", form);
+    const save = element("button", "Save Crew", form); save.type = "submit"; save.className = "button button-primary";
+    action(form, "Cancel", crew);
+    form.addEventListener("submit", async event => {
+      event.preventDefault(); if (busy || !form.reportValidity()) return;
+      const data = { id: existing?.id || null, first_name: first.value, last_name: last.value, truck: truck.value,
+        dot: dot.value, phone: phone.value, company: company.value, position: position.value,
+        driver_user_id: existing?.driver_user_id || null };
+      if (data.driver_user_id && data.position !== "Truck Driver") {
+        status.textContent = "Suspend and unlink the existing driver account before changing position."; return;
+      }
+      let blocked = false; busy = true; save.disabled = true; status.textContent = "Saving crew profile.";
+      try { await write("/staff/crew", data); if (current === epoch && revision === viewRevision) await crew(); }
+      catch (error) {
+        blocked = uncertain(error);
+        if (current === epoch && revision === viewRevision) status.textContent = blocked
+          ? "Could not confirm the save. Return to crew and check before trying again." : "Could not save crew profile.";
+      } finally { busy = false; save.disabled = blocked; }
+    });
+  }
+  async function newLoad() {
+    resetView("New Load"); status.textContent = "Loading driver assignment and choices."; loadId = "";
+    const current = epoch, revision = viewRevision;
+    try {
+      const [assignment, destinations, materialsList] = await Promise.all([
+        call("/staff/assignment"), all("/staff/destinations", "destinations"), all("/staff/materials", "materials")
+      ]);
+      if (current !== epoch || revision !== viewRevision) return;
+      if (!assignment.assignment || !destinations.length || !materialsList.length) {
+        status.textContent = "A driver assignment, active destination and material are required."; return;
+      }
+      const form = element("form", null, content);
+      element("p", `Driver: ${assignment.assignment.driver_name}`, form);
+      element("p", `Truck: ${assignment.assignment.truck}`, form);
+      const select = (label, name, items, describe) => {
+        const wrapper = element("label", label, form), input = element("select", null, wrapper);
+        input.name = name; input.required = true; input.add(new Option("Select", ""));
+        items.forEach(item => input.add(new Option(describe(item), item.id))); return input;
+      };
+      const destination = select("Property PID", "property", destinations, item => `${item.pid} - ${item.address} (${item.category})`);
+      const date = field(form, "Load date", "date", "date");
+      const stamp = (input, label, dateOnly = false) => {
+        const button = element("button", label, form); button.type = "button"; button.className = "button button-secondary";
+        button.addEventListener("click", () => {
+          const now = new Date(), local = new Date(now.getTime() - now.getTimezoneOffset() * 60000).toISOString();
+          input.value = local.slice(0, dateOnly ? 10 : 16);
+          input.dispatchEvent(new Event("input", { bubbles: true }));
+        });
+      };
+      stamp(date, "Set to Today", true);
+      const pickup = field(form, "Pickup date and time", "datetime-local", "pickup");
+      stamp(pickup, "Set pickup to Now");
+      const dropoff = field(form, "Drop-off date and time", "datetime-local", "dropoff");
+      stamp(dropoff, "Set drop-off to Now");
+      const material = select("Material", "material", materialsList, item => item.name);
+      const submit = element("button", "Submit load", form); submit.className = "button button-primary"; submit.type = "submit";
+      form.addEventListener("input", () => { if (!busy) loadId = ""; });
+      form.addEventListener("change", () => { if (!busy) loadId = ""; });
+      status.textContent = "Choose an active destination and material.";
+      form.addEventListener("submit", async event => {
+        event.preventDefault();
+        if (busy || !form.reportValidity()) return;
+        if (typeof crypto.randomUUID !== "function") { status.textContent = "Secure submission is unavailable."; return; }
+        loadId ||= crypto.randomUUID(); busy = true; submit.disabled = true;
+        const inputs = [...form.elements]; inputs.forEach(input => { input.disabled = true; });
+        status.textContent = "Saving load.";
+        try {
+          await call("/staff/loads", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({
+            id: loadId, property_id: destination.value, material_id: material.value, load_date: date.value,
+            pickup: pickup.value, dropoff: dropoff.value
+          }) });
+          if (current === epoch && revision === viewRevision) {
+            form.reset(); loadId = ""; status.textContent = "Load saved.";
+          }
+        } catch { if (current === epoch && revision === viewRevision) status.textContent = "Could not confirm the load. Retry without changing it, or check with your foreman."; }
+        finally { busy = false; inputs.forEach(input => { input.disabled = false; }); }
+      });
+    } catch { if (current === epoch && revision === viewRevision) status.textContent = "Could not load driver assignment or choices."; }
+  }
+  async function today() {
+    resetView("Today's Loads"); status.textContent = "Loading today's loads.";
+    const current = epoch, revision = viewRevision;
+    try {
+      const rows = await all("/staff/today-loads", "loads");
+      if (current !== epoch || revision !== viewRevision) return;
+      status.textContent = rows.length ? `${rows.length} load${rows.length === 1 ? "" : "s"} submitted today.` : "No loads submitted today.";
+      const groups = new Map();
+      rows.forEach(row => { if (!groups.has(row.pid)) groups.set(row.pid, []); groups.get(row.pid).push(row); });
+      for (const [pid, loads] of groups) {
+        const group = element("section", null, content); element("h3", `PID ${pid}`, group);
+        const list = element("ul", null, group);
+        loads.forEach(row => element("li", `${row.truck} | ${row.load_date} | ${row.pickup_local} | ${row.dropoff_local} | ${row.material}`, list));
+        const print = element("button", "Print / Save as PDF", group); print.type = "button"; print.className = "button button-secondary";
+        print.addEventListener("click", async () => {
+          print.disabled = true;
+          let latest;
+          try { latest = (await all("/staff/today-loads", "loads")).filter(row => row.pid === pid); }
+          catch { if (current === epoch && revision === viewRevision) status.textContent = "Could not refresh today's loads for printing."; print.disabled = false; return; }
+          if (current !== epoch || revision !== viewRevision) return;
+          if (latest.length !== loads.length || latest.some((row, i) => row.id !== loads[i].id)) {
+            await today();
+            status.textContent = "Today's loads changed. Choose a group again to print."; return;
+          }
+          const target = get("groundStaffLivePrint"); target.replaceChildren();
+          element("h2", `Today's Loads - PID ${pid}`, target);
+          const printable = element("ul", null, target);
+          loads.forEach(row => element("li", `${row.truck} | ${row.load_date} | ${row.pickup_local} | ${row.dropoff_local} | ${row.material}`, printable));
+          document.body.classList.add("printing-ground-staff");
+          try { window.print(); } catch { status.textContent = "Could not open the print dialog."; document.body.classList.remove("printing-ground-staff"); target.replaceChildren(); }
+          finally { print.disabled = false; }
+        });
+      }
+    } catch { if (current === epoch && revision === viewRevision) status.textContent = "Could not load today's loads. Check sign-in and operating timezone."; }
+  }
+  async function report(byPid) {
+    resetView(byPid ? "PID Loads" : "Load History");
+    const current = epoch, revision = viewRevision, form = element("form", null, content);
+    let date;
+    if (!byPid) {
+      date = field(form, "Report date", "date", "date");
+      const now = new Date();
+      date.value = new Date(now.getTime() - now.getTimezoneOffset() * 60000).toISOString().slice(0, 10);
+    }
+    const refresh = element("button", "Refresh", form); refresh.type = "submit"; refresh.className = "button button-secondary";
+    const results = element("div", null, content);
+    let requestRevision = 0;
+    async function render() {
+      if (date && !form.reportValidity()) return;
+      const requested = ++requestRevision, selectedDate = date?.value;
+      results.replaceChildren(); status.textContent = "Loading loads.";
+      const path = date ? `/staff/loads?load_date=${encodeURIComponent(selectedDate)}` : "/staff/loads";
+      try {
+        const rows = await all(path, "loads");
+        if (current !== epoch || revision !== viewRevision || requested !== requestRevision || (date && date.value !== selectedDate)) return;
+        status.textContent = rows.length ? `${rows.length} load${rows.length === 1 ? "" : "s"}.` : "No loads.";
+        if (!byPid && rows.length) {
+          const selection = element("fieldset", null, results); element("legend", "Select drivers to print", selection);
+          const chosen = new Set(), drivers = new Map(rows.map(row => [row.driver_id, row.driver_name]));
+          const allLabel = element("label", null, selection), allBox = element("input", null, allLabel);
+          allBox.type = "checkbox"; allLabel.append(document.createTextNode(" Select all drivers"));
+          const boxes = [];
+          for (const [id, name] of drivers) {
+            const label = element("label", null, selection), box = element("input", null, label);
+            box.type = "checkbox"; label.append(document.createTextNode(` ${name}`)); boxes.push({ id, box });
+            box.addEventListener("change", () => {
+              if (box.checked) chosen.add(id); else chosen.delete(id);
+              allBox.checked = chosen.size === drivers.size; allBox.indeterminate = chosen.size > 0 && chosen.size < drivers.size;
+              selectedPrint.disabled = chosen.size === 0;
+            });
+          }
+          const selectedPrint = element("button", "Print Selected / Save as PDF", selection);
+          selectedPrint.type = "button"; selectedPrint.className = "button button-secondary"; selectedPrint.disabled = true;
+          allBox.addEventListener("change", () => {
+            chosen.clear(); boxes.forEach(({ id, box }) => { box.checked = allBox.checked; if (box.checked) chosen.add(id); });
+            allBox.indeterminate = false; selectedPrint.disabled = chosen.size === 0;
+          });
+          selectedPrint.addEventListener("click", async () => {
+            if (!chosen.size) return;
+            selectedPrint.disabled = true;
+            const ids = new Set(chosen), selected = rows.filter(row => ids.has(row.driver_id));
+            try {
+              const latest = (await all(path, "loads")).filter(row => ids.has(row.driver_id));
+              if (current !== epoch || revision !== viewRevision || requested !== requestRevision || date.value !== selectedDate) return;
+              if (latest.length !== selected.length || latest.some((row, i) => row.id !== selected[i].id)) {
+                await render(); status.textContent = "Loads changed. Choose drivers again to print."; return;
+              }
+              const target = get("groundStaffLivePrint"); target.replaceChildren();
+              element("h2", `Load History - ${selectedDate}`, target);
+              const list = element("ul", null, target);
+              selected.forEach(row => element("li", `${row.driver_name} | PID ${row.pid} | ${row.truck} | ${row.pickup_local} | ${row.dropoff_local} | ${row.material}`, list));
+              document.body.classList.add("printing-ground-staff");
+              try { window.print(); } catch { status.textContent = "Could not open the print dialog."; document.body.classList.remove("printing-ground-staff"); target.replaceChildren(); }
+            } catch { if (current === epoch && revision === viewRevision) status.textContent = "Could not refresh loads for printing."; }
+            finally { selectedPrint.disabled = chosen.size === 0; }
+          });
+        }
+        const groups = new Map();
+        for (const row of rows) {
+          const key = byPid ? row.pid : `${row.driver_id}\u0000${row.pid}`;
+          if (!groups.has(key)) groups.set(key, []);
+          groups.get(key).push(row);
+        }
+        for (const groupRows of groups.values()) {
+          const first = groupRows[0], group = element("section", null, results);
+          const heading = byPid ? `PID ${first.pid}` : `${first.driver_name} - PID ${first.pid}`;
+          element("h3", heading, group);
+          if (byPid) {
+            const totals = new Map();
+            groupRows.forEach(row => totals.set(row.material, (totals.get(row.material) || 0) + 1));
+            const summary = element("ul", null, group);
+            for (const [material, count] of totals) element("li", `${material}: ${count}`, summary);
+          }
+          const list = element("ul", null, group);
+          const line = row => `${row.driver_name} | ${row.truck} | ${row.load_date} | ${row.pickup_local} | ${row.dropoff_local} | ${row.material}`;
+          groupRows.forEach(row => element("li", line(row), list));
+          const print = element("button", "Print / Save as PDF", group); print.type = "button"; print.className = "button button-secondary";
+          print.addEventListener("click", async () => {
+            print.disabled = true;
+            try {
+              const latest = (await all(path, "loads")).filter(row => byPid ? row.pid === first.pid
+                : row.pid === first.pid && row.driver_id === first.driver_id);
+              if (current !== epoch || revision !== viewRevision || requested !== requestRevision || (date && date.value !== selectedDate)) return;
+              if (latest.length !== groupRows.length || latest.some((row, i) => row.id !== groupRows[i].id)) {
+                await render(); status.textContent = "Loads changed. Choose a group again to print."; return;
+              }
+              const target = get("groundStaffLivePrint"); target.replaceChildren();
+              element("h2", heading, target); if (selectedDate) element("p", `Load date: ${selectedDate}`, target);
+              const printable = element("ul", null, target); groupRows.forEach(row => element("li", line(row), printable));
+              document.body.classList.add("printing-ground-staff");
+              try { window.print(); } catch { status.textContent = "Could not open the print dialog."; document.body.classList.remove("printing-ground-staff"); target.replaceChildren(); }
+            } catch { if (current === epoch && revision === viewRevision) status.textContent = "Could not refresh loads for printing."; }
+            finally { print.disabled = false; }
+          });
+        }
+      } catch { if (current === epoch && revision === viewRevision && requested === requestRevision) status.textContent = "Could not load report."; }
+    }
+    form.addEventListener("submit", event => { event.preventDefault(); render(); });
+    if (date) date.addEventListener("change", () => { requestRevision++; results.replaceChildren(); status.textContent = "Date changed. Select Refresh."; });
+    await render();
+  }
+  materialsButton.addEventListener("click", materials); newLoadButton.addEventListener("click", newLoad);
+  todayButton.addEventListener("click", today);
+  pidButton.addEventListener("click", pids); propertyButton.addEventListener("click", properties);
+  crewButton.addEventListener("click", crew);
+  historyButton.addEventListener("click", () => report(false));
+  reportButton.addEventListener("click", () => report(true));
+  get("groundStaffLiveBack").addEventListener("click", () => { viewRevision++; content.replaceChildren(); showScreen(home.id); });
+  window.addEventListener("afterprint", () => { document.body.classList.remove("printing-ground-staff"); get("groundStaffLivePrint").replaceChildren(); });
+  window.groundBreakersLiveStaff = {
+    async start() {
+      this.stop();
+      const current = epoch, identity = await call("/staff/me");
+      if (current !== epoch || !["owner", "foreman", "admin", "truck_driver"].includes(identity.role)) throw new Error("Staff access unavailable.");
+      role = identity.role;
+      materialsButton.hidden = pidButton.hidden = propertyButton.hidden = crewButton.hidden = historyButton.hidden = reportButton.hidden = role === "truck_driver";
+      newLoadButton.hidden = todayButton.hidden = role !== "truck_driver";
+    },
+    open() {
+      if (!role) throw new Error("Staff access unavailable.");
+      showScreen(home.id);
+    },
+    stop() {
+      epoch++; viewRevision++; role = ""; loadId = "";
+      materialsButton.hidden = pidButton.hidden = propertyButton.hidden = crewButton.hidden = historyButton.hidden = reportButton.hidden = newLoadButton.hidden = todayButton.hidden = true;
+      content.replaceChildren(); status.textContent = "";
+      document.body.classList.remove("printing-ground-staff"); get("groundStaffLivePrint").replaceChildren();
+      if (!section.classList.contains("hidden") || !home.classList.contains("hidden")) showScreen("groundBreakersLoginScreen");
+    }
+  };
+  get("groundStaffLiveExit").addEventListener("click", () => { window.groundBreakersLiveStaff.stop(); showScreen("groundBreakersScreen"); });
+})();

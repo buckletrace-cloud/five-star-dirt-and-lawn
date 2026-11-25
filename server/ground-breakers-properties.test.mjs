@@ -1,0 +1,198 @@
+import { test } from "node:test";
+import assert from "node:assert/strict";
+import { readFile } from "node:fs/promises";
+import { PGlite } from "@electric-sql/pglite";
+import { groundStaffDependencies, handleGroundStaffRoute } from "./ground-breakers-staff.mjs";
+
+const user = "10000000-0000-4000-8000-000000000001";
+const other = "10000000-0000-4000-8000-000000000002";
+const driver = "10000000-0000-4000-8000-000000000003";
+const record = "20000000-0000-4000-8000-000000000001";
+const pid = { id: null, pid: "ABC", company: "Example", contact: "Person", phone: "000",
+  email: "sample@example.invalid", comments: "Sample" };
+const property = { id: null, pid: "ABC", category: "Haul", status: "Active", owner: "Person",
+  phone: "000", email: "", address: "Sample address", notes: "" };
+const request = (path, body, token = "fictional") => new Request(`https://example.invalid${path}`, {
+  method: body === undefined ? "GET" : "POST", headers: { authorization: `Bearer ${token}`, "content-type": "application/json" },
+  ...(body === undefined ? {} : { body: JSON.stringify(body) })
+});
+
+test("staff routes verify identity, roles, input and grapheme limits before persistence", async () => {
+  const calls = [];
+  let identity = { verified: true, company: "ground-breakers", id: user, role: "foreman" };
+  const deps = { enabled: true, verifyIdentity: async () => identity, staff: {
+    pids: async () => [], properties: async () => [], destinations: async () => [], materials: async () => [],
+    assignment: async () => ({ driver_name: "Sample", truck: "Sample" }), loads: async () => [],
+    submitLoad: async (...args) => { calls.push(args); return { id: record }; },
+    saveMaterial: async (...args) => { calls.push(args); return { id: record }; },
+    save: async (...args) => { calls.push(args); return { id: record }; }
+  } };
+  assert.equal((await handleGroundStaffRoute(request("/staff/pids", pid))).status, 503);
+  for (const bad of [null, { ...identity, company: "five-star" }, { ...identity, role: "laborer" }]) {
+    identity = bad;
+    assert.equal((await handleGroundStaffRoute(request("/staff/pids", pid), deps)).status, 403);
+  }
+  identity = { verified: true, company: "ground-breakers", id: user, role: "truck_driver" };
+  assert.equal((await handleGroundStaffRoute(request("/staff/destinations"), deps)).status, 200);
+  assert.equal((await handleGroundStaffRoute(request("/staff/pids"), deps)).status, 403);
+  assert.equal((await handleGroundStaffRoute(request("/staff/properties", property), deps)).status, 403);
+  assert.equal((await handleGroundStaffRoute(request("/staff/crew"), deps)).status, 403);
+  assert.equal((await handleGroundStaffRoute(request("/staff/materials"), deps)).status, 200);
+  assert.equal((await handleGroundStaffRoute(request("/staff/today-loads"), deps)).status, 503);
+  assert.equal((await handleGroundStaffRoute(request("/staff/materials", { name: "Sand" }), deps)).status, 403);
+  assert.equal((await handleGroundStaffRoute(request("/staff/assignment"), deps)).status, 200);
+  assert.equal((await handleGroundStaffRoute(request("/staff/loads?load_date=2026-02-30"), deps)).status, 400);
+  const load = { id: record, property_id: user, material_id: other, load_date: "2026-02-28",
+    pickup: "2026-02-28T08:00", dropoff: "2026-02-28T09:00" };
+  assert.equal((await handleGroundStaffRoute(request("/staff/loads", { ...load, driver_id: other }), deps)).status, 400);
+  assert.equal((await handleGroundStaffRoute(request("/staff/loads", { ...load, pickup: "2026-02-30T08:00" }), deps)).status, 400);
+  assert.equal((await handleGroundStaffRoute(request("/staff/loads", load), deps)).status, 200);
+  assert.equal(calls[0][0], "fictional");
+  identity.role = "admin";
+  assert.equal((await handleGroundStaffRoute(request("/staff/loads", load), deps)).status, 403);
+  assert.equal((await handleGroundStaffRoute(request("/staff/materials", { name: "Sand" }), deps)).status, 403);
+  const crew = { id: null, first_name: "Sample", last_name: "Driver", truck: "Truck",
+    dot: "", phone: "", company: "", position: "Truck Driver", driver_user_id: null };
+  assert.equal((await handleGroundStaffRoute(request("/staff/crew", { ...crew, position: "Operator", driver_user_id: user }), deps)).status, 400);
+  assert.equal((await handleGroundStaffRoute(request("/staff/crew", crew), deps)).status, 200);
+  identity.role = "foreman";
+  assert.equal((await handleGroundStaffRoute(request("/staff/materials", { name: " " }), deps)).status, 400);
+  assert.equal((await handleGroundStaffRoute(request("/staff/materials", { name: " Sand " }), deps)).status, 200);
+  assert.equal(calls[2][1], "Sand");
+  identity.role = "admin";
+  deps.staff.pids = async () => Array.from({ length: 101 }, (_, index) => ({ id: index }));
+  const firstPage = await (await handleGroundStaffRoute(request("/staff/pids?offset=0"), deps)).json();
+  assert.equal(firstPage.pids.length, 100);
+  assert.equal(firstPage.nextOffset, 100);
+  assert.equal((await handleGroundStaffRoute(request("/staff/pids?offset=-1"), deps)).status, 400);
+  assert.equal((await handleGroundStaffRoute(request("/staff/pids", { ...pid, pid: "😀".repeat(10) }), deps)).status, 200);
+  for (const invalid of [{ ...pid, pid: "😀".repeat(11) }, { ...pid, pid: "" }, { ...pid, pid: "\ud800" },
+    { ...pid, company: " " }, { ...pid, comments: Array(251).fill("a").join(" ") }, { ...pid, role: "owner" }]) {
+    assert.equal((await handleGroundStaffRoute(request("/staff/pids", invalid), deps)).status, 400);
+  }
+  assert.equal((await handleGroundStaffRoute(request("/staff/pid-property", { pid, property: { ...property, pid: "other" } }), deps)).status, 400);
+  assert.equal((await handleGroundStaffRoute(request("/staff/pid-property", { pid, property }), deps)).status, 200);
+  assert.equal(calls.length, 5);
+  assert.equal(calls[3][0], user);
+  assert.equal(calls[4][2].property.pid, "ABC");
+});
+
+test("staff adapter uses verified user and scoped membership instead of request claims", async () => {
+  const rpcCalls = [];
+  const adapter = groundStaffDependencies({ enabled: true, projectUrl: "https://example.supabase.co",
+    anonKey: "fictional", serviceKey: "fictional", createClient: (_url, key) => ({
+      auth: { getUser: async () => ({ data: { user: { id: user } } }) },
+      rpc: async (name, args) => {
+        rpcCalls.push([key, name, args]);
+        if (name === "ground_breakers_staff_role") return { data: "foreman" };
+        return { data: record };
+      }
+    }) });
+  const identity = await adapter.verifyIdentity("fictional");
+  assert.equal(identity.id, user);
+  assert.equal(identity.role, "foreman");
+  assert.equal((await adapter.staff.save(identity.id, "/staff/pid-property", { pid, property })).id, record);
+  assert.equal(rpcCalls[1][0], "fictional");
+  assert.equal(rpcCalls[1][1], "ground_breakers_save_pid_property");
+  assert.equal(rpcCalls[1][2].p_user, user);
+  assert.equal(rpcCalls[1][2].p_pid_phone, pid.phone);
+  assert.equal(groundStaffDependencies().enabled, false);
+});
+
+test("isolated SQL enforces staff roles, private fields, exact PIDs and atomic property changes", async () => {
+  const db = new PGlite();
+  try {
+    await db.exec(`create role anon; create role authenticated; create role service_role;
+      create schema auth; create table auth.users (id uuid primary key);
+      create function auth.uid() returns uuid language sql stable as $$
+        select nullif(current_setting('request.jwt.claim.sub', true), '')::uuid
+      $$; grant usage on schema auth to authenticated; grant execute on function auth.uid() to authenticated;`);
+    for (const file of ["ground_breakers_staff_materials_preparation.sql", "ground_breakers_properties_preparation.sql"]) {
+      await db.exec(await readFile(new URL(`../supabase/${file}`, import.meta.url), "utf8"));
+    }
+    await db.query("insert into auth.users values ($1), ($2), ($3)", [user, other, driver]);
+    await db.query("insert into public.ground_breakers_staff_access values ($1, 'admin', true), ($2, 'truck_driver', true)", [user, driver]);
+    const savePid = "select public.ground_breakers_save_pid($1,$2,$3,$4,$5,$6,$7,$8) as id";
+    const saveProperty = "select public.ground_breakers_save_property($1,$2,$3,$4,$5,$6,$7,$8,$9,$10) as id";
+    const both = "select public.ground_breakers_save_pid_property($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,$15) as id";
+    const propertyArgs = [user, null, "ABC", "Haul", "Active", "Person", "000", "", "Sample address", ""];
+    await db.exec("set role service_role");
+    const pidId = (await db.query(savePid, [user, null, "ABC", "Example", "Person", "000", "", ""])).rows[0].id;
+    const propertyId = (await db.query(saveProperty, propertyArgs)).rows[0].id;
+    await assert.rejects(() => db.query(saveProperty, propertyArgs));
+    await assert.rejects(() => db.query(savePid, [other, null, "BAD", "Example", "", "", "", ""]));
+    await assert.rejects(() => db.query(both, [user, null, "ROLLBACK", "Example", "", "", "", "", "bad", "Active", "Person", "000", "", "Address", ""]));
+    await assert.rejects(() => db.query(both, [user, pidId, "NEW", "Example", "", "", "", "", "Haul", "Active", "Person", "000", "", "Address", ""]));
+    await db.query(savePid, [user, pidId, "abc", "Example", "Person", "000", "", ""]);
+    await db.query(savePid, [user, null, "\u00e9", "Example", "", "", "", ""]);
+    await db.query(savePid, [user, null, "e\u0301", "Example", "", "", "", ""]);
+    await db.exec("reset role");
+    await db.query("select set_config('request.jwt.claim.sub', $1, false)", [user]);
+    await db.exec("set role authenticated");
+    await assert.rejects(() => db.query(savePid, [user, null, "DIRECT", "Example", "", "", "", ""]));
+    await db.exec("reset role");
+    assert.equal((await db.query("select count(*)::int as n from public.ground_breakers_pids where pid = 'ROLLBACK'")).rows[0].n, 0);
+    assert.equal((await db.query("select pid_id from public.ground_breakers_properties where id = $1", [propertyId])).rows[0].pid_id, pidId);
+    await db.query("select set_config('request.jwt.claim.sub', $1, false)", [driver]);
+    await db.exec("set role authenticated");
+    assert.equal((await db.query("select count(*)::int as n from public.ground_breakers_properties")).rows[0].n, 0);
+    assert.equal((await db.query("select count(*)::int as n from public.ground_breakers_pids")).rows[0].n, 0);
+    const destinations = (await db.query("select * from public.ground_breakers_active_destinations()")).rows;
+    assert.equal(destinations.length, 1);
+    assert.equal(destinations[0].pid, "abc");
+    assert.deepEqual(Object.keys(destinations[0]), ["id", "pid", "address", "category"]);
+    await assert.rejects(() => db.query(savePid, [driver, null, "BAD", "Example", "", "", "", ""]));
+    await db.exec("reset role");
+    await db.query("update public.ground_breakers_properties set status = 'Inactive' where id = $1", [propertyId]);
+    await db.exec("set role authenticated");
+    assert.equal((await db.query("select * from public.ground_breakers_active_destinations()")).rows.length, 0);
+  } finally { await db.close(); }
+});
+
+test("staff HTTP handler and fake provider persist only for verified active managers", async () => {
+  const db = new PGlite();
+  try {
+    await db.exec(`create role anon; create role authenticated; create role service_role;
+      create schema auth; create table auth.users (id uuid primary key);
+      create function auth.uid() returns uuid language sql stable as $$
+        select nullif(current_setting('request.jwt.claim.sub', true), '')::uuid
+      $$; grant usage on schema auth to authenticated; grant execute on function auth.uid() to authenticated;`);
+    for (const file of ["ground_breakers_staff_materials_preparation.sql", "ground_breakers_properties_preparation.sql"]) {
+      await db.exec(await readFile(new URL(`../supabase/${file}`, import.meta.url), "utf8"));
+    }
+    await db.query("insert into auth.users values ($1), ($2)", [user, other]);
+    await db.query("insert into public.ground_breakers_staff_access values ($1, 'foreman', true)", [user]);
+    const createClient = (_url, key, options) => {
+      const token = options.global?.headers.Authorization.slice(7);
+      return {
+        auth: { getUser: async () => ({ data: { user: { id: token } } }) },
+        rpc: async (name, args) => {
+          if (key === "public") {
+            await db.query("select set_config('request.jwt.claim.sub', $1, false)", [token]);
+            await db.exec("set role authenticated");
+            try { return { data: (await db.query("select public.ground_breakers_staff_role() as role")).rows[0].role }; }
+            finally { await db.exec("reset role"); }
+          }
+          assert.equal(key, "service");
+          assert.equal(name, "ground_breakers_save_pid_property");
+          const fields = ["p_user", "p_pid_id", "p_pid", "p_company", "p_contact", "p_pid_phone", "p_pid_email",
+            "p_comments", "p_category", "p_status", "p_owner", "p_phone", "p_email", "p_address", "p_notes"];
+          await db.exec("set role service_role");
+          try {
+            const placeholders = fields.map((_, i) => `$${i + 1}`).join(",");
+            const result = await db.query(`select public.ground_breakers_save_pid_property(${placeholders}) as id`, fields.map(field => args[field]));
+            return { data: result.rows[0].id };
+          } catch (error) { return { error }; }
+          finally { await db.exec("reset role"); }
+        }
+      };
+    };
+    const deps = groundStaffDependencies({ enabled: true, projectUrl: "https://example.supabase.co", anonKey: "public", serviceKey: "service", createClient });
+    assert.equal((await handleGroundStaffRoute(request("/staff/pid-property", { pid, property }, other), deps)).status, 403);
+    assert.equal((await handleGroundStaffRoute(request("/staff/pid-property", { pid, property }, user), deps)).status, 200);
+    assert.equal((await handleGroundStaffRoute(request("/staff/pid-property", { pid, property }, user), deps)).status, 409);
+    assert.equal((await db.query("select count(*)::int as n from public.ground_breakers_properties")).rows[0].n, 1);
+    await db.query("update public.ground_breakers_staff_access set active = false where user_id = $1", [user]);
+    assert.equal((await handleGroundStaffRoute(request("/staff/pid-property", { pid: { ...pid, pid: "OTHER" }, property: { ...property, pid: "OTHER" } }, user), deps)).status, 403);
+  } finally { await db.close(); }
+});
