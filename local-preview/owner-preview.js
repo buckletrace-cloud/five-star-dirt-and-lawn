@@ -410,7 +410,7 @@ const groundPreviewPositions = Object.freeze(["Foreman", "Admin", "Truck Driver"
     const positionDescriptions = {
       "Foreman": "Planned: owner-equivalent management access only within Ground Breakers, not BBB or other companies.",
       "Admin": "Planned: view and print everything in Ground Breakers; changes only to properties and crew.",
-      "Truck Driver": "Planned: New Load and Today's Loads. Both workflows are not set up.",
+      "Truck Driver": "Planned: New Load and Today's Loads. Real workflows are not set up; local samples only.",
       "Operator": "Access for this position has not been specified or set up.",
       "Laborer": "Access for this position has not been specified or set up."
     };

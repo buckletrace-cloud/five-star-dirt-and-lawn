@@ -10,7 +10,7 @@
   const staffNotice = document.createElement("p");
   staffNotice.textContent = "LOCAL PREVIEW ONLY: fictional staff screens. You are not signed in.";
   staffPreview.append(staffNotice);
-  const sampleDriver = Object.freeze({ name: "Sample Driver A", truck: "Sample 01" });
+  const sampleDriver = Object.freeze({ id: "sample-a", name: "Sample Driver A", truck: "Sample 01" });
   let previewDriver = null;
   for (const [role, screen] of [["Foreman", "groundBreakersForemanScreen"], ["Truck Driver", "groundBreakersCrewScreen"]]) {
     const button = document.createElement("button");
@@ -41,7 +41,11 @@
 
   const driverScreen = get("groundBreakersCrewScreen");
   driverScreen.querySelector(".intro h2").textContent = "Ground Breakers Truck Driver";
-  driverScreen.querySelector(".intro p").textContent = "LOCAL PREVIEW ONLY: no one is signed in, and load submission is not set up.";
+  driverScreen.querySelector(".intro p").textContent = "LOCAL PREVIEW ONLY: no one is signed in. Sample loads stay in this tab until reload; real submission is not set up.";
+  const driverNotice = document.createElement("p");
+  driverNotice.className = "ground-notice";
+  driverNotice.setAttribute("role", "status");
+  driverScreen.querySelector(".intro").append(driverNotice);
   const driverButtons = driverScreen.querySelectorAll("[data-ground-breakers-crew-section]");
   for (const [button, label] of [[driverButtons[0], "New Load"], [driverButtons[1], "Today's Loads"]]) {
     button.dataset.groundBreakersCrewSection = label;
@@ -246,30 +250,31 @@
   newLoadScreen.innerHTML = `<div class="section-heading"><h2>New Load</h2>
       <button id="groundNewLoadBack" class="button button-secondary" type="button">Back to Truck Driver</button></div>
     <form id="groundNewLoadForm" class="panel" autocomplete="off">
-      <p class="ground-notice">LOCAL PREVIEW ONLY: no one is signed in. Driver and truck are fictional examples. Entries stay in this tab until reload; nothing is sent or saved.</p>
+      <p class="ground-notice">LOCAL PREVIEW ONLY: use fictional details. No one is signed in. Sample loads stay in this tab until reload; nothing is sent or saved to a server.</p>
       <label for="groundNewLoadDriver">Driver</label><input id="groundNewLoadDriver" readonly>
       <label for="groundNewLoadTruck">Truck number</label><input id="groundNewLoadTruck" readonly>
-      <label for="groundNewLoadPid">Property PID</label><select id="groundNewLoadPid" aria-describedby="groundNewLoadPidStatus"></select>
+      <label for="groundNewLoadPid">Property PID</label><select id="groundNewLoadPid" required aria-describedby="groundNewLoadPidStatus"></select>
       <p id="groundNewLoadPidStatus" class="helper" role="status" aria-live="polite"></p>
       <label for="groundNewLoadDate">Load date</label>
-      <div class="ground-load-stamp"><input id="groundNewLoadDate" type="date">
+      <div class="ground-load-stamp"><input id="groundNewLoadDate" type="date" required>
         <button id="groundNewLoadToday" class="button button-secondary" type="button">Set to Today</button></div>
       <label for="groundNewLoadPickup">Pickup date and time</label>
-      <div class="ground-load-stamp"><input id="groundNewLoadPickup" type="datetime-local">
+      <div class="ground-load-stamp"><input id="groundNewLoadPickup" type="datetime-local" required>
         <button id="groundNewLoadPickupNow" class="button button-secondary" type="button">Set pickup to Now</button></div>
       <label for="groundNewLoadDropoff">Drop-off date and time</label>
-      <div class="ground-load-stamp"><input id="groundNewLoadDropoff" type="datetime-local">
+      <div class="ground-load-stamp"><input id="groundNewLoadDropoff" type="datetime-local" required>
         <button id="groundNewLoadDropoffNow" class="button button-secondary" type="button">Set drop-off to Now</button></div>
       <p class="helper">Pickup and drop-off timestamps are illustrative; how they relate to the load date has not been configured.</p>
       <label for="groundNewLoadMaterial">Material</label>
-      <select id="groundNewLoadMaterial"><option value="">Select a fictional sample material</option>
+      <select id="groundNewLoadMaterial" required><option value="">Select a fictional sample material</option>
         <option>Sample material A</option><option>Sample material B</option><option>Sample material C</option></select>
       <p class="helper">These materials are examples only; the Ground Breakers material list is not configured.</p>
-      <button class="button button-primary" type="submit" disabled>Submit Load - not set up</button>
+      <button class="button button-primary" type="submit">Submit sample load</button>
       <p id="groundNewLoadStatus" class="ground-notice" role="status">Real load submission is not available.</p>
     </form>`;
   get("groundBreakersCrewScreen").after(newLoadScreen);
   screens.push("groundNewLoadPreviewScreen");
+  const previewSubmittedLoads = [];
   function refreshNewLoadPids() {
     const select = get("groundNewLoadPid");
     const previous = select.value;
@@ -292,6 +297,7 @@
     }
     get("groundNewLoadDriver").value = previewDriver.name;
     get("groundNewLoadTruck").value = previewDriver.truck;
+    driverNotice.textContent = "";
     refreshNewLoadPids();
     showScreen("groundNewLoadPreviewScreen");
   }, true);
@@ -306,8 +312,141 @@
   get("groundNewLoadForm").addEventListener("submit", event => {
     event.preventDefault();
     refreshNewLoadPids();
-    get("groundNewLoadStatus").textContent = "No load was submitted. Real load submission is not set up.";
+    const form = get("groundNewLoadForm");
+    const property = activeSampleProperties().find(item => String(item.id) === get("groundNewLoadPid").value);
+    if (!previewDriver || !property) {
+      get("groundNewLoadStatus").textContent = "No sample load added. Select an active sample PID and use the fictional driver preview.";
+      return;
+    }
+    if (!form.reportValidity()) {
+      get("groundNewLoadStatus").textContent = "Complete all required sample fields before submitting.";
+      return;
+    }
+    previewSubmittedLoads.push({
+      driverId: previewDriver.id, driver: previewDriver.name, truck: previewDriver.truck,
+      pid: property.pid, submittedDay: todayLocal(), date: get("groundNewLoadDate").value,
+      pickup: get("groundNewLoadPickup").value, dropoff: get("groundNewLoadDropoff").value,
+      material: get("groundNewLoadMaterial").value
+    });
+    form.reset();
+    get("groundNewLoadStatus").textContent = "Real load submission is not available.";
+    driverNotice.textContent = "Fictional sample load added to Today's Loads in this tab only. Nothing was sent.";
+    showScreen("groundBreakersCrewScreen");
   });
+
+  const todayLoadStyle = document.createElement("style");
+  todayLoadStyle.textContent = `
+    #groundTodayLoadsPreviewScreen .ground-today-group { margin: 20px 0; padding: 16px; border: 1px solid #80502c; border-radius: 9px; background: #26221f; }
+    #groundTodayLoadsPreviewScreen .ground-today-group h3 { color: #ffb360; overflow-wrap: anywhere; }
+    #groundTodayLoadsPreviewScreen .ground-today-table { min-width: 640px; }
+    #groundTodayLoadsPreviewScreen .ground-today-table th { background: #382b21; color: #ffb360; }
+    #groundTodayLoadsPreviewScreen .ground-today-table td { color: #fff3e6; }
+    @media screen and (max-width: 560px) {
+      #groundTodayLoadsPreviewScreen .ground-today-table, #groundTodayLoadsPreviewScreen .ground-today-table tbody,
+      #groundTodayLoadsPreviewScreen .ground-today-table tr, #groundTodayLoadsPreviewScreen .ground-today-table td { display: block; min-width: 0; }
+      #groundTodayLoadsPreviewScreen .ground-today-table thead { display: none; }
+      #groundTodayLoadsPreviewScreen .ground-today-table tr { margin-bottom: 10px; border: 1px solid #80502c; }
+      #groundTodayLoadsPreviewScreen .ground-today-table td { border: 0; padding: 5px 8px; overflow-wrap: anywhere; }
+      #groundTodayLoadsPreviewScreen .ground-today-table td::before { content: attr(data-label) ": "; color: #ffb360; font-weight: bold; }
+    }
+    @media print {
+      body.printing-ground-today { background: white !important; }
+      body.printing-ground-today > :not(.app-shell), body.printing-ground-today .app-shell > :not(#groundTodayLoadsPreviewScreen),
+      body.printing-ground-today #groundTodayLoadsPreviewScreen > :not(#groundTodayLoadsPrint) { display: none !important; }
+      body.printing-ground-today::before, body.printing-ground-today::after { display: none !important; }
+      body.printing-ground-today * { visibility: hidden !important; }
+      body.printing-ground-today #groundTodayLoadsPrint, body.printing-ground-today #groundTodayLoadsPrint * { visibility: visible !important; }
+      body.printing-ground-today #groundTodayLoadsPrint { display: block !important; position: absolute; inset: 0 auto auto 0; width: 100%; background: white; color: black; }
+      body.printing-ground-today #groundTodayLoadsPrint .lawn-table-wrap { overflow: visible; }
+      body.printing-ground-today #groundTodayLoadsPrint table { width: 100%; min-width: 0; table-layout: fixed; border-collapse: collapse; background: white; color: black; }
+      body.printing-ground-today #groundTodayLoadsPrint th, body.printing-ground-today #groundTodayLoadsPrint td { border: 1px solid #777; padding: 4px; font-size: 9px; overflow-wrap: anywhere; color: black; }
+      body.printing-ground-today #groundTodayLoadsPrint th { background: #ddd; }
+      body.printing-ground-today #groundTodayLoadsPrint thead { display: table-header-group; }
+      body.printing-ground-today #groundTodayLoadsPrint tr { break-inside: avoid; page-break-inside: avoid; }
+    }`;
+  document.head.append(todayLoadStyle);
+  const todayLoadScreen = document.createElement("section");
+  todayLoadScreen.id = "groundTodayLoadsPreviewScreen";
+  todayLoadScreen.className = "screen ground-screen hidden";
+  todayLoadScreen.innerHTML = `<div class="section-heading"><h2>Today's Loads</h2>
+      <button id="groundTodayLoadsBack" class="button button-secondary" type="button">Back to Truck Driver</button></div>
+    <div class="panel">
+      <p class="ground-notice">LOCAL PREVIEW ONLY: fictional sample loads in this tab disappear on reload. No real loads are sent or saved.</p>
+      <p class="helper">Shows this sample driver's loads submitted on the current local day, grouped by PID. The entered load date is shown in each row.</p>
+      <button id="groundTodayLoadsRefresh" class="button button-secondary" type="button">Refresh</button>
+      <p id="groundTodayLoadsStatus" class="ground-notice" role="status" aria-live="polite"></p>
+      <div id="groundTodayLoadsList"></div>
+    </div><div id="groundTodayLoadsPrint" class="hidden"></div>`;
+  newLoadScreen.after(todayLoadScreen);
+  screens.push("groundTodayLoadsPreviewScreen");
+  let todayLoadsDate = "";
+  let todayLoadsDriver = "";
+  let todayLoadsGroups = [];
+  function todayLoadsTable(rows) {
+    return `<div class="lawn-table-wrap"><table class="report-table ground-today-table">
+      <thead><tr><th scope="col">Truck</th><th scope="col">Load date</th><th scope="col">Pickup</th><th scope="col">Drop-off</th><th scope="col">Material</th></tr></thead>
+      <tbody>${rows.map(row => `<tr><td data-label="Truck">${escapeHtml(row.truck)}</td><td data-label="Load date">${escapeHtml(formatDisplayDate(row.date))}</td>
+        <td data-label="Pickup">${escapeHtml(row.pickup.replace("T", " "))}</td><td data-label="Drop-off">${escapeHtml(row.dropoff.replace("T", " "))}</td>
+        <td data-label="Material">${escapeHtml(row.material)}</td></tr>`).join("")}</tbody></table></div>`;
+  }
+  function renderTodayLoads() {
+    todayLoadsDate = todayLocal();
+    todayLoadsDriver = previewDriver ? previewDriver.id : "";
+    const rows = previewSubmittedLoads.filter(row => row.driverId === todayLoadsDriver && row.submittedDay === todayLoadsDate);
+    const groups = new Map();
+    for (const row of rows) {
+      if (!groups.has(row.pid)) groups.set(row.pid, []);
+      groups.get(row.pid).push(row);
+    }
+    todayLoadsGroups = [...groups.entries()].sort((a, b) => a[0].localeCompare(b[0]));
+    get("groundTodayLoadsStatus").textContent = rows.length
+      ? `${rows.length} fictional sample load${rows.length === 1 ? "" : "s"} submitted today by ${previewDriver.name}.`
+      : "No fictional sample loads submitted today by this sample driver.";
+    get("groundTodayLoadsList").innerHTML = todayLoadsGroups.map(([pid, groupRows], index) => `<section class="ground-today-group">
+      <div class="section-heading"><h3>PID ${escapeHtml(pid)}</h3>
+      <button type="button" class="button button-secondary" data-ground-today-print="${index}">Print / Save as PDF</button></div>
+      ${todayLoadsTable(groupRows)}</section>`).join("");
+  }
+  driverButtons[1].addEventListener("click", event => {
+    event.stopImmediatePropagation();
+    if (!previewDriver) {
+      get("groundBreakersLoginScreen").querySelector(".ground-login-notice").textContent =
+        "Local sample driver context is unavailable. Select Preview Truck Driver; no real sign-in is configured.";
+      showScreen("groundBreakersLoginScreen");
+      return;
+    }
+    renderTodayLoads();
+    showScreen("groundTodayLoadsPreviewScreen");
+  }, true);
+  get("groundTodayLoadsBack").addEventListener("click", () => showScreen("groundBreakersCrewScreen"));
+  get("groundTodayLoadsRefresh").addEventListener("click", renderTodayLoads);
+  const clearTodayLoadsPrint = () => {
+    document.body.classList.remove("printing-ground-today");
+    get("groundTodayLoadsPrint").replaceChildren();
+  };
+  get("groundTodayLoadsList").addEventListener("click", event => {
+    const button = event.target.closest("[data-ground-today-print]");
+    if (!button) return;
+    if (!previewDriver || previewDriver.id !== todayLoadsDriver || todayLocal() !== todayLoadsDate) {
+      renderTodayLoads();
+      get("groundTodayLoadsStatus").textContent = "The day or sample driver changed. The list has been refreshed; choose a PID to print.";
+      return;
+    }
+    const group = todayLoadsGroups[Number(button.dataset.groundTodayPrint)];
+    if (!group) return;
+    get("groundTodayLoadsPrint").innerHTML = `<h2>Ground Breakers - Fictional Today's Loads</h2>
+      <p>Sample driver: ${escapeHtml(previewDriver.name)} · PID ${escapeHtml(group[0])} · Submitted on ${escapeHtml(formatDisplayDate(todayLoadsDate))} · Fictional samples only</p>
+      ${todayLoadsTable(group[1])}`;
+    document.body.classList.add("printing-ground-today");
+    try {
+      window.print();
+    } catch (error) {
+      clearTodayLoadsPrint();
+      console.error("Could not open sample driver load print dialog.", error);
+      get("groundTodayLoadsStatus").textContent = "Could not open the print dialog. Check your browser and try again.";
+    }
+  });
+  window.addEventListener("afterprint", clearTodayLoadsPrint);
 
   const historyStyle = document.createElement("style");
   historyStyle.textContent = `
