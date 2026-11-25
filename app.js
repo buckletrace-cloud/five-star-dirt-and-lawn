@@ -459,6 +459,7 @@ function showFiveStarInboxDetail(entry) {
     <p class="five-star-contact-body">${escapeHtml(entry.body)}</p>
     ${photos.length ? `<div class="five-star-photo-list">${photos.map((photo, index) => `<div class="five-star-photo five-star-inbox-photo"><img src="${escapeHtml(photo)}" alt="Quote photo ${index + 1}" loading="lazy"></div>`).join("")}</div>` : ""}
   </article>`;
+  if (window.FiveStarPrivatePhotos) window.FiveStarPrivatePhotos.show(entry.id, $("fiveStarInboxDetail"));
 }
 
 async function refreshFiveStarInbox() {
@@ -3056,6 +3057,10 @@ $("fiveStarContactForm").addEventListener("submit", async event => {
     address: type === "quote" ? $("fiveStarContactAddress").value.trim() : "",
     body: $("fiveStarContactMessage").value.trim()
   };
+  if (window.FiveStarProtectedContact) {
+    await window.FiveStarProtectedContact.submit(request, photoFiles, sequence);
+    return;
+  }
   const submit = $("fiveStarContactSubmit");
   submit.disabled = true;
   $("fiveStarContactStatus").textContent = "Sending...";

@@ -1,13 +1,13 @@
 import { randomUUID } from "node:crypto";
 
 // The caller must provide a trusted limiter and a running, durable cleanup reconciler.
-export function groundContactDependencies({ enabled, siteKey, captchaApiKey, projectUrl, serviceKey,
-  privateBucket, reserveAttempt, cleanupReady, createClient, verifyFetch = fetch } = {}) {
+function contactDependencies({ enabled, siteKey, captchaApiKey, projectUrl, serviceKey,
+  privateBucket, reserveAttempt, cleanupReady, createClient, verifyFetch = fetch } = {}, company) {
   const ready = enabled === true && typeof siteKey === "string" && !!siteKey.trim() &&
     typeof captchaApiKey === "string" && !!captchaApiKey.trim() &&
     typeof projectUrl === "string" && /^https:\/\/[a-z0-9-]+\.supabase\.co$/i.test(projectUrl) &&
     typeof serviceKey === "string" && !!serviceKey.trim() &&
-    typeof privateBucket === "string" && /^[a-z0-9][a-z0-9-]{2,62}$/.test(privateBucket) &&
+    typeof privateBucket === "string" && company.validBucket(privateBucket) &&
     typeof reserveAttempt === "function" && typeof cleanupReady === "function" &&
     typeof createClient === "function" && typeof verifyFetch === "function";
   if (!ready) return { enabled: false };
@@ -37,9 +37,9 @@ export function groundContactDependencies({ enabled, siteKey, captchaApiKey, pro
       }
       const attempt = randomUUID();
       const metadata = record.photos.map((photo, index) => ({
-        type: photo.type, key: `ground-breakers/${attempt}/${index}`
+        type: photo.type, key: `${company.prefix}/${attempt}/${index}`
       }));
-      const started = await client.rpc("ground_breakers_begin_attempt", {
+      const started = await client.rpc(company.begin, {
         p_attempt: attempt, p_request: record.requestId, p_fingerprint: record.fingerprint, p_count: metadata.length
       });
       if (started.error) throw new Error("Could not register photo cleanup.");
@@ -51,7 +51,7 @@ export function groundContactDependencies({ enabled, siteKey, captchaApiKey, pro
           if (result.error) throw new Error("Photo upload failed.");
         }
       } catch {
-        const abandoned = await client.rpc("ground_breakers_abandon_attempt", { p_attempt: attempt });
+        const abandoned = await client.rpc(company.abandon, { p_attempt: attempt });
         if (abandoned.error || abandoned.data !== true) throw new Error("Photo cleanup could not be confirmed.");
         if (metadata.length) {
           const removed = await bucket.remove(metadata.map(photo => photo.key));
@@ -60,7 +60,7 @@ export function groundContactDependencies({ enabled, siteKey, captchaApiKey, pro
         throw new Error("Photo upload failed.");
       }
       // An uncertain finalization is never cleaned here: it may already have committed.
-      const { data, error } = await client.rpc("ground_breakers_insert_request", {
+      const { data, error } = await client.rpc(company.finalize, {
         p_attempt: attempt, p_id: record.requestId, p_fingerprint: record.fingerprint,
         p_text: record.text, p_photos: metadata
       });
@@ -72,4 +72,20 @@ export function groundContactDependencies({ enabled, siteKey, captchaApiKey, pro
       return data;
     }
   };
+}
+
+export function groundContactDependencies(options) {
+  return contactDependencies(options, {
+    validBucket: bucket => /^[a-z0-9][a-z0-9-]{2,62}$/.test(bucket),
+    prefix: "ground-breakers", begin: "ground_breakers_begin_attempt",
+    abandon: "ground_breakers_abandon_attempt", finalize: "ground_breakers_insert_request"
+  });
+}
+
+export function fiveStarContactDependencies(options) {
+  return contactDependencies(options, {
+    validBucket: bucket => bucket === "Quote Photos",
+    prefix: "five-star", begin: "five_star_quote_begin_attempt",
+    abandon: "five_star_quote_abandon_attempt", finalize: "five_star_quote_finalize"
+  });
 }

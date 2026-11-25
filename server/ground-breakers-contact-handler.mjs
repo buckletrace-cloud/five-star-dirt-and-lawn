@@ -3,14 +3,13 @@ import sharp from "sharp";
 import { validateGroundContactText } from "./ground-breakers-contact-text.mjs";
 
 const maxPhoto = 2 * 1024 * 1024;
-const maxRequest = 5 * maxPhoto + 128 * 1024;
 const types = { "image/jpeg": "jpeg", "image/png": "png", "image/webp": "webp" };
 const allowed = new Set(["kind", "name", "phone", "email", "address", "body", "captcha", "request_id", "photo"]);
 const reply = (status, error) => Response.json(error ? { error } : { submitted: true }, {
   status, headers: { "Cache-Control": "no-store" }
 });
 
-async function boundedBody(request) {
+async function boundedBody(request, maxRequest) {
   const length = request.headers.get("content-length");
   if (length && (!/^\d+$/.test(length) || Number(length) > maxRequest)) throw new Error("Invalid body size.");
   if (!request.body) throw new Error("Missing body.");
@@ -50,7 +49,7 @@ async function sanitizePhoto(file) {
 }
 
 // No HTTP server or provider is configured here. All adapters must be trusted server-side implementations.
-export async function handleGroundContact(request, deps = {}) {
+async function handleProtectedContact(request, deps, maxPhotos, company) {
   if (request.method !== "POST") return reply(405, "POST is required.");
   if (deps.enabled !== true || typeof deps.reserveAttempt !== "function" ||
       typeof deps.verifyCaptcha !== "function" || typeof deps.insertAtomic !== "function") {
@@ -59,14 +58,14 @@ export async function handleGroundContact(request, deps = {}) {
   try {
     if (await deps.reserveAttempt(request) !== true) return reply(429, "Submissions are temporarily limited.");
   } catch {
-    console.error("Ground Breakers contact rate limit unavailable.");
+    console.error(`${company} contact rate limit unavailable.`);
     return reply(503, "Online delivery is temporarily unavailable.");
   }
   const type = request.headers.get("content-type") || "";
   if (!/^multipart\/form-data\s*;/i.test(type)) return reply(415, "A contact form is required.");
   let form;
   try {
-    const body = await boundedBody(request);
+    const body = await boundedBody(request, maxPhotos * maxPhoto + 128 * 1024);
     form = await new Request("http://localhost/", { method: "POST", headers: { "content-type": type }, body }).formData();
   } catch {
     return reply(400, "Invalid or oversized contact form.");
@@ -84,13 +83,13 @@ export async function handleGroundContact(request, deps = {}) {
   const files = form.getAll("photo");
   if (!valid.ok || !captcha || captcha.length > 16000 ||
       !requestId || !/^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i.test(requestId) ||
-      files.length > 5 || (text.kind !== "quote" && files.length)) {
+      files.length > maxPhotos || (text.kind !== "quote" && files.length)) {
     return reply(400, "Invalid contact details or photo selection.");
   }
   try {
     if (await deps.verifyCaptcha(captcha) !== true) return reply(403, "Verification failed.");
   } catch {
-    console.error("Ground Breakers contact verification unavailable.");
+    console.error(`${company} contact verification unavailable.`);
     return reply(503, "Verification is temporarily unavailable.");
   }
   let photos;
@@ -107,7 +106,16 @@ export async function handleGroundContact(request, deps = {}) {
     if (result === "conflict") return reply(409, "This request ID was already used for different content.");
     throw new Error("Unconfirmed insert.");
   } catch {
-    console.error("Ground Breakers contact insert could not be confirmed.");
+    console.error(`${company} contact insert could not be confirmed.`);
     return reply(503, "Could not confirm submission. Retry with the same request ID.");
   }
+
+}
+
+export function handleGroundContact(request, deps = {}) {
+  return handleProtectedContact(request, deps, 5, "Ground Breakers");
+}
+
+export function handleFiveStarContact(request, deps = {}) {
+  return handleProtectedContact(request, deps, 3, "Five Star");
 }
