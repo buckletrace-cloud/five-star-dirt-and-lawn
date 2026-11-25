@@ -15,45 +15,26 @@
     retry.hidden = true;
     area.append(widgetElement, notice, retry);
     form.insertBefore(area, document.getElementById("fiveStarContactStatus"));
-    let widget = null, loading = null, token = "";
-    function reset() {
-      token = "";
-      if (widget) { notice.textContent = "Checking verification."; retry.hidden = true; widget.reset(); }
-    }
-    async function prepare() {
-      if (widget) { reset(); return; }
-      if (loading) return loading;
-      notice.textContent = "Loading verification."; retry.hidden = true;
-      loading = (async () => {
-        try {
-          const { FriendlyCaptchaSDK } = await import("https://cdn.jsdelivr.net/npm/@friendlycaptcha/sdk@1.1.5/+esm");
-          widget = new FriendlyCaptchaSDK().createWidget({ element: widgetElement,
-            sitekey: config.captchaSiteKey.trim(), startMode: "auto" });
-          widget.addEventListener("frc:widget.complete", event => {
-            token = typeof event.detail?.response === "string" ? event.detail.response : "";
-            notice.textContent = token ? "Verification complete." : "Verification failed.";
-            retry.hidden = Boolean(token);
-          });
-          for (const name of ["frc:widget.error", "frc:widget.expire"]) widget.addEventListener(name, () => {
-            token = ""; notice.textContent = "Verification unavailable or expired."; retry.hidden = false;
-          });
-          widget.addEventListener("frc:widget.reset", () => { token = ""; });
-        } catch {
-          notice.textContent = "Could not load verification. Please try again.";
-          retry.hidden = false;
-        } finally { loading = null; }
-      })();
-      return loading;
-    }
-    retry.addEventListener("click", () => { void prepare(); });
+    const widget = window.BBBTurnstile.create({
+      element: widgetElement, siteKey: config.captchaSiteKey.trim(), action: "five-star-contact",
+      onChange(token, state) {
+        notice.textContent = state === "complete" ? "Verification complete."
+          : state === "loading" ? "Loading verification."
+          : state === "checking" ? "Checking verification."
+          : "Verification unavailable or expired.";
+        retry.hidden = state !== "error" && state !== "expired";
+      }
+    });
+    retry.addEventListener("click", () => { void widget.prepare(); });
     document.querySelectorAll('[data-five-star-action="Get Quote"], [data-five-star-action="Message Mark"]')
-      .forEach(button => button.addEventListener("click", () => { void prepare(); }));
+      .forEach(button => button.addEventListener("click", () => { void widget.prepare(); }));
     captchaProvider = {
       async get() {
-        if (!token) { notice.textContent = "Complete verification before sending."; return ""; }
-        const value = token; token = ""; return value;
+        const token = widget.take();
+        if (!token) notice.textContent = "Complete verification before sending.";
+        return token;
       },
-      reset
+      reset: widget.reset
     };
   }
   let requestId = "", draft = 0, lastSequence = -1, busy = false;

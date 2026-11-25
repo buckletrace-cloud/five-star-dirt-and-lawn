@@ -17,8 +17,8 @@ function projectServiceKey() {
 Deno.serve(request => {
   const settings = {
     enabled: Deno.env.get("BBB_CONTACT_BACKEND_ENABLED") || "",
-    siteKey: Deno.env.get("FRIENDLY_CAPTCHA_SITE_KEY") || "",
-    apiKey: Deno.env.get("FRIENDLY_CAPTCHA_API_KEY") || "",
+    turnstileSecret: Deno.env.get("TURNSTILE_SECRET_KEY") || "",
+    turnstileHostname: Deno.env.get("TURNSTILE_HOSTNAME") || "",
     supabaseUrl: Deno.env.get("SUPABASE_URL") || "",
     serviceKey: projectServiceKey(),
   };

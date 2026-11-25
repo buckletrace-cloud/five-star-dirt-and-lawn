@@ -1,9 +1,9 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { groundContactDependencies } from "./ground-breakers-contact-adapter.mjs";
+import { groundContactDependencies, fiveStarContactDependencies } from "./ground-breakers-contact-adapter.mjs";
 
 const settings = {
-  enabled: true, siteKey: "fictional-site", captchaApiKey: "fictional-key",
+  enabled: true, turnstileSecret: "fictional-key", turnstileHostname: "example.invalid",
   projectUrl: "https://example.supabase.co", serviceKey: "fictional-service-key",
   privateBucket: "fictional-photos", cleanupReady: async () => true, reserveAttempt: async () => true
 };
@@ -21,7 +21,7 @@ test("adapter verifies challenge and invokes only the dedicated atomic RPC", asy
     ...settings,
     verifyFetch: async (url, options) => {
       calls.push({ url, options });
-      return Response.json({ success: true });
+      return Response.json({ success: true, hostname: "example.invalid", action: "ground-breakers-contact" });
     },
     createClient: () => ({
       storage: { from: () => ({}) },
@@ -31,12 +31,26 @@ test("adapter verifies challenge and invokes only the dedicated atomic RPC", asy
     })
   });
   assert.equal(await adapter.verifyCaptcha("fictional-token"), true);
-  assert.equal(calls[0].url, "https://global.frcapi.com/api/v2/captcha/siteverify");
-  assert.deepEqual(JSON.parse(calls[0].options.body), { response: "fictional-token", sitekey: "fictional-site" });
+  assert.equal(calls[0].url, "https://challenges.cloudflare.com/turnstile/v0/siteverify");
+  assert.deepEqual(JSON.parse(calls[0].options.body), { response: "fictional-token", secret: "fictional-key" });
   assert.equal(await adapter.insertAtomic({ requestId: "id", fingerprint: "hash", text: { kind: "message" }, photos: [] }), "created");
   assert.equal(calls[1].name, "ground_breakers_begin_attempt");
   assert.equal(calls[2].name, "ground_breakers_insert_request");
   assert.deepEqual(calls[2].args.p_photos, []);
+});
+test("Turnstile verification rejects mismatched hostname, action, expired or reused tokens", async () => {
+  for (const [factory, action] of [[groundContactDependencies, "ground-breakers-contact"], [fiveStarContactDependencies, "five-star-contact"]]) {
+    for (const result of [
+      { success: false, "error-codes": ["timeout-or-duplicate"] },
+      { success: true, hostname: "other.invalid", action },
+      { success: true, hostname: "example.invalid", action: "other-contact" },
+      { success: true, hostname: "example.invalid" },
+    ]) {
+      const adapter = factory({ ...settings, privateBucket: factory === fiveStarContactDependencies ? "Quote Photos" : settings.privateBucket,
+        createClient: () => ({}), verifyFetch: async () => Response.json(result) });
+      assert.equal(await adapter.verifyCaptcha("fictional-token"), false);
+    }
+  }
 });
 test("verification and persistence failures never become successful results", async () => {
   const options = { ...settings, createClient: () => ({ storage: { from: () => ({}) }, rpc: async () => ({ data: null, error: { code: "error" } }) }),

@@ -5,12 +5,33 @@
       !/^\/[a-z0-9/_-]+$/i.test(config.apiBase) || config.apiBase.startsWith("//")) return;
   const base = config.apiBase.replace(/\/+$/, "");
   const get = id => document.getElementById(id);
-  const submitEnabled = config.submit === true && typeof config.getCaptcha === "function";
+  const submitEnabled = config.submit === true && (typeof config.getCaptcha === "function" ||
+    (typeof config.captchaSiteKey === "string" && !!config.captchaSiteKey.trim()));
   const inboxEnabled = config.inbox === true && typeof config.getAccessToken === "function";
   if (submitEnabled) {
     let kind = "message", photos = [], requestId = "", busy = false, draft = 0;
     const form = get("groundContactForm"), fieldset = get("groundContactFields");
     const status = get("groundContactStatus"), list = get("groundPhotoPreview");
+    let captchaProvider = null;
+    if (typeof config.getCaptcha !== "function") {
+      const area = document.createElement("div"), widgetElement = document.createElement("div");
+      const notice = document.createElement("p"), retry = document.createElement("button");
+      notice.className = "helper"; notice.setAttribute("role", "status"); notice.setAttribute("aria-live", "polite");
+      retry.type = "button"; retry.className = "button button-secondary"; retry.textContent = "Retry verification"; retry.hidden = true;
+      area.append(widgetElement, notice, retry);
+      fieldset.insertBefore(area, get("groundContactSubmit"));
+      captchaProvider = window.BBBTurnstile.create({
+        element: widgetElement, siteKey: config.captchaSiteKey.trim(), action: "ground-breakers-contact",
+        onChange(token, state) {
+          notice.textContent = state === "complete" ? "Verification complete."
+            : state === "loading" ? "Loading verification."
+            : state === "checking" ? "Checking verification."
+            : "Verification unavailable or expired.";
+          retry.hidden = state !== "error" && state !== "expired";
+        }
+      });
+      retry.addEventListener("click", () => { void captchaProvider.prepare(); });
+    }
     function renderPhotos(message = "") {
       list.replaceChildren();
       photos.forEach((photo, index) => {
@@ -31,6 +52,7 @@
       if (!button) return;
       kind = button.dataset.groundContact === "quote" ? "quote" : "message";
       photos = []; requestId = ""; draft++;
+      if (captchaProvider) void captchaProvider.prepare();
       queueMicrotask(() => {
         fieldset.disabled = busy;
         get("groundContactNotice").textContent = "Verify to send a request.";
@@ -63,8 +85,11 @@
       busy = true; fieldset.disabled = true;
       status.textContent = "Verifying and sending your request.";
       try {
-        const token = await config.getCaptcha();
-        if (typeof token !== "string" || !token) throw new Error("Verification unavailable.");
+        const token = captchaProvider ? captchaProvider.take() : await config.getCaptcha();
+        if (typeof token !== "string" || !token) {
+          status.textContent = "Complete verification before sending.";
+          return;
+        }
         if (currentDraft !== draft || get("groundBreakersContactScreen").classList.contains("hidden")) return;
         const body = new FormData();
         for (const [key, value] of Object.entries({
@@ -87,7 +112,10 @@
         if (currentDraft === draft && !get("groundBreakersContactScreen").classList.contains("hidden")) {
           status.textContent = "Could not confirm delivery. Try again; do not send a new request until checking with Ground Breakers.";
         }
-      } finally { busy = false; fieldset.disabled = false; }
+      } finally {
+        if (captchaProvider) captchaProvider.reset();
+        busy = false; fieldset.disabled = false;
+      }
     }, true);
   }
   if (!inboxEnabled) return;

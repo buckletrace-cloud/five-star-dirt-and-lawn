@@ -101,9 +101,9 @@ test("protected request writes a private object and commits metadata once on ret
     await db.exec("set role service_role");
     const objects = new Map();
     const adapter = fiveStarContactDependencies({
-      enabled: true, siteKey: "fictional", captchaApiKey: "fictional", projectUrl: "https://example.supabase.co",
+      enabled: true, turnstileSecret: "fictional", turnstileHostname: "example.invalid", projectUrl: "https://example.supabase.co",
       serviceKey: "fictional", privateBucket: "Quote Photos", reserveAttempt: async () => true,
-      cleanupReady: async () => true, verifyFetch: async () => Response.json({ success: true }),
+      cleanupReady: async () => true, verifyFetch: async () => Response.json({ success: true, hostname: "example.invalid", action: "five-star-contact" }),
       createClient: () => ({
         storage: { getBucket: async () => ({ data: { public: false } }), from: name => {
           assert.equal(name, "Quote Photos");

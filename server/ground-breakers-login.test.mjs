@@ -105,7 +105,7 @@ test("private login mapping rejects direct clients and immediately excludes susp
 
 test("host refuses enabled login without an explicit trusted sign-in limiter", () => {
   const options = { enabled: true, loginEnabled: true, projectUrl: "https://example.supabase.co", anonKey: "x",
-    serviceKey: "x", siteKey: "x", captchaApiKey: "x", createClient: () => ({}),
+    serviceKey: "x", turnstileSecret: "x", turnstileHostname: "example.invalid", createClient: () => ({}),
     gateway: { authorizeIncoming: async () => true, reserveAttempt: async () => true } };
   assert.throws(() => createGroundBreakersHost(options), /protected access is not configured/);
 });

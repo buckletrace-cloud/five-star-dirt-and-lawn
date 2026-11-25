@@ -102,10 +102,10 @@ test("local handler and adapter insert sanitized photos through isolated Postgre
     await db.exec(await readFile(new URL("../supabase/ground_breakers_contact_preparation.sql", import.meta.url), "utf8"));
     await db.exec("set role service_role");
     const adapter = groundContactDependencies({
-      enabled: true, siteKey: "fictional", captchaApiKey: "fictional",
+      enabled: true, turnstileSecret: "fictional", turnstileHostname: "example.invalid",
       projectUrl: "https://example.supabase.co", serviceKey: "fictional",
       privateBucket: "fictional-photos", cleanupReady: async () => true, reserveAttempt: async () => true,
-      verifyFetch: async () => Response.json({ success: true }),
+      verifyFetch: async () => Response.json({ success: true, hostname: "example.invalid", action: "ground-breakers-contact" }),
       createClient: () => ({
         storage: { getBucket: async () => ({ data: { public: false } }),
           from: () => ({ upload: async () => ({}), remove: async () => ({}) }) },

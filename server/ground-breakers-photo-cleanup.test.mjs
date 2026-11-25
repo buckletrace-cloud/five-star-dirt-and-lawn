@@ -3,7 +3,7 @@ import assert from "node:assert/strict";
 import { groundContactDependencies } from "./ground-breakers-contact-adapter.mjs";
 import { reconcileGroundPhotos } from "./ground-breakers-photo-cleanup.mjs";
 
-const settings = { enabled: true, siteKey: "sample", captchaApiKey: "sample",
+const settings = { enabled: true, turnstileSecret: "sample", turnstileHostname: "example.invalid",
   projectUrl: "https://example.supabase.co", serviceKey: "sample", privateBucket: "private-photos",
   cleanupReady: async () => true, reserveAttempt: async () => true };
 const record = { requestId: "10000000-0000-4000-8000-000000000001", fingerprint: "a".repeat(64),

@@ -7,7 +7,7 @@ const message = {
   email: "sample@example.invalid", subject: "Example", body: "A fictional message.",
 };
 const settings = {
-  enabled: "true", siteKey: "test-site-key", apiKey: "test-api-key",
+  enabled: "true", turnstileSecret: "test-secret", turnstileHostname: "example.invalid",
   supabaseUrl: "https://example.invalid", serviceKey: "test-server-key",
 };
 function request(payload = { message, captcha_response: "test-response" }) {
@@ -22,7 +22,7 @@ function dependencies() {
     saved, calls, settings: { ...settings },
     verifyFetch: async (url, options) => {
       calls.push({ url, options });
-      return Response.json({ success: true });
+      return Response.json({ success: true, hostname: "example.invalid", action: "bbb-contact" });
     },
     reserveAttempt: async () => true,
     insert: async entry => { saved.push(entry); return true; },
@@ -35,10 +35,9 @@ test("valid verification precedes a confirmed database insert", async () => {
   assert.equal(result.status, 200);
   assert.deepEqual(await result.json(), { submitted: true });
   assert.deepEqual(deps.saved, [message]);
-  assert.equal(deps.calls[0].url, "https://global.frcapi.com/api/v2/captcha/siteverify");
-  assert.equal(deps.calls[0].options.headers["X-API-Key"], settings.apiKey);
+  assert.equal(deps.calls[0].url, "https://challenges.cloudflare.com/turnstile/v0/siteverify");
   assert.deepEqual(JSON.parse(deps.calls[0].options.body), {
-    response: "test-response", sitekey: settings.siteKey,
+    response: "test-response", secret: settings.turnstileSecret,
   });
 });
 
@@ -69,6 +68,10 @@ test("invalid, expired, malformed, unavailable, or non-boolean verification cann
   for (const response of [
     Response.json({ success: false }),
     Response.json({ success: "true" }),
+    Response.json({ success: false, "error-codes": ["timeout-or-duplicate"] }),
+    Response.json({ success: true, hostname: "other.invalid", action: "bbb-contact" }),
+    Response.json({ success: true, hostname: "example.invalid", action: "other-contact" }),
+    Response.json({ success: true, hostname: "example.invalid" }),
     Response.json({}),
     new Response("not json"),
     new Response("unavailable", { status: 500 }),
@@ -87,7 +90,7 @@ test("invalid, expired, malformed, unavailable, or non-boolean verification cann
 test("missing response and invalid contact inputs are rejected before verification", async () => {
   for (const payload of [
     { message, captcha_response: "" },
-    { message, captcha_response: "x".repeat(16001) },
+    { message, captcha_response: "x".repeat(2049) },
     { message: { ...message, company_name: "  " }, captcha_response: "x" },
     { message: { ...message, phone: "0005550100" }, captcha_response: "x" },
     { message: { ...message, email: "invalid" }, captcha_response: "x" },

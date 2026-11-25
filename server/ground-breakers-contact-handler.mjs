@@ -81,7 +81,7 @@ async function handleProtectedContact(request, deps, maxPhotos, company) {
   const valid = validateGroundContactText(text);
   const captcha = scalar("captcha"), requestId = scalar("request_id");
   const files = form.getAll("photo");
-  if (!valid.ok || !captcha || captcha.length > 16000 ||
+  if (!valid.ok || !captcha || captcha.length > 2048 ||
       !requestId || !/^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i.test(requestId) ||
       files.length > maxPhotos || (text.kind !== "quote" && files.length)) {
     return reply(400, "Invalid contact details or photo selection.");

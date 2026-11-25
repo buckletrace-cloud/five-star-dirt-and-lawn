@@ -23,8 +23,8 @@ function fixture() {
     }
   });
   return { state, options: { enabled: true, projectUrl: "https://example.supabase.co", anonKey: "fictional",
-    serviceKey: "fictional", siteKey: "fictional", captchaApiKey: "fictional", createClient,
-    now: () => state.now, verifyFetch: async () => Response.json({ success: true }),
+    serviceKey: "fictional", turnstileSecret: "fictional", turnstileHostname: "example.invalid", createClient,
+    now: () => state.now, verifyFetch: async () => Response.json({ success: true, hostname: "example.invalid", action: "ground-breakers-contact" }),
     gateway: { authorizeIncoming: async () => state.allowed, reserveAttempt: async () => state.limit } } };
 }
 

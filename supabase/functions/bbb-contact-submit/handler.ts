@@ -9,8 +9,8 @@ type Contact = {
 
 type Settings = {
   enabled: string;
-  siteKey: string;
-  apiKey: string;
+  turnstileSecret: string;
+  turnstileHostname: string;
   supabaseUrl: string;
   serviceKey: string;
 };
@@ -72,8 +72,9 @@ function contactFrom(value: unknown): Contact | null {
 export async function handleContact(request: Request, deps: Dependencies): Promise<Response> {
   if (request.method === "OPTIONS") return new Response(null, { status: 204, headers: cors });
   if (request.method !== "POST") return reply(405, "POST is required.");
-  const { enabled, siteKey, apiKey, supabaseUrl, serviceKey } = deps.settings;
-  if (enabled !== "true" || !siteKey || !apiKey || !supabaseUrl || !serviceKey) {
+  const { enabled, turnstileSecret, turnstileHostname, supabaseUrl, serviceKey } = deps.settings;
+  if (enabled !== "true" || !turnstileSecret.trim() ||
+      !/^[a-z0-9](?:[a-z0-9.-]{0,251}[a-z0-9])?$/i.test(turnstileHostname) || !supabaseUrl || !serviceKey) {
     return reply(503, "Contact submission is not configured.");
   }
   try {
@@ -93,22 +94,25 @@ export async function handleContact(request: Request, deps: Dependencies): Promi
   if (!payload || typeof payload !== "object" || Array.isArray(payload)) return reply(400, "Invalid request.");
   const input = payload as Record<string, unknown>;
   if (Object.keys(input).length !== 2 || typeof input.captcha_response !== "string" ||
-      !input.captcha_response.trim() || input.captcha_response.length > 16000) return reply(400, "Verification is required.");
+      !input.captcha_response.trim() || input.captcha_response.length > 2048) return reply(400, "Verification is required.");
   const contact = contactFrom(input.message);
   if (!contact) return reply(400, "Invalid contact details.");
 
   const controller = new AbortController();
   const timer = setTimeout(() => controller.abort(), 10000);
   try {
-    const response = await deps.verifyFetch("https://global.frcapi.com/api/v2/captcha/siteverify", {
+    const response = await deps.verifyFetch("https://challenges.cloudflare.com/turnstile/v0/siteverify", {
       method: "POST",
-      headers: { "Content-Type": "application/json", "X-API-Key": apiKey },
-      body: JSON.stringify({ response: input.captcha_response, sitekey: siteKey }),
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ response: input.captcha_response, secret: turnstileSecret }),
       signal: controller.signal,
     });
     if (!response.ok) return reply(503, "Verification is unavailable.");
     const result: unknown = await response.json();
-    if (!result || typeof result !== "object" || !("success" in result) || result.success !== true) {
+    if (!result || typeof result !== "object" || !("success" in result) || result.success !== true ||
+        !("hostname" in result) || typeof result.hostname !== "string" ||
+        result.hostname.toLowerCase() !== turnstileHostname.toLowerCase() ||
+        !("action" in result) || result.action !== "bbb-contact") {
       return reply(403, "Verification failed.");
     }
   } catch {

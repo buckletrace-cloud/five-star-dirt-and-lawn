@@ -6,7 +6,6 @@ let bbbSelectedMessage = null;
 let bbbMessageRows = [];
 let bbbContactPreviousDigits = "";
 let bbbCaptchaWidget = null;
-let bbbCaptchaLoading = null;
 let bbbCaptchaToken = "";
 let bbbContactSubmitting = false;
 
@@ -85,47 +84,27 @@ function resetBbbCaptcha() {
 }
 
 async function prepareBbbCaptcha() {
-  if (bbbCaptchaWidget) return resetBbbCaptcha();
-  if (bbbCaptchaLoading) return bbbCaptchaLoading;
+  if (bbbCaptchaWidget) return bbbCaptchaWidget.prepare();
   bbbCaptchaToken = "";
   updateBbbCaptchaButton();
-  const siteKey = window.BBB_FRIENDLY_CAPTCHA_SITE_KEY;
+  const siteKey = window.BBB_TURNSTILE_SITE_KEY;
   if (typeof siteKey !== "string" || !siteKey.trim()) {
     $("bbbCaptchaStatus").textContent = "Contact verification is not configured.";
     return;
   }
-  $("bbbCaptchaStatus").textContent = "Loading verification...";
-  bbbCaptchaLoading = (async () => {
-    try {
-      const { FriendlyCaptchaSDK } = await import("https://cdn.jsdelivr.net/npm/@friendlycaptcha/sdk@1.1.5/+esm");
-      const sdk = new FriendlyCaptchaSDK();
-      bbbCaptchaWidget = sdk.createWidget({ element: $("bbbCaptchaWidget"), sitekey: siteKey.trim(), startMode: "auto" });
-      bbbCaptchaWidget.addEventListener("frc:widget.complete", event => {
-        bbbCaptchaToken = typeof event.detail?.response === "string" ? event.detail.response : "";
-        $("bbbCaptchaStatus").textContent = bbbCaptchaToken ? "Verification complete." : "Verification failed. Please try again.";
-        $("bbbCaptchaRetry").classList.toggle("hidden", Boolean(bbbCaptchaToken));
-        updateBbbCaptchaButton();
-      });
-      for (const eventName of ["frc:widget.error", "frc:widget.expire"]) {
-        bbbCaptchaWidget.addEventListener(eventName, () => {
-          bbbCaptchaToken = "";
-          $("bbbCaptchaStatus").textContent = "Verification unavailable or expired. Please try again.";
-          $("bbbCaptchaRetry").classList.remove("hidden");
-          updateBbbCaptchaButton();
-        });
-      }
-      bbbCaptchaWidget.addEventListener("frc:widget.reset", () => {
-        bbbCaptchaToken = "";
-        updateBbbCaptchaButton();
-      });
-    } catch {
-      $("bbbCaptchaStatus").textContent = "Could not load verification. Check your connection and try again.";
-      $("bbbCaptchaRetry").classList.remove("hidden");
-    } finally {
-      bbbCaptchaLoading = null;
+  bbbCaptchaWidget = window.BBBTurnstile.create({
+    element: $("bbbCaptchaWidget"), siteKey: siteKey.trim(), action: "bbb-contact",
+    onChange(token, state) {
+      bbbCaptchaToken = token;
+      $("bbbCaptchaStatus").textContent = state === "complete" ? "Verification complete."
+        : state === "loading" ? "Loading verification."
+        : state === "checking" ? "Checking verification."
+        : "Verification unavailable or expired. Please try again.";
+      $("bbbCaptchaRetry").classList.toggle("hidden", state !== "error" && state !== "expired");
+      updateBbbCaptchaButton();
     }
-  })();
-  return bbbCaptchaLoading;
+  });
+  return bbbCaptchaWidget.prepare();
 }
 $("bbbCaptchaRetry").addEventListener("click", () => {
   $("bbbCaptchaRetry").classList.add("hidden");

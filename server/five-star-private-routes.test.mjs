@@ -52,7 +52,7 @@ test("photo routes require verified identity and validate private results", asyn
 });
 test("Five Star storage uses its existing private bucket and records cleanup before removal", async () => {
   const calls = [];
-  const opts = { enabled: true, siteKey: "sample", captchaApiKey: "sample",
+  const opts = { enabled: true, turnstileSecret: "sample", turnstileHostname: "example.invalid",
     projectUrl: "https://example.supabase.co", serviceKey: "sample", privateBucket: "Quote Photos",
     reserveAttempt: async () => true, cleanupReady: async () => true,
     createClient: () => ({ storage: { getBucket: async name => ({ data: { public: false, name } }),
@@ -110,7 +110,7 @@ test("photo adapter verifies authenticated admin and rechecks RLS before privile
 test("uncertain finalization leaves objects for journal reconciliation", async () => {
   const calls = [];
   const adapter = fiveStarContactDependencies({
-    enabled: true, siteKey: "sample", captchaApiKey: "sample", projectUrl: "https://example.supabase.co",
+    enabled: true, turnstileSecret: "sample", turnstileHostname: "example.invalid", projectUrl: "https://example.supabase.co",
     serviceKey: "sample", privateBucket: "Quote Photos", reserveAttempt: async () => true, cleanupReady: async () => true,
     createClient: () => ({
       storage: { getBucket: async () => ({ data: { public: false } }), from: () => ({
