@@ -8,6 +8,10 @@ Run `node local-preview\server.js` from the repository root and open `http://127
 
 The demo is injected only by this loopback server and is not included in the live application. It is not a functional contact inbox or customer system and must not be deployed as one.
 
+## Ground Breakers customer portal (review branch)
+
+The portal is available locally at `http://127.0.0.1:18742/?page=ground-breakers`. Contact and quote requests use the phone number on the supplied Ground Breakers sign; there is no online message or quote submission. Online invoice lookup and payment are unavailable. A dedicated, securely configured Ground Breakers contact service and payment provider would be needed before those online capabilities can be offered; do not reuse another company's accounts or data. Foreman and Crew remain disconnected previews only.
+
 ## BBB owner customers and prospects (review only)
 
 The Customers and Workflow buttons are in the review branch, not the public release. Workflow has no page yet. The local demo uses fixed fictional records: changing a status is simulated, while entered names, contact details, and post text are discarded and replaced by fixed examples. Nothing is transmitted or retained after reload.

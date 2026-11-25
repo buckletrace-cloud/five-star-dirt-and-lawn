@@ -138,7 +138,8 @@ function showScreen(screenId) {
   if (typeof onBbbContactScreenChange === "function") onBbbContactScreenChange(screenId);
   if (typeof onBbbAccountsScreenChange === "function") onBbbAccountsScreenChange(screenId);
   if (screenId !== "bbbOwnerAuthScreen") bbbOwnerAuthEpoch++;
-  const page = screenId === "fiveStarScreen" ? "five-star"
+  const page = screenId === "groundBreakersScreen" ? "ground-breakers"
+    : screenId === "fiveStarScreen" ? "five-star"
     : screenId === "fiveStarCrewAuthScreen" ? "five-star-crew"
     : screenId === "dirtworksSignInScreen" ? `dirtworks-${dirtworksSignInRole.toLowerCase()}`
     : screenId === "bbbOwnerAuthScreen" ? "bbb-owner"
@@ -4804,6 +4805,7 @@ window.addEventListener("hashchange", () => {
 });
 if (initialPage === "bbb-reset" || new URLSearchParams(window.location.hash.slice(1)).get("type") === "recovery") openBbbOwnerRecovery();
 else if (initialPage === "bbb-owner") showScreen("bbbOwnerAuthScreen");
+else if (initialPage === "ground-breakers") showScreen("groundBreakersScreen");
 else if (initialPage === "five-star") showScreen("fiveStarScreen");
 else if (initialPage === "five-star-crew") $("fiveStarOpenCrewLogin").click();
 else if (initialPage === "dirtworks-crew" || initialPage === "dirtworks-foreman") {
