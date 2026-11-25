@@ -331,7 +331,7 @@
     document.body.classList.add("owner-preview-active");
     banner.hidden = false;
     exit.hidden = false;
-    ownerDescription.textContent = "Choose a company to inspect a read-only sample. No account is signed in.";
+    ownerDescription.textContent = "Choose a company BBB Logistics supports to inspect a read-only sample. No account is signed in.";
     dashboardDescription.textContent = "This is a read-only sample. Add, edit, reports and refresh are disabled.";
     show("bbbOwnerScreen");
   });
