@@ -17,10 +17,13 @@ begin
   if current_user = 'authenticated' and not exists (
     select 1 from public.five_star_admins where user_id = (select auth.uid())
   ) then
-    if (tg_op = 'INSERT' and (new.allowed_sections <> array['Lawn-Care']::text[] or new.admin_privileges_requested))
+    if (tg_op = 'INSERT' and (new.allowed_sections <> array['Lawn-Care']::text[]
+        or new.admin_privileges_requested or new.position = 'Foreman'))
        or (tg_op = 'UPDATE' and (new.allowed_sections is distinct from old.allowed_sections
-           or new.admin_privileges_requested is distinct from old.admin_privileges_requested)) then
-      raise exception 'Only the Five Star Admin can change crew access';
+           or new.admin_privileges_requested is distinct from old.admin_privileges_requested
+           or (new.position is distinct from old.position and
+               (new.position = 'Foreman' or old.position = 'Foreman')))) then
+      raise exception 'Only a Five Star manager can change crew access or assign foremen';
     end if;
   end if;
   return new;

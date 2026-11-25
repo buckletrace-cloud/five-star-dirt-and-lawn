@@ -8,7 +8,7 @@ create table if not exists public.five_star_crew (
   phone text not null default '',
   email text not null default '',
   address text not null default '',
-  position text not null check (position in ('Owner', 'Lawn Care', 'SOD', 'Truck Driver')),
+  position text not null check (position in ('Owner', 'Foreman', 'Lawn Care', 'SOD', 'Truck Driver')),
   admin_privileges_requested boolean not null default false,
   comment text not null default '',
   created_at timestamptz not null default now()
@@ -20,7 +20,7 @@ alter table public.five_star_crew
 
 alter table public.five_star_crew drop constraint if exists five_star_crew_position_check;
 alter table public.five_star_crew add constraint five_star_crew_position_check
-  check (position in ('Owner', 'Lawn Care', 'SOD', 'Truck Driver'));
+  check (position in ('Owner', 'Foreman', 'Lawn Care', 'SOD', 'Truck Driver'));
 
 alter table public.five_star_crew enable row level security;
 revoke all on public.five_star_crew from public, anon, authenticated;

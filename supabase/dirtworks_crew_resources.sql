@@ -12,7 +12,7 @@ create table if not exists public.dirtworks_crew (
   last_name text not null check (length(last_name) between 1 and 100 and last_name = btrim(last_name)),
   first_name text not null check (length(first_name) between 1 and 100 and first_name = btrim(first_name)),
   phone text not null default '' check (length(phone) <= 40 and phone = btrim(phone)),
-  category text not null check (category in ('Operator', 'Truck Driver')),
+  category text not null check (category in ('Foreman', 'Operator', 'Truck Driver')),
   company text not null check (company in ('Dirtworks', 'Contractor')),
   truck_id uuid references public.dirtworks_trucks(id),
   comment text not null default '' check (length(comment) <= 2000)

@@ -5,7 +5,7 @@
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
   <meta name="theme-color" content="#111820">
   <title>BBB Logistics</title>
-  <link rel="stylesheet" href="styles.css?v=20261124-portal-links">
+  <link rel="stylesheet" href="styles.css?v=20261124-owner-foremen">
 </head>
 <body>
   <header class="topbar">
@@ -14,6 +14,8 @@
     </div>
     <div class="topbar-actions">
       <button id="homeButton" class="button button-quiet" type="button">Home</button>
+      <button id="bbbOwnerSignIn" class="button button-primary" type="button">BBB Sign In</button>
+      <button id="bbbOwnerSignOut" class="button button-secondary hidden" type="button">BBB Sign Out</button>
       <button id="fiveStarSignIn" class="button five-star-sign-in hidden" type="button">Sign In</button>
     </div>
   </header>
@@ -44,6 +46,36 @@
           <span>LLC</span>
         </button>
       </div>
+    </section>
+
+    <section id="bbbOwnerAuthScreen" class="screen hidden">
+      <div class="intro"><h2>BBB Logistics Owner Sign In</h2><p>Sign in to manage your companies.</p></div>
+      <form id="bbbOwnerAuthForm" class="panel auth-panel">
+        <label for="bbbOwnerEmail">Email</label>
+        <input id="bbbOwnerEmail" type="email" autocomplete="username" required>
+        <label for="bbbOwnerPassword">Password</label>
+        <input id="bbbOwnerPassword" type="password" autocomplete="current-password" required>
+        <p id="bbbOwnerAuthError" class="five-star-auth-error hidden" role="alert"></p>
+        <div class="auth-actions">
+          <button id="backFromBbbOwnerAuth" class="button button-secondary" type="button">Back</button>
+          <button id="bbbOwnerAuthSubmit" class="button button-primary" type="submit">Sign In</button>
+        </div>
+      </form>
+    </section>
+
+    <section id="bbbOwnerScreen" class="screen hidden">
+      <div class="intro"><h2>BBB Logistics Management</h2><p>Choose a company to manage. Your owner account has full access to each connected company.</p></div>
+      <div class="company-grid">
+        <button class="company-bubble company-five-star" type="button" data-bbb-company="five-star" aria-label="Manage Five Star Lawn Care">
+          <span>Five <span class="company-star" aria-hidden="true">★</span></span><span>Lawn Care</span>
+        </button>
+        <button class="company-bubble company-dirtworks" type="button" data-bbb-company="dirtworks">Dirtworks</button>
+        <button class="company-bubble company-ground-breakers" type="button" disabled aria-label="Ground Breakers: setup pending">
+          <span>Ground Breakers</span><span>Construction</span><span>LLC</span>
+        </button>
+      </div>
+      <p class="helper">Ground Breakers remains a preview and is not connected to owner management.</p>
+      <p id="bbbOwnerStatus" class="helper" role="status" aria-live="polite"></p>
     </section>
 
     <section id="groundBreakersScreen" class="screen hidden">
@@ -382,7 +414,8 @@
         <label for="dirtworksCrewFirst">First name</label><input id="dirtworksCrewFirst" maxlength="100" required>
         <label for="dirtworksCrewPhone">Phone number</label><input id="dirtworksCrewPhone" type="tel" maxlength="40">
         <label for="dirtworksCrewCategory">Crew category</label>
-        <select id="dirtworksCrewCategory" required><option value="">Select category</option><option>Operator</option><option>Truck Driver</option></select>
+        <select id="dirtworksCrewCategory" required><option value="">Select category</option><option>Foreman</option><option>Operator</option><option>Truck Driver</option></select>
+        <p class="helper">Foremen with a linked sign-in can manage every Dirtworks area, including crew accounts. They do not receive BBB owner access.</p>
         <label for="dirtworksCrewCompany">Company</label>
         <select id="dirtworksCrewCompany" required><option value="">Select company</option><option>Dirtworks</option><option>Contractor</option></select>
         <label for="dirtworksCrewTruck">Truck number</label><select id="dirtworksCrewTruck"><option value="">No truck assigned</option></select>
@@ -710,10 +743,12 @@
         <select id="fiveStarCrewPosition" required>
           <option value="">Select a position</option>
           <option value="Owner">Owner</option>
+          <option value="Foreman">Foreman</option>
           <option value="Lawn Care">Lawn Care</option>
           <option value="SOD">SOD</option>
           <option value="Truck Driver">Truck Driver</option>
         </select>
+        <p class="helper">Foremen with a crew sign-in can manage every Five Star area, including crew accounts. Other positions use their assigned sections. No crew position grants BBB owner access.</p>
         <div id="fiveStarCrewCommentSection" class="hidden"><label for="fiveStarCrewComment">Comment</label><textarea id="fiveStarCrewComment" rows="3"></textarea></div>
         <div id="fiveStarCrewAccessSettings">
           <label class="check-row"><input id="fiveStarCrewAdminRequested" type="checkbox"> <span>Admin privileges</span></label>
@@ -923,6 +958,6 @@
   <script src="five-star-config.js"></script>
   <script src="dirtworks-config.js"></script>
   <script src="https://cdn.jsdelivr.net/npm/qrcode-generator@1.4.4/qrcode.js"></script>
-  <script src="app.js?v=20261124-portal-links"></script>
+  <script src="app.js?v=20261124-owner-foremen"></script>
 </body>
 </html>

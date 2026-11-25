@@ -58,7 +58,7 @@ The Five Star Admin login uses Supabase email and password, separate from Dirtwo
 
 Use the separate Five Star Supabase project; its browser configuration is separate from `dirtworks-config.js`.
 
-1. In the chosen Supabase project's **SQL Editor**, run `supabase/five_star_admin.sql`. This creates a separate Admin-access table with Row Level Security and permits only one Five Star Admin.
+1. In the chosen Supabase project's **SQL Editor**, run `supabase/five_star_admin.sql`. This creates the initial Admin-access table with Row Level Security. The owner/foreman migration below extends it to multiple explicitly authorized managers while preserving the original Admin.
 2. In **Authentication → Users**, add the Admin using a dedicated email address and a strong password. Confirm the user's email as part of setup if the dashboard offers that option. Do not share the password or any service-role key in chat or browser files.
 3. Copy that user's UUID from the Users list. In the SQL Editor, run the following query, replacing only the placeholder with that UUID:
 
@@ -101,6 +101,27 @@ Run `supabase/five_star_editable_pids.sql` after the property PID and load-detai
 ### Five Star crew profiles
 
 Run `supabase/five_star_crew.sql` in the Five Star project's SQL Editor after the Admin setup. The Admin privileges checkbox records an intended permission only and does not grant access; the Admin assigns section access separately on each crew profile.
+
+### BBB Logistics owner and company foremen
+
+Apply `supabase\five_star_owner_foremen.sql` in Five Star and `supabase\dirtworks_owner_foremen.sql` in Dirtworks after their existing crew sign-in migrations. These preserve existing company data and independently assigned managers. Reapply these migrations last if earlier crew/admin setup scripts are rerun.
+
+BBB Sign In uses email/password authentication in the Five Star project as the owner identity provider. An email address alone does not grant access: an administrator must explicitly add the verified Auth user UUID to `public.bbb_owners`. Do not allow public sign-up or browser writes to this table. The existing account password is unchanged.
+
+In each connected company, an administrator must populate `public.bbb_owner_accounts` with the central owner UUID and the corresponding local Auth user UUID, and explicitly grant that local user company management access. Five Star uses `five_star_admins`; Dirtworks requires both `dirtworks_foremen` and `dirtworks_property_admins`. Dirtworks can use a dedicated local account with a random, private password; the owner never needs that password.
+
+Deploy `supabase\functions\bbb-owner-access\index.ts` as `bbb-owner-access` in both projects with gateway JWT verification disabled. Set `BBB_OWNER_AUTH_URL` and `BBB_OWNER_AUTH_PUBLIC_KEY` to the central identity project's URL and public key. The function verifies the central user's identity and owner-table membership server-side, uses only the administrator-provisioned local mapping, records the access, and returns a separate company session. Company sign-out therefore does not sign the owner out of BBB. Never put service-role keys in browser configuration.
+
+Select **Foreman** in a Five Star crew profile's Position or a Dirtworks crew profile's Category, then create or link its sign-in. The database grants complete management of that company, including crew accounts. Five Star foremen use Crew Sign In; Dirtworks foremen created with username/PIN also use Crew Sign In and are routed to the management menu. Existing Dirtworks email-based foreman sign-ins still work. Ordinary crew cannot self-promote; removing the Foreman assignment or its linked sign-in revokes only the grants created by that assignment. No company role grants BBB owner access, and owner accounts cannot be attached to crew PIN logins.
+
+BBB Home returns the owner to company management; BBB Sign Out signs out of both the current company and the central owner session. Reloading requires sign-in again. Ground Breakers remains an unchanged, unconnected preview. Reports and other unfinished sections remain unavailable; this feature does not add online payments.
+
+Run the rollback-only authorization checks with:
+
+```powershell
+npx.cmd supabase db query --remote=FIVE_STAR_PROJECT_REF --yes --file supabase\tests\five_star_owner_foremen.sql
+npx.cmd supabase db query --remote=DIRTWORKS_PROJECT_REF --yes --file supabase\tests\dirtworks_owner_foremen.sql
+```
 
 ### Customer messages and quotes
 

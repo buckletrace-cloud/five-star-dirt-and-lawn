@@ -60,6 +60,11 @@ async function isPrivileged(admin: SupabaseClient, userId: string) {
   if (foreman.error || propertyAdmin.error) throw new Error("Could not check account privileges.");
   return Boolean(foreman.data || propertyAdmin.data);
 }
+async function isOwner(admin: SupabaseClient, userId: string) {
+  const { data, error } = await admin.from("bbb_owner_accounts").select("user_id").eq("user_id", userId).maybeSingle();
+  if (error) throw new Error("Could not check BBB owner account protection.");
+  return Boolean(data);
+}
 async function requireAdmin(request: Request, admin: SupabaseClient) {
   const token = request.headers.get("Authorization")?.replace(/^Bearer\s+/i, "");
   if (!token) return false;
@@ -88,7 +93,13 @@ async function signIn(body: Record<string, unknown>, admin: SupabaseClient) {
   const { data: account, error: accountError } = await admin.from("dirtworks_crew_accounts")
     .select("user_id").eq("crew_id", credentials.crew_id).maybeSingle();
   if (accountError) throw new Error("Could not check the linked crew account.");
-  if (!account || await isPrivileged(admin, account.user_id)) return reply({ error: "Username or PIN is incorrect." }, 401);
+  if (!account || await isOwner(admin, account.user_id)) return reply({ error: "Username or PIN is incorrect." }, 401);
+  const { data: profile, error: profileError } = await admin.from("dirtworks_crew")
+    .select("category").eq("id", credentials.crew_id).maybeSingle();
+  if (profileError || !profile) throw new Error("Could not check the crew position.");
+  if (profile.category !== "Foreman" && await isPrivileged(admin, account.user_id)) {
+    return reply({ error: "Username or PIN is incorrect." }, 401);
+  }
   const { data: user, error: userError } = await admin.auth.admin.getUserById(account.user_id);
   if (userError || !user.user?.email) throw new Error("Could not find the linked crew account.");
   const { data: link, error: linkError } = await admin.auth.admin.generateLink({ type: "magiclink", email: user.user.email });
@@ -103,7 +114,7 @@ async function signIn(body: Record<string, unknown>, admin: SupabaseClient) {
 async function adminAction(body: Record<string, unknown>, admin: SupabaseClient) {
   const crewId = String(body.crewId || "");
   if (!validId(crewId)) return reply({ error: "Invalid crew profile." }, 400);
-  const { data: profile, error: profileError } = await admin.from("dirtworks_crew").select("id").eq("id", crewId).maybeSingle();
+  const { data: profile, error: profileError } = await admin.from("dirtworks_crew").select("id,category").eq("id", crewId).maybeSingle();
   if (profileError) throw new Error("Could not check the crew profile.");
   if (!profile) return reply({ error: "Crew profile not found." }, 404);
   const { data: existing, error: existingError } = await admin.from("dirtworks_crew_credentials")
@@ -118,7 +129,10 @@ async function adminAction(body: Record<string, unknown>, admin: SupabaseClient)
   const { data: account, error: accountError } = await admin.from("dirtworks_crew_accounts")
     .select("user_id").eq("crew_id", crewId).maybeSingle();
   if (accountError) throw new Error("Could not check the linked crew account.");
-  if (account && await isPrivileged(admin, account.user_id)) return reply({ error: "An admin or foreman account cannot use a crew PIN. Link a separate crew account instead." }, 400);
+  if (account && (await isOwner(admin, account.user_id) ||
+      (profile.category !== "Foreman" && await isPrivileged(admin, account.user_id)))) {
+    return reply({ error: "This privileged account cannot use a crew PIN. Link a separate crew account instead." }, 400);
+  }
   const credentials = pin ? await hashPin(pin) : { salt: existing!.pin_salt, hash: existing!.pin_hash };
   let userId = account?.user_id;
   let created = false;

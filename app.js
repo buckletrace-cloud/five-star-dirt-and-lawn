@@ -9,6 +9,15 @@ let fiveStarClient = fiveStarConfigured
     auth: { storageKey: "five-star-auth", persistSession: false, autoRefreshToken: true, detectSessionInUrl: false }
   })
   : null;
+const bbbOwnerClient = fiveStarConfigured
+  ? window.supabase.createClient(fiveStarConfig.url, fiveStarConfig.anonKey, {
+    auth: { storageKey: "bbb-owner-auth", persistSession: false, autoRefreshToken: true, detectSessionInUrl: false }
+  })
+  : null;
+let bbbOwnerSignedIn = false;
+let bbbOwnerBusy = false;
+let bbbOwnerCleanupFailed = false;
+let bbbOwnerAuthEpoch = 0;
 const dirtworksConfig = window.DIRTWORKS_SUPABASE_CONFIG || {};
 const dirtworksUrl = String(dirtworksConfig.url || "").replace(/\/+$/, "").toLowerCase();
 const dirtworksSharesProject = Boolean(dirtworksUrl && [fiveStarConfig.url]
@@ -114,7 +123,7 @@ let fiveStarCrewViewEpoch = 0;
 let fiveStarCrewLoadSequence = 0;
 
 const $ = (id) => document.getElementById(id);
-const screens = ["companyScreen", "groundBreakersScreen", "groundBreakersCrewScreen", "groundBreakersCrewSectionScreen", "groundBreakersForemanScreen", "groundBreakersCrewManagementScreen", "groundBreakersWorkScreen", "groundBreakersSectionScreen", "dirtworksScreen", "dirtworksSignInScreen", "dirtworksCrewHomeScreen", "dirtworksCrewLogScreen", "dirtworksForemanScreen", "dirtworksForemanSectionScreen", "dirtworksLoadHistoryScreen", "dirtworksPropertiesScreen", "dirtworksEquipmentScreen", "dirtworksCrewScreen", "dirtworksResourcesScreen", "fiveStarScreen", "fiveStarContactScreen", "fiveStarInvoiceScreen", "fiveStarLoginScreen", "fiveStarAdminAuthScreen", "fiveStarCrewAuthScreen", "fiveStarAdminScreen", "fiveStarForemanScreen", "fiveStarResourcesScreen", "fiveStarInvoiceListScreen", "fiveStarInboxScreen", "fiveStarCrewScreen", "fiveStarLawnScreen", "fiveStarLoadScreen", "fiveStarLoadHistoryScreen", "fiveStarAddLoadScreen", "fiveStarTodayLoadsScreen", "fiveStarFinancialScreen"];
+const screens = ["companyScreen", "bbbOwnerAuthScreen", "bbbOwnerScreen", "groundBreakersScreen", "groundBreakersCrewScreen", "groundBreakersCrewSectionScreen", "groundBreakersForemanScreen", "groundBreakersCrewManagementScreen", "groundBreakersWorkScreen", "groundBreakersSectionScreen", "dirtworksScreen", "dirtworksSignInScreen", "dirtworksCrewHomeScreen", "dirtworksCrewLogScreen", "dirtworksForemanScreen", "dirtworksForemanSectionScreen", "dirtworksLoadHistoryScreen", "dirtworksPropertiesScreen", "dirtworksEquipmentScreen", "dirtworksCrewScreen", "dirtworksResourcesScreen", "fiveStarScreen", "fiveStarContactScreen", "fiveStarInvoiceScreen", "fiveStarLoginScreen", "fiveStarAdminAuthScreen", "fiveStarCrewAuthScreen", "fiveStarAdminScreen", "fiveStarForemanScreen", "fiveStarResourcesScreen", "fiveStarInvoiceListScreen", "fiveStarInboxScreen", "fiveStarCrewScreen", "fiveStarLawnScreen", "fiveStarLoadScreen", "fiveStarLoadHistoryScreen", "fiveStarAddLoadScreen", "fiveStarTodayLoadsScreen", "fiveStarFinancialScreen"];
 
 function makeId() {
   return typeof crypto !== "undefined" && crypto.randomUUID
@@ -123,9 +132,11 @@ function makeId() {
 }
 
 function showScreen(screenId) {
+  if (screenId !== "bbbOwnerAuthScreen") bbbOwnerAuthEpoch++;
   const page = screenId === "fiveStarScreen" ? "five-star"
     : screenId === "fiveStarCrewAuthScreen" ? "five-star-crew"
     : screenId === "dirtworksSignInScreen" ? `dirtworks-${dirtworksSignInRole.toLowerCase()}`
+    : screenId === "bbbOwnerAuthScreen" ? "bbb-owner"
     : "";
   const url = new URL(window.location.href);
   if (page) url.searchParams.set("page", page);
@@ -178,6 +189,8 @@ function showScreen(screenId) {
     fiveStarFinancialSequence++;
   }
   screens.forEach(id => $(id).classList.toggle("hidden", id !== screenId));
+  $("bbbOwnerSignIn").classList.toggle("hidden", screenId !== "companyScreen" || bbbOwnerSignedIn);
+  $("bbbOwnerSignOut").classList.toggle("hidden", !bbbOwnerSignedIn);
   $("fiveStarSignIn").classList.toggle("hidden", screenId !== "fiveStarScreen");
   $("fiveStarAlerts").classList.toggle("hidden", !fiveStarSignedIn ||
     !["fiveStarAdminScreen", "fiveStarForemanScreen", "fiveStarInboxScreen", "fiveStarResourcesScreen",
@@ -1654,6 +1667,156 @@ async function callFiveStarCrewAuth(body) {
   return result;
 }
 
+function setBbbOwnerBusy(busy) {
+  bbbOwnerBusy = busy;
+  ["homeButton", "bbbOwnerSignOut", "bbbOwnerAuthSubmit", "backFromBbbOwnerAuth"].forEach(id => $(id).disabled = busy);
+  document.querySelectorAll("[data-bbb-company]").forEach(button => button.disabled = busy);
+}
+
+async function verifyBbbOwner() {
+  const { data: sessionData, error: sessionError } = await bbbOwnerClient.auth.getSession();
+  if (sessionError || !sessionData.session) throw new Error("BBB owner sign-in has expired. Sign out and sign in again.");
+  const { data: identity, error: identityError } = await bbbOwnerClient.auth.getUser();
+  if (identityError || !identity.user) throw new Error("Could not verify the BBB owner account.");
+  const { data: owner, error: ownerError } = await bbbOwnerClient.from("bbb_owners")
+    .select("user_id").eq("user_id", identity.user.id).maybeSingle();
+  if (ownerError) {
+    console.error("Could not verify BBB owner permissions.", ownerError);
+    throw new Error("Could not verify owner access. Check the BBB account setup and connection.");
+  }
+  if (!owner) throw new Error("This account does not have BBB owner access.");
+  return sessionData.session;
+}
+
+$("bbbOwnerSignIn").addEventListener("click", () => {
+  $("bbbOwnerAuthForm").reset();
+  $("bbbOwnerAuthError").classList.add("hidden");
+  showScreen("bbbOwnerAuthScreen");
+  $("bbbOwnerEmail").focus();
+});
+$("backFromBbbOwnerAuth").addEventListener("click", () => {
+  if (bbbOwnerBusy) return;
+  $("bbbOwnerPassword").value = "";
+  showScreen("companyScreen");
+});
+$("bbbOwnerAuthForm").addEventListener("submit", async event => {
+  event.preventDefault();
+  if (bbbOwnerBusy || bbbOwnerCleanupFailed) return;
+  const epoch = bbbOwnerAuthEpoch;
+  let hasSession = false;
+  $("bbbOwnerAuthError").classList.add("hidden");
+  setBbbOwnerBusy(true);
+  try {
+    if (!bbbOwnerClient) throw new Error("BBB owner sign-in is not configured.");
+    const { data, error } = await bbbOwnerClient.auth.signInWithPassword({
+      email: $("bbbOwnerEmail").value.trim(), password: $("bbbOwnerPassword").value
+    });
+    if (error || !data.session) throw new Error("Sign-in failed. Check your email, password, and connection.");
+    hasSession = true;
+    await verifyBbbOwner();
+    if (epoch !== bbbOwnerAuthEpoch) return;
+    bbbOwnerSignedIn = true;
+    $("bbbOwnerStatus").textContent = "";
+    showScreen("bbbOwnerScreen");
+  } catch (error) {
+    console.error("BBB owner sign-in failed.", error);
+    if (epoch === bbbOwnerAuthEpoch) {
+      $("bbbOwnerAuthError").textContent = error.message || "BBB owner sign-in failed.";
+      $("bbbOwnerAuthError").classList.remove("hidden");
+    }
+  } finally {
+    $("bbbOwnerPassword").value = "";
+    if (hasSession && !bbbOwnerSignedIn) {
+      const { error } = await bbbOwnerClient.auth.signOut({ scope: "local" });
+      if (error) {
+        console.error("Could not clear the BBB owner session.", error);
+        bbbOwnerCleanupFailed = true;
+        showToast("Could not clear the BBB sign-in. Reload before trying again.");
+      }
+    }
+    setBbbOwnerBusy(false);
+    $("bbbOwnerAuthSubmit").disabled = bbbOwnerCleanupFailed;
+  }
+});
+document.querySelectorAll("[data-bbb-company]").forEach(button => {
+  button.addEventListener("click", async () => {
+    if (!bbbOwnerSignedIn || bbbOwnerBusy) return;
+    setBbbOwnerBusy(true);
+    $("bbbOwnerStatus").textContent = "Opening company management...";
+    let companySession = false;
+    try {
+      const ownerSession = await verifyBbbOwner();
+      const fiveStar = button.dataset.bbbCompany === "five-star";
+      const companyClient = fiveStar ? fiveStarClient : dirtworksClient;
+      const config = fiveStar ? fiveStarConfig : dirtworksConfig;
+      if (!companyClient) throw new Error("This company is not connected.");
+      const response = await fetch(`${config.url.replace(/\/+$/, "")}/functions/v1/bbb-owner-access`, {
+        method: "POST",
+        headers: { Authorization: `Bearer ${ownerSession.access_token}`, apikey: config.anonKey, "Content-Type": "application/json" },
+        body: "{}"
+      });
+      const result = await response.json();
+      if (!response.ok) throw new Error(result.error || "Could not open company owner management.");
+      if (!result.session?.access_token || !result.session?.refresh_token) throw new Error("Company owner access returned an incomplete session.");
+      if (fiveStar) {
+        const { data, error } = await fiveStarClient.auth.setSession({
+          access_token: result.session.access_token, refresh_token: result.session.refresh_token
+        });
+        if (error || !data.user) throw new Error("Could not establish Five Star owner access.");
+        companySession = true;
+        const { data: role, error: roleError } = await fiveStarClient.from("five_star_admins")
+          .select("user_id").eq("user_id", data.user.id).maybeSingle();
+        if (roleError || !role) throw new Error("Five Star owner management has not been authorized.");
+        fiveStarSignedIn = true;
+        showFiveStarMenu();
+      } else {
+        const { data, error } = await dirtworksClient.auth.setSession(result.session);
+        if (error || !data.user) throw new Error("Could not establish Dirtworks owner access.");
+        companySession = true;
+        const { data: role, error: roleError } = await dirtworksClient.from("dirtworks_foremen")
+          .select("user_id").eq("user_id", data.user.id).maybeSingle();
+        if (roleError || !role) throw new Error("Dirtworks owner management has not been authorized.");
+        dirtworksSignedIn = true;
+        dirtworksPreviewMode = false;
+        showDirtworksForeman();
+      }
+      $("bbbOwnerStatus").textContent = "";
+    } catch (error) {
+      console.error("Could not open BBB company management.", error);
+      $("bbbOwnerStatus").textContent = error.message || "Could not open company management.";
+      if (companySession) {
+        try {
+          if (button.dataset.bbbCompany === "five-star") await signOutFiveStar();
+          else {
+            const { error: signOutError } = await dirtworksClient.auth.signOut({ scope: "local" });
+            if (signOutError) throw signOutError;
+          }
+        } catch (cleanupError) {
+          console.error("Could not clear company owner access.", cleanupError);
+          showToast("Could not clear company access. Reload before trying again.");
+        }
+      }
+    } finally {
+      setBbbOwnerBusy(false);
+    }
+  });
+});
+$("bbbOwnerSignOut").addEventListener("click", async () => {
+  if (bbbOwnerBusy || !await returnToCompanyHome()) return;
+  setBbbOwnerBusy(true);
+  try {
+    const { error } = await bbbOwnerClient.auth.signOut({ scope: "local" });
+    if (error) throw error;
+    bbbOwnerSignedIn = false;
+    showScreen("companyScreen");
+  } catch (error) {
+    console.error("Could not sign out of BBB Logistics.", error);
+    showToast("Could not sign out of BBB Logistics. Check your connection and try again.");
+  } finally {
+    setBbbOwnerBusy(false);
+  }
+});
+
 document.querySelectorAll("[data-company]").forEach(button => {
   button.addEventListener("click", () => {
     if (button.dataset.company === "Ground Breakers Construction LLC") {
@@ -1864,7 +2027,10 @@ $("dirtworksForemanAuthForm").addEventListener("submit", async event => {
     if (epoch !== dirtworksAuthEpoch) return;
     dirtworksPreviewMode = false;
     $("dirtworksForemanPassword").value = "";
-    if (role === "Foreman") {
+    const { data: foreman, error: foremanError } = await dirtworksClient.from("dirtworks_foremen")
+      .select("user_id").eq("user_id", result.user.id).maybeSingle();
+    if (foremanError) throw new Error("Could not verify Dirtworks foreman permissions.");
+    if (role === "Foreman" || foreman) {
       dirtworksSignedIn = true;
       showDirtworksForeman();
     } else {
@@ -1978,7 +2144,7 @@ async function signOutDirtworks() {
   return true;
 }
 $("exitDirtworksForeman").addEventListener("click", async () => {
-  if (await signOutDirtworks()) showScreen("dirtworksScreen");
+  if (await signOutDirtworks()) showScreen(bbbOwnerSignedIn ? "bbbOwnerScreen" : "dirtworksScreen");
 });
 
 function showDirtworksCrewHome() {
@@ -2528,15 +2694,20 @@ $("fiveStarCrewAuthForm").addEventListener("submit", async event => {
     });
     if (!result?.session?.access_token || !result?.session?.refresh_token) throw new Error("Crew sign-in returned an incomplete session.");
     if (epoch !== fiveStarWorkerAuthEpoch) return;
-    const { error } = await fiveStarClient.auth.setSession(result.session);
-    if (error) throw error;
+    const { data: login, error } = await fiveStarClient.auth.setSession(result.session);
+    if (error || !login.user) throw error || new Error("Crew sign-in did not return an account.");
     hasSession = true;
     if (epoch !== fiveStarWorkerAuthEpoch) return;
     const { data: sections, error: sectionsError } = await fiveStarClient.rpc("five_star_my_sections");
     if (sectionsError || !Array.isArray(sections)) throw new Error("Could not load crew section permissions. Check the Five Star setup.");
     if (epoch !== fiveStarWorkerAuthEpoch) return;
+    const { data: manager, error: managerError } = await fiveStarClient.from("five_star_admins")
+      .select("user_id").eq("user_id", login.user.id).maybeSingle();
+    if (managerError) throw new Error("Could not verify Five Star foreman permissions.");
+    if (epoch !== fiveStarWorkerAuthEpoch) return;
     fiveStarWorkerSections = sections;
     fiveStarWorkerSignedIn = true;
+    fiveStarSignedIn = Boolean(manager);
     showFiveStarMenu();
   } catch (error) {
     console.error("Five Star crew sign-in failed.", error);
@@ -2546,7 +2717,7 @@ $("fiveStarCrewAuthForm").addEventListener("submit", async event => {
     }
   } finally {
     $("fiveStarCrewLoginPin").value = "";
-    if (hasSession && !fiveStarWorkerSignedIn) {
+    if (hasSession && !fiveStarWorkerSignedIn && !fiveStarSignedIn) {
       try {
         await signOutFiveStar();
       } catch (error) {
@@ -2559,7 +2730,7 @@ $("fiveStarCrewAuthForm").addEventListener("submit", async event => {
 });
 $("fiveStarAdminSignOut").addEventListener("click", async () => {
   try {
-    if (await signOutFiveStar()) showScreen("fiveStarScreen");
+    if (await signOutFiveStar()) showScreen(bbbOwnerSignedIn ? "bbbOwnerScreen" : "fiveStarScreen");
   } catch (error) {
     console.error("Could not sign out of Five Star.", error);
     showToast("Could not sign out of Five Star. Check your connection and try again.");
@@ -3086,7 +3257,7 @@ $("fiveStarCrewForm").addEventListener("submit", async event => {
     values.allowed_sections = [...document.querySelectorAll("[data-five-star-section]:checked")]
       .map(input => input.dataset.fiveStarSection);
   }
-  if (!values.last_name || !values.first_name || !["Owner", "Lawn Care", "SOD", "Truck Driver"].includes(values.position)) {
+  if (!values.last_name || !values.first_name || !["Owner", "Foreman", "Lawn Care", "SOD", "Truck Driver"].includes(values.position)) {
     showFiveStarFormError("fiveStarCrewFormError", "Enter a first and last name and select a position.");
     return;
   }
@@ -3454,32 +3625,35 @@ $("lawnWorkForm").addEventListener("submit", async event => {
 });
 async function returnToCompanyHome() {
   try {
+    if (bbbOwnerBusy) return false;
     if (dirtworksSaveBusy) {
       showToast("Wait for the Dirtworks save to finish.");
-      return;
+      return false;
     }
     if (!$("fiveStarCrewScreen").classList.contains("hidden")) {
       if ($("saveFiveStarCrew").disabled) {
         showToast("Wait for the current save to finish.");
-        return;
+        return false;
       }
       if (!$("fiveStarCrewForm").classList.contains("hidden") &&
-          !window.confirm("Discard the open crew profile and return Home?")) return;
+          !window.confirm("Discard the open crew profile and return Home?")) return false;
     }
     if (!$("fiveStarLawnScreen").classList.contains("hidden")) {
       if (lawnSaveInProgress()) {
         showToast("Wait for the current save to finish.");
-        return;
+        return false;
       }
       if ((lawnFormIsOpen("lawnPropertyForm") || lawnFormIsOpen("lawnWorkForm")) &&
-          !window.confirm("Discard the open form and return Home?")) return;
+          !window.confirm("Discard the open form and return Home?")) return false;
     }
-    if ((fiveStarSignedIn || fiveStarWorkerSignedIn) && !await signOutFiveStar()) return;
-    if (!await signOutDirtworks()) return;
-    showScreen("companyScreen");
+    if ((fiveStarSignedIn || fiveStarWorkerSignedIn) && !await signOutFiveStar()) return false;
+    if (!await signOutDirtworks()) return false;
+    showScreen(bbbOwnerSignedIn ? "bbbOwnerScreen" : "companyScreen");
+    return true;
   } catch (error) {
     console.error("Could not return home.", error);
     showToast("Could not sign out. Check your connection and try again.");
+    return false;
   }
 }
 $("homeButton").addEventListener("click", returnToCompanyHome);
@@ -4387,7 +4561,7 @@ $("dirtworksCrewForm").addEventListener("submit", event => {
     company: $("dirtworksCrewCompany").value, truck_id: $("dirtworksCrewTruck").value || null,
     equipment_item_id: $("dirtworksCrewEquipment").value || null
   };
-  if (!values.last_name || !values.first_name || !["Operator", "Truck Driver"].includes(values.category) ||
+  if (!values.last_name || !values.first_name ||   !["Foreman", "Operator", "Truck Driver"].includes(values.category) ||
       !["Dirtworks", "Contractor"].includes(values.company) ||
       (values.truck_id && !dirtworksTruckRows.some(truck => truck.id === values.truck_id)) ||
       (values.equipment_item_id && !dirtworksEquipmentRows.some(item => item.id === values.equipment_item_id))) {
@@ -4473,7 +4647,8 @@ $("shareFiveStarPortal").addEventListener("click", async () => {
 });
 
 const initialPage = new URL(window.location.href).searchParams.get("page");
-if (initialPage === "five-star") showScreen("fiveStarScreen");
+if (initialPage === "bbb-owner") showScreen("bbbOwnerAuthScreen");
+else if (initialPage === "five-star") showScreen("fiveStarScreen");
 else if (initialPage === "five-star-crew") $("fiveStarOpenCrewLogin").click();
 else if (initialPage === "dirtworks-crew" || initialPage === "dirtworks-foreman") {
   document.querySelector(`[data-dirtworks-role="${initialPage === "dirtworks-crew" ? "Crew" : "Foreman"}"]`).click();

@@ -3,3 +3,6 @@ verify_jwt = false
 
 [functions.dirtworks-crew-auth]
 verify_jwt = false
+
+[functions.bbb-owner-access]
+verify_jwt = false
