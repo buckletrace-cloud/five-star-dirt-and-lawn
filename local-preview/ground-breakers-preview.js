@@ -10,13 +10,18 @@
   const staffNotice = document.createElement("p");
   staffNotice.textContent = "LOCAL PREVIEW ONLY: fictional staff screens. You are not signed in.";
   staffPreview.append(staffNotice);
+  const sampleDriver = Object.freeze({ name: "Sample Driver A", truck: "Sample 01" });
+  let previewDriver = null;
   for (const [role, screen] of [["Foreman", "groundBreakersForemanScreen"], ["Truck Driver", "groundBreakersCrewScreen"]]) {
     const button = document.createElement("button");
     button.type = "button";
     button.className = "button button-secondary";
     button.dataset.groundPreviewRole = role;
     button.textContent = `Preview ${role}`;
-    button.addEventListener("click", () => showScreen(screen));
+    button.addEventListener("click", () => {
+      previewDriver = role === "Truck Driver" ? sampleDriver : null;
+      showScreen(screen);
+    });
     staffPreview.append(button);
   }
   get("groundBreakersLoginScreen").querySelector(".ground-login-panel").append(staffPreview);
@@ -36,7 +41,7 @@
 
   const driverScreen = get("groundBreakersCrewScreen");
   driverScreen.querySelector(".intro h2").textContent = "Ground Breakers Truck Driver";
-  driverScreen.querySelector(".intro p").textContent = "LOCAL PREVIEW ONLY: no one is signed in, and load workflows are not set up.";
+  driverScreen.querySelector(".intro p").textContent = "LOCAL PREVIEW ONLY: no one is signed in, and load submission is not set up.";
   const driverButtons = driverScreen.querySelectorAll("[data-ground-breakers-crew-section]");
   for (const [button, label] of [[driverButtons[0], "New Load"], [driverButtons[1], "Today's Loads"]]) {
     button.dataset.groundBreakersCrewSection = label;
@@ -85,7 +90,7 @@
       <div id="groundPropertiesList"></div>
       <label for="groundPropertyDestinations">Active destination preview</label>
       <select id="groundPropertyDestinations"></select>
-      <p class="helper">Only active properties appear in this fictional preview. Ground Breakers load-entry forms are not set up.</p>
+      <p class="helper">Only active properties appear in this fictional preview. Real Ground Breakers load submission is not set up.</p>
     </div>
     <form id="groundPropertyForm" class="panel hidden" autocomplete="off">
       <h3 id="groundPropertyHeading">Add property</h3>
@@ -112,6 +117,8 @@
     { id: 2, pid: "BUILD-0001", category: "Construction", status: "Inactive", owner: "Sample Owner B", phone: "(000) 555-0102", email: "", address: "Sample address B", notes: "" },
     { id: 3, pid: "EPA-000001", category: "EPA", status: "Not set", owner: "Sample Owner C", phone: "(000) 555-0103", email: "", address: "Sample address C", notes: "" }
   ];
+  const activeSampleProperties = () => sampleProperties.filter(property => property.status === "Active")
+    .sort((a, b) => a.pid.localeCompare(b.pid));
   let nextPropertyId = 4;
   let editingPropertyId = null;
   const propertyForm = get("groundPropertyForm");
@@ -144,8 +151,7 @@
         : '<p class="helper">No sample properties in this category.</p>'}</section>`;
     }).join("");
     const destinations = get("groundPropertyDestinations");
-    const activeProperties = sampleProperties.filter(property => property.status === "Active")
-      .sort((a, b) => a.pid.localeCompare(b.pid));
+    const activeProperties = activeSampleProperties();
     destinations.replaceChildren(new Option(activeProperties.length ? "Select a fictional active destination" : "No fictional active destinations", ""));
     activeProperties.forEach(property => destinations.add(new Option(`${property.pid} - ${property.address} (${property.category})`, String(property.id))));
     destinations.disabled = activeProperties.length === 0;
@@ -222,6 +228,85 @@
     }
     closePropertyEditor();
     renderProperties();
+  });
+
+  const newLoadStyle = document.createElement("style");
+  newLoadStyle.textContent = `
+    #groundNewLoadPreviewScreen .panel { max-width: 700px; margin: 0 auto; }
+    #groundNewLoadPreviewScreen input, #groundNewLoadPreviewScreen select, #groundNewLoadPreviewScreen button { box-sizing: border-box; max-width: 100%; min-width: 0; min-height: 48px; font-size: 16px; }
+    #groundNewLoadPreviewScreen input, #groundNewLoadPreviewScreen select { width: 100%; background: #171615; border-color: #80502c; color: #fff3e6; }
+    #groundNewLoadPreviewScreen .ground-load-stamp { display: flex; flex-direction: column; gap: 8px; }
+    #groundNewLoadPreviewScreen .ground-load-stamp button { width: 100%; }
+    #groundNewLoadPreviewScreen .ground-load-stamp + label { margin-top: 16px; }
+  `;
+  document.head.append(newLoadStyle);
+  const newLoadScreen = document.createElement("section");
+  newLoadScreen.id = "groundNewLoadPreviewScreen";
+  newLoadScreen.className = "screen ground-screen hidden";
+  newLoadScreen.innerHTML = `<div class="section-heading"><h2>New Load</h2>
+      <button id="groundNewLoadBack" class="button button-secondary" type="button">Back to Truck Driver</button></div>
+    <form id="groundNewLoadForm" class="panel" autocomplete="off">
+      <p class="ground-notice">LOCAL PREVIEW ONLY: no one is signed in. Driver and truck are fictional examples. Entries stay in this tab until reload; nothing is sent or saved.</p>
+      <label for="groundNewLoadDriver">Driver</label><input id="groundNewLoadDriver" readonly>
+      <label for="groundNewLoadTruck">Truck number</label><input id="groundNewLoadTruck" readonly>
+      <label for="groundNewLoadPid">Property PID</label><select id="groundNewLoadPid" aria-describedby="groundNewLoadPidStatus"></select>
+      <p id="groundNewLoadPidStatus" class="helper" role="status" aria-live="polite"></p>
+      <label for="groundNewLoadDate">Load date</label>
+      <div class="ground-load-stamp"><input id="groundNewLoadDate" type="date">
+        <button id="groundNewLoadToday" class="button button-secondary" type="button">Set to Today</button></div>
+      <label for="groundNewLoadPickup">Pickup date and time</label>
+      <div class="ground-load-stamp"><input id="groundNewLoadPickup" type="datetime-local">
+        <button id="groundNewLoadPickupNow" class="button button-secondary" type="button">Set pickup to Now</button></div>
+      <label for="groundNewLoadDropoff">Drop-off date and time</label>
+      <div class="ground-load-stamp"><input id="groundNewLoadDropoff" type="datetime-local">
+        <button id="groundNewLoadDropoffNow" class="button button-secondary" type="button">Set drop-off to Now</button></div>
+      <p class="helper">Pickup and drop-off timestamps are illustrative; how they relate to the load date has not been configured.</p>
+      <label for="groundNewLoadMaterial">Material</label>
+      <select id="groundNewLoadMaterial"><option value="">Select a fictional sample material</option>
+        <option>Sample material A</option><option>Sample material B</option><option>Sample material C</option></select>
+      <p class="helper">These materials are examples only; the Ground Breakers material list is not configured.</p>
+      <button class="button button-primary" type="submit" disabled>Submit Load - not set up</button>
+      <p id="groundNewLoadStatus" class="ground-notice" role="status">Real load submission is not available.</p>
+    </form>`;
+  get("groundBreakersCrewScreen").after(newLoadScreen);
+  screens.push("groundNewLoadPreviewScreen");
+  function refreshNewLoadPids() {
+    const select = get("groundNewLoadPid");
+    const previous = select.value;
+    const active = activeSampleProperties();
+    select.replaceChildren(new Option(active.length ? "Select an active sample PID" : "No active sample properties available", ""));
+    active.forEach(property => select.add(new Option(`${property.pid} - ${property.address} (${property.category})`, String(property.id))));
+    select.disabled = active.length === 0;
+    if (previous && active.some(property => String(property.id) === previous)) select.value = previous;
+    get("groundNewLoadPidStatus").textContent = previous && !select.value
+      ? "The previously selected sample property is no longer active. Select an active PID."
+      : active.length ? "Only active fictional properties are shown." : "No active fictional properties are available.";
+  }
+  driverButtons[0].addEventListener("click", event => {
+    event.stopImmediatePropagation();
+    if (!previewDriver) {
+      get("groundBreakersLoginScreen").querySelector(".ground-login-notice").textContent =
+        "Local sample driver context is unavailable. Select Preview Truck Driver; no real sign-in is configured.";
+      showScreen("groundBreakersLoginScreen");
+      return;
+    }
+    get("groundNewLoadDriver").value = previewDriver.name;
+    get("groundNewLoadTruck").value = previewDriver.truck;
+    refreshNewLoadPids();
+    showScreen("groundNewLoadPreviewScreen");
+  }, true);
+  get("groundNewLoadBack").addEventListener("click", () => showScreen("groundBreakersCrewScreen"));
+  get("groundNewLoadToday").addEventListener("click", () => { get("groundNewLoadDate").value = todayLocal(); });
+  const stampNow = id => {
+    const now = new Date();
+    get(id).value = new Date(now.getTime() - now.getTimezoneOffset() * 60000).toISOString().slice(0, 16);
+  };
+  get("groundNewLoadPickupNow").addEventListener("click", () => stampNow("groundNewLoadPickup"));
+  get("groundNewLoadDropoffNow").addEventListener("click", () => stampNow("groundNewLoadDropoff"));
+  get("groundNewLoadForm").addEventListener("submit", event => {
+    event.preventDefault();
+    refreshNewLoadPids();
+    get("groundNewLoadStatus").textContent = "No load was submitted. Real load submission is not set up.";
   });
 
   const historyStyle = document.createElement("style");
