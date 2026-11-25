@@ -2,6 +2,12 @@
 
 Dirtworks and Five Star use separate Supabase projects.
 
+## Local review demo
+
+Run `node local-preview\server.js` from the repository root and open `http://127.0.0.1:18742/`. Contact Us and the owner-area preview are review-only: they use fictional examples, discard form entries, and keep sample messages and customers in memory only until reload. The server blocks network connections and does not serve Supabase configuration or accept sign-in credentials. Do not enter real information.
+
+The demo is injected only by this loopback server and is not included in the live application. It is not a functional contact inbox or customer system and must not be deployed as one.
+
 When a browser tab remains open, switching apps or temporarily losing the connection does not intentionally sign out the user or clear the current entry. The app shows an offline message and does not submit forms while the device reports no connection; after reconnecting, review and submit them manually. Refreshing load choices preserves entered values, including after a failed refresh. Browser reloads, tab closure, or a phone discarding the page can still end the in-memory session and erase unsaved entries; the app is not an offline queue.
 
 ## Dirtworks foreman (separate setup)

@@ -1948,6 +1948,11 @@ $("bbbOwnerSignOut").addEventListener("click", async () => {
 
 document.querySelectorAll("[data-company]").forEach(button => {
   button.addEventListener("click", () => {
+    const fiveStarBubble = document.querySelector(".company-five-star-logo");
+    const isFiveStar = button.dataset.company === "Five Star Lawn Care";
+    fiveStarBubble.classList.toggle("is-selected", isFiveStar);
+    if (isFiveStar) fiveStarBubble.setAttribute("aria-description", "Last visited company");
+    else fiveStarBubble.removeAttribute("aria-description");
     if (button.dataset.company === "Ground Breakers Construction LLC") {
       showScreen("groundBreakersScreen");
       return;
@@ -1957,7 +1962,7 @@ document.querySelectorAll("[data-company]").forEach(button => {
       return;
     }
     if (button.dataset.company === "Five Star Lawn Care") {
-      $("fiveStarActionStatus").textContent = "Services We Offer is not set up yet.";
+      $("fiveStarActionStatus").textContent = "";
       showScreen("fiveStarScreen");
       return;
     }
@@ -3003,6 +3008,11 @@ document.querySelectorAll("[data-five-star-action]").forEach(button => {
     }
     if (button.dataset.fiveStarAction === "Message Mark" || button.dataset.fiveStarAction === "Get Quote") {
       openFiveStarContact(button.dataset.fiveStarAction === "Get Quote" ? "quote" : "message");
+      return;
+    }
+    if (button.dataset.fiveStarAction === "Services We Offer") {
+      const expanded = !$("fiveStarServices").classList.toggle("hidden");
+      button.setAttribute("aria-expanded", String(expanded));
       return;
     }
     $("fiveStarActionStatus").textContent = `${button.dataset.fiveStarAction} is not set up yet.`;

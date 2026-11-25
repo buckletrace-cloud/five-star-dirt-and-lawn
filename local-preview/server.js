@@ -1,0 +1,42 @@
+const http = require("node:http");
+const fs = require("node:fs/promises");
+const path = require("node:path");
+
+const root = path.resolve(__dirname, "..");
+const assets = new Map([
+  ["/index.html", "text/html; charset=utf-8"],
+  ["/styles.css", "text/css; charset=utf-8"],
+  ["/app.js", "text/javascript; charset=utf-8"],
+  ["/owner-dashboard.js", "text/javascript; charset=utf-8"],
+  ["/five-star-logo.png", "image/png"],
+  ["/bbb-logistics-header.png", "image/png"],
+  ["/bbb-page-background.jpg", "image/jpeg"]
+]);
+const csp = "default-src 'self'; connect-src 'none'; img-src 'self' data:; style-src 'self' 'unsafe-inline'; form-action 'none'; frame-src 'none'";
+
+http.createServer(async (req, res) => {
+  const pathname = new URL(req.url, "http://127.0.0.1").pathname;
+  const asset = pathname === "/" ? "/index.html" : pathname;
+  if (req.method !== "GET" || (!assets.has(asset) && asset !== "/__owner-preview.js")) {
+    res.writeHead(404, { "Content-Type": "text/plain", "Cache-Control": "no-store", "Content-Security-Policy": csp });
+    return res.end("Not found");
+  }
+  try {
+    let content = await fs.readFile(asset === "/__owner-preview.js"
+      ? path.join(__dirname, "owner-preview.js")
+      : path.join(root, asset.slice(1)));
+    if (asset === "/index.html") {
+      content = Buffer.from(content.toString("utf8").replace("</body>", '  <script src="/__owner-preview.js"></script>\n</body>'));
+    }
+    res.writeHead(200, {
+      "Content-Type": asset === "/__owner-preview.js" ? "text/javascript; charset=utf-8" : assets.get(asset),
+      "Cache-Control": "no-store",
+      "Content-Security-Policy": csp
+    });
+    res.end(content);
+  } catch (error) {
+    console.error("Could not serve local preview asset:", asset, error.message);
+    res.writeHead(500, { "Content-Type": "text/plain", "Cache-Control": "no-store", "Content-Security-Policy": csp });
+    res.end("Could not load preview asset");
+  }
+}).listen(18742, "127.0.0.1", () => console.log("Isolated BBB preview ready at http://127.0.0.1:18742/"));

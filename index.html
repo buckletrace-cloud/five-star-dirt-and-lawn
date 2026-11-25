@@ -5,16 +5,12 @@
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
   <meta name="theme-color" content="#111820">
   <title>BBB Logistics</title>
-  <link rel="stylesheet" href="styles.css?v=20261124-company-management">
+  <link rel="stylesheet" href="styles.css?v=20261124-bbb-clear-background">
 </head>
 <body>
   <header class="topbar">
-    <div>
-      <h1 class="brand-title">BBB Logistics</h1>
-    </div>
+    <h1 class="brand-title"><img src="bbb-logistics-header.png" alt="BBB Logistics"></h1>
     <div class="topbar-actions">
-      <button id="homeButton" class="button button-quiet" type="button">Home</button>
-      <button id="bbbOwnerSignIn" class="button button-quiet" type="button">Sign In</button>
       <button id="bbbOwnerSignOut" class="button button-secondary hidden" type="button">BBB Sign Out</button>
       <button id="fiveStarSignIn" class="button five-star-sign-in hidden" type="button">Sign In</button>
     </div>
@@ -31,19 +27,24 @@
     </div>
     <section id="companyScreen" class="screen">
       <div class="intro">
-        <h2>Welcome to BBB Logistics</h2>
         <p>Choose your company to continue.</p>
       </div>
       <div class="company-grid">
-        <button class="company-bubble company-five-star" type="button" data-company="Five Star Lawn Care" aria-label="Five Star Lawn Care">
-          <span>Five <span class="company-star" aria-hidden="true">★</span></span>
-          <span>Lawn Care</span>
+        <button class="company-bubble company-five-star company-five-star-logo" type="button" data-company="Five Star Lawn Care" aria-label="Five Star Lawn Care">
+          <img src="five-star-logo.png" alt="Five Star logo">
         </button>
         <button class="company-bubble company-dirtworks" type="button" data-company="Dirtworks">Dirtworks</button>
         <button class="company-bubble company-ground-breakers" type="button" data-company="Ground Breakers Construction LLC" aria-label="Ground Breakers Construction LLC">
           <span>Ground Breakers</span>
           <span>Construction</span>
           <span>LLC</span>
+        </button>
+        <button id="ebucklePreview" class="company-bubble company-ebuckle hidden" type="button" disabled title="E-Buckle is offline">
+          <svg class="ebuckle-mark" viewBox="0 0 100 48" aria-hidden="true" focusable="false">
+            <rect x="24" y="4" width="52" height="40" rx="9"></rect>
+            <path d="M2 24h22m52 0h22M40 14v20h20M40 24h16"></path>
+          </svg>
+          <span>E-Buckle</span>
         </button>
       </div>
     </section>
@@ -235,7 +236,7 @@
         <p id="dirtworksSignInStatus">Sign-in for Dirtworks is not set up yet.</p>
       </div>
       <form id="dirtworksForemanAuthForm" class="panel auth-panel hidden">
-        <p class="helper">Bookmark this page in your browser to return directly to sign-in.</p>
+        <p class="helper">Use your browser's menu to bookmark this sign-in page or add it to your home screen.</p>
         <div id="dirtworksEmailLogin">
           <label for="dirtworksForemanEmail">Email</label>
           <input id="dirtworksForemanEmail" type="email" autocomplete="username" required>
@@ -540,16 +541,31 @@
 
     <section id="fiveStarScreen" class="screen hidden">
       <div class="intro five-star-intro">
-        <h2>Five <span aria-label="Star">★</span> Lawn Care</h2>
         <p>Welcome to Five Star Lawn Care</p>
       </div>
       <div class="five-star-actions" aria-describedby="fiveStarActionStatus">
         <button class="five-star-action invoice-action" type="button" data-five-star-action="Pay Invoice">Pay Invoice</button>
         <button class="five-star-action message-action" type="button" data-five-star-action="Message Mark">Message Mark</button>
         <button class="five-star-action quote-action" type="button" data-five-star-action="Get Quote">Get Quote</button>
-        <button class="five-star-action services-action" type="button" data-five-star-action="Services We Offer">Services We Offer</button>
+        <div class="five-star-services-control">
+          <button class="five-star-action services-action" type="button" data-five-star-action="Services We Offer" aria-expanded="false" aria-controls="fiveStarServices">Services We Offer</button>
+          <section id="fiveStarServices" class="five-star-services hidden" aria-labelledby="fiveStarServicesHeading">
+            <p class="five-star-services-audience">Residential &amp; Commercial</p>
+            <h2 id="fiveStarServicesHeading">Premium Lawn Care Services</h2>
+            <ul class="five-star-services-list">
+              <li>General Lawn Care</li>
+              <li>Tree &amp; Shrub Trimming</li>
+              <li>Seed &amp; Fertilizer</li>
+              <li>Landscape &amp; Mulch</li>
+              <li>Irrigation Service</li>
+              <li>Leaf Removal</li>
+            </ul>
+            <button class="five-star-estimate" type="button" data-five-star-action="Get Quote">Get Quote</button>
+          </section>
+        </div>
       </div>
-      <p id="fiveStarActionStatus" class="helper five-star-note" aria-live="polite">Services We Offer is not set up yet.</p>
+      <p id="fiveStarActionStatus" class="helper five-star-note" aria-live="polite"></p>
+      <p class="five-star-social"><a href="https://www.facebook.com/profile.php?id=100090501493486" target="_blank" rel="noopener noreferrer">Visit us on Facebook <span>(opens in a new tab)</span></a></p>
       <button id="backFromFiveStar" class="button button-secondary company-back-button" type="button">Back to Companies</button>
     </section>
 
@@ -612,7 +628,7 @@
     <section id="fiveStarCrewAuthScreen" class="screen hidden">
       <div class="intro"><h2>Five Star Crew Sign In</h2></div>
       <form id="fiveStarCrewAuthForm" class="panel auth-panel">
-        <p class="helper">Bookmark this page in your browser to return directly to crew sign-in.</p>
+        <p class="helper">Use your browser's menu to bookmark this sign-in page or add it to your home screen.</p>
         <label for="fiveStarCrewLoginUsername">Username</label><input id="fiveStarCrewLoginUsername" type="text" autocomplete="username" required>
         <label for="fiveStarCrewLoginPin">Four-digit PIN</label><input id="fiveStarCrewLoginPin" type="password" inputmode="numeric" pattern="([0-9]{4}|[0-9]{6})" maxlength="6" autocomplete="current-password" required aria-describedby="fiveStarCrewLoginPinHelp">
         <p id="fiveStarCrewLoginPinHelp" class="helper">Existing six-digit PINs still work until reset.</p>
@@ -986,12 +1002,17 @@
 
   </main>
 
+  <footer class="owner-controls">
+    <button id="homeButton" class="button button-quiet" type="button">Home</button>
+    <button id="bbbOwnerSignIn" class="button button-quiet" type="button">Sign In</button>
+  </footer>
+
   <div id="toast" class="toast" role="status" aria-live="polite"></div>
   <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
   <script src="five-star-config.js"></script>
   <script src="dirtworks-config.js"></script>
   <script src="https://cdn.jsdelivr.net/npm/qrcode-generator@1.4.4/qrcode.js"></script>
-  <script src="app.js?v=20261124-owner-password-recovery"></script>
+  <script src="app.js?v=20261124-five-star-services-panel"></script>
   <script src="owner-dashboard.js?v=20261124-management-shortcuts"></script>
 </body>
 </html>
