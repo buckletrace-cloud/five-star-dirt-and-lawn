@@ -29,6 +29,13 @@
   const foremanMenu = get("groundBreakersForemanScreen").querySelector(".ground-breakers-menu");
   const dashboardStyle = document.createElement("style");
   dashboardStyle.textContent = `
+    #groundBreakersForemanScreen .ground-breakers-menu {
+      width: min(100%, 400px, max(220px, calc(100vh - 520px)));
+      width: min(100%, 400px, max(220px, calc(100dvh - 520px)));
+    }
+    #groundBreakersForemanScreen .ground-breakers-menu .ground-breakers-centered {
+      grid-column: auto; justify-self: stretch; width: auto;
+    }
     #groundDashboardPreviewScreen .ground-breakers-menu {
       width: min(100%, 400px, max(180px, calc(100vh - 460px)));
       width: min(100%, 400px, max(180px, calc(100dvh - 460px)));
