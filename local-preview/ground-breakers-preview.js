@@ -30,15 +30,15 @@
   const dashboardStyle = document.createElement("style");
   dashboardStyle.textContent = `
     #groundBreakersForemanScreen .ground-breakers-menu {
-      width: min(100%, 400px, max(220px, calc(100vh - 520px)));
-      width: min(100%, 400px, max(220px, calc(100dvh - 520px)));
+      width: min(100%, 440px, max(260px, calc(100vh - 500px)));
+      width: min(100%, 440px, max(260px, calc(100dvh - 500px)));
     }
     #groundBreakersForemanScreen .ground-breakers-menu .ground-breakers-centered {
       grid-column: auto; justify-self: stretch; width: auto;
     }
     #groundDashboardPreviewScreen .ground-breakers-menu {
-      width: min(100%, 400px, max(180px, calc(100vh - 460px)));
-      width: min(100%, 400px, max(180px, calc(100dvh - 460px)));
+      width: min(100%, 440px, max(220px, calc(100vh - 440px)));
+      width: min(100%, 440px, max(220px, calc(100dvh - 440px)));
     }`;
   document.head.append(dashboardStyle);
   const dashboardScreen = document.createElement("section");
