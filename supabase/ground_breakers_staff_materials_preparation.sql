@@ -1,0 +1,52 @@
+-- REVIEW ONLY: unapplied draft. Provision only explicitly verified Ground Breakers identities.
+begin;
+
+create table public.ground_breakers_staff_access (
+  user_id uuid primary key references auth.users(id) on delete cascade,
+  role text not null check (role in ('owner', 'foreman', 'admin', 'truck_driver')),
+  active boolean not null default false
+);
+alter table public.ground_breakers_staff_access enable row level security;
+revoke all on public.ground_breakers_staff_access from public, anon, authenticated;
+
+create function public.ground_breakers_staff_role()
+returns text language sql stable security definer set search_path = ''
+as $$
+  select role from public.ground_breakers_staff_access
+  where user_id = (select auth.uid()) and active = true;
+$$;
+revoke all on function public.ground_breakers_staff_role() from public, anon;
+grant execute on function public.ground_breakers_staff_role() to authenticated;
+
+create function public.ground_breakers_valid_material_name(value text)
+returns boolean language sql immutable strict set search_path = ''
+as $$
+  select value = btrim(value, U&'\0009\000A\000B\000C\000D\0020\00A0\1680\2000\2001\2002\2003\2004\2005\2006\2007\2008\2009\200A\2028\2029\202F\205F\3000\FEFF')
+    and value !~ '[[:cntrl:]]'
+    and coalesce((select sum(case when ascii(ch) > 65535 then 2 else 1 end)
+                  from regexp_split_to_table(value, '') as chars(ch)), 0) between 1 and 100;
+$$;
+revoke all on function public.ground_breakers_valid_material_name(text) from public, anon;
+grant execute on function public.ground_breakers_valid_material_name(text) to authenticated;
+
+create table public.ground_breakers_materials (
+  id uuid primary key default gen_random_uuid(),
+  name text not null check (public.ground_breakers_valid_material_name(name)),
+  created_at timestamptz not null default now()
+);
+create unique index ground_breakers_materials_name_unique
+  on public.ground_breakers_materials (lower(normalize(name, NFC)));
+alter table public.ground_breakers_materials enable row level security;
+revoke all on public.ground_breakers_materials from public, anon, authenticated;
+grant select on public.ground_breakers_materials to authenticated;
+grant insert (name) on public.ground_breakers_materials to authenticated;
+create policy ground_breakers_materials_read on public.ground_breakers_materials
+  for select to authenticated using (
+    (select public.ground_breakers_staff_role()) in ('owner', 'foreman', 'admin', 'truck_driver')
+  );
+create policy ground_breakers_materials_add on public.ground_breakers_materials
+  for insert to authenticated with check (
+    (select public.ground_breakers_staff_role()) in ('owner', 'foreman')
+  );
+
+commit;

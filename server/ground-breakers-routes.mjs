@@ -89,6 +89,18 @@ export async function handleGroundRoute(request, deps = {}) {
 export function createGroundHttpServer(deps = {}) {
   return createServer(async (req, res) => {
     try {
+      if (deps.enabled === true) {
+        if (typeof deps.authorizeIncoming !== "function") {
+          res.writeHead(503, { "Cache-Control": "no-store" }); return res.end();
+        }
+        let allowed;
+        try { allowed = await deps.authorizeIncoming(req); }
+        catch {
+          console.error("Ground Breakers gateway verification unavailable.");
+          res.writeHead(503, { "Cache-Control": "no-store" }); return res.end();
+        }
+        if (allowed !== true) { res.writeHead(403, { "Cache-Control": "no-store" }); return res.end(); }
+      }
       const url = new URL(req.url || "/", "http://localhost");
       if (url.origin !== "http://localhost") throw new Error("Invalid URL.");
       const options = { method: req.method, headers: req.headers };
