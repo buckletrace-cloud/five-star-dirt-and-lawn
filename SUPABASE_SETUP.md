@@ -234,7 +234,7 @@ Use the separate Five Star Supabase project; its browser configuration is separa
    values ('PASTE-ADMIN-USER-UUID-HERE'::uuid);
    ```
 
-   The table allows only one Admin. If an Admin is already assigned, the insert fails rather than replacing that person. Change an assignment deliberately in the SQL Editor if needed.
+   The initial Admin schema allows one Admin; the later owner/foreman migration supports multiple explicitly authorized managers. Do not change assignments without verifying the current schema and authority.
 4. Configure `five-star-config.js` with that project's URL and public publishable (or legacy anon) key. Open the app on HTTP/HTTPS, select **Five Star → Sign In → Admin Sign In**, and sign in with the dedicated email and password. Reloading the page signs this Admin out.
 
 This setup creates the login and Admin authorization only; it does not deploy the site or create the business tables below.
@@ -292,9 +292,11 @@ npx.cmd supabase db query --remote=DIRTWORKS_PROJECT_REF --yes --file supabase\t
 
 ### Customer messages and quotes
 
-After the Admin and crew scripts, run `supabase/five_star_customer_requests.sql` in the Five Star project's SQL Editor. Customers can submit messages and quote requests, and only the Five Star Admin can read them under Foreman in the Messages and Quotes screens. These forms do not send email or text notifications. They accept up to 250 words and are publicly accessible; deploy abuse protection such as rate limiting before exposing the site publicly.
+The checked-in `supabase/five_star_customer_requests.sql` describes the Five Star customer request schema. Customers can submit messages and quote requests; read and read-status access are restricted to users in `five_star_admins`, which may include explicitly authorized Five Star foremen and mapped owners. In-app unread counts refresh while signed in; there are no email or text notifications. The forms accept up to 250 words. **Do not apply or rerun this script in the live project without review and a separate change decision.** The previous version changed the crew position constraint and could reject or disable Foreman assignments; the review-branch fix leaves that constraint untouched.
 
-Re-run that script if it was applied before photo support was added. Quotes may include up to three JPEG, PNG or WebP photos of at most 2 MiB each. Photos are stored with the quote in the database, count toward database storage, and are visible only to the Five Star Admin.
+On November 25, 2026, the public site's served `app.js` was checked read-only: it sends messages and quotes directly to `five_star_customer_requests`; quote photos are base64 data URLs stored in its database JSONB `photos` column, not in a Storage bucket. Its browser form permits up to three JPEG, PNG or WebP photos of at most 2 MiB each. The checked-in SQL limits photo count and data URL shape but does not decode or verify image contents. The coordinator observed a separate private `Quote Photos` bucket and no `storage.objects` policies in the live Five Star project; this app code does not reference that bucket. Its other uses and contents were not examined. Do not change or delete it on this evidence.
+
+Live RLS policy metadata observed by the coordinator permits anonymous and authenticated INSERT with `WITH CHECK (true)` and restricts request reads and updates to members of `five_star_admins`. Effective grants, constraints, provider settings, quota, backups and end-to-end operation still need verification. The checked-in direct insert path has no application-level captcha or trusted gateway limiter; browser-only checks are bypassable. Establish and test non-bypassable abuse protection and content validation before claiming the public path is protected. Photos consume database capacity, and listing requests retrieves their photo data; monitor actual database usage and test backup/restore and large-inbox behavior in an authorized isolated environment. No live records were read or submitted during this assessment.
 
 Re-run the same script after adding read-status support. Admins can mark requests read or unread and use Create Customer to prefill a lawn-care profile; saving it requires review and an address.
 
