@@ -1,5 +1,7 @@
 (() => {
   if (location.protocol !== "http:" || location.hostname !== "127.0.0.1" || location.port !== "18742") return;
+  document.getElementById("bbbContactButton").classList.add("hidden");
+  document.getElementById("bbbInboxNav").classList.add("hidden");
   const form = document.getElementById("bbbOwnerAuthForm");
   ["bbbOwnerEmail", "bbbOwnerPassword", "bbbOwnerAuthSubmit", "bbbOwnerForgotPassword"]
     .forEach(id => document.getElementById(id).disabled = true);

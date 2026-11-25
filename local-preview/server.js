@@ -7,6 +7,7 @@ const assets = new Map([
   ["/index.html", "text/html; charset=utf-8"],
   ["/styles.css", "text/css; charset=utf-8"],
   ["/app.js", "text/javascript; charset=utf-8"],
+  ["/bbb-contact.js", "text/javascript; charset=utf-8"],
   ["/owner-dashboard.js", "text/javascript; charset=utf-8"],
   ["/five-star-logo.png", "image/png"],
   ["/bbb-logistics-header.png", "image/png"],

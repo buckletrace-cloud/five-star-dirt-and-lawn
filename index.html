@@ -9,6 +9,7 @@
 </head>
 <body>
   <header class="topbar">
+    <button id="bbbContactButton" class="button button-quiet bbb-contact-button hidden" type="button">Contact Us</button>
     <h1 class="brand-title"><img src="bbb-logistics-header.png" alt="BBB Logistics"></h1>
     <div class="topbar-actions">
       <button id="bbbOwnerSignOut" class="button button-secondary hidden" type="button">BBB Sign Out</button>
@@ -17,6 +18,7 @@
   </header>
 
   <main class="app-shell">
+    <p id="bbbContactConfirmation" class="bbb-contact-confirmation hidden" role="status" aria-live="polite"></p>
     <p id="connectionStatus" class="connection-status hidden" role="status" aria-live="polite"></p>
     <div id="fiveStarAlerts" class="five-star-alerts hidden">
       <nav class="five-star-alert-buttons" aria-label="Five Star inbox shortcuts">
@@ -84,6 +86,11 @@
 
     <section id="bbbOwnerScreen" class="screen hidden">
       <div class="intro"><h2>BBB Logistics Management</h2><p>Choose a company BBB Logistics supports and manages. Your BBB owner account has full access to each connected company.</p></div>
+      <nav id="bbbInboxNav" class="bbb-inbox-actions hidden" aria-label="BBB Logistics owner inbox">
+        <button id="bbbOpenInbox" class="button button-secondary" type="button">Messages <span id="bbbUnreadCount" class="bbb-unread-count hidden"></span></button>
+        <button id="bbbOpenCustomers" class="button button-secondary" type="button">Customers</button>
+      </nav>
+      <p id="bbbUnreadStatus" class="helper" role="status" aria-live="polite"></p>
       <div class="company-grid">
         <button class="company-bubble company-five-star" type="button" data-bbb-company="five-star" aria-label="Manage Five Star Lawn Care">
           <span>Five <span class="company-star" aria-hidden="true">★</span></span><span>Lawn Care</span>
@@ -95,6 +102,71 @@
       </div>
       <p class="helper">Ground Breakers remains a preview and is not connected to owner management.</p>
       <p id="bbbOwnerStatus" class="helper" role="status" aria-live="polite"></p>
+    </section>
+
+    <section id="bbbContactScreen" class="screen hidden">
+      <div class="section-heading"><h2>Contact Us</h2><button id="bbbContactBack" class="button button-secondary" type="button">Back</button></div>
+      <form id="bbbContactForm" class="panel">
+        <label for="bbbContactCompany">Company Name <span class="required-mark" aria-hidden="true">*</span></label>
+        <input id="bbbContactCompany" maxlength="200" required autocomplete="organization">
+        <label for="bbbContactName">Name <span class="required-mark" aria-hidden="true">*</span></label>
+        <input id="bbbContactName" maxlength="200" required autocomplete="name">
+        <label for="bbbContactPhone">Phone Number <span class="required-mark" aria-hidden="true">*</span></label>
+        <input id="bbbContactPhone" type="tel" inputmode="numeric" autocomplete="tel-national" placeholder="(000) 555-0100" required>
+        <label for="bbbContactEmail">Email <span class="required-mark" aria-hidden="true">*</span></label>
+        <input id="bbbContactEmail" type="email" maxlength="254" required autocomplete="email">
+        <label for="bbbContactSubject">Subject <span class="required-mark" aria-hidden="true">*</span></label>
+        <input id="bbbContactSubject" maxlength="200" required>
+        <label for="bbbContactMessage">Message (250 words maximum) <span class="required-mark" aria-hidden="true">*</span></label>
+        <textarea id="bbbContactMessage" rows="7" maxlength="10000" required aria-describedby="bbbContactWordCount"></textarea>
+        <p>Thank you for reaching out, I review my inbox several times a day and will be in touch with you as soon as I can.<br>-Trace B.</p>
+        <p id="bbbContactWordCount" class="helper" role="status">0 / 250 words</p>
+        <div id="bbbCaptchaWidget"></div>
+        <p id="bbbCaptchaStatus" class="helper" role="status" aria-live="polite"></p>
+        <button id="bbbCaptchaRetry" class="button button-secondary hidden" type="button">Try verification again</button>
+        <p id="bbbContactError" class="five-star-auth-error hidden" role="alert"></p>
+        <button id="bbbContactSubmit" type="submit" class="button button-primary" disabled>Submit</button>
+      </form>
+    </section>
+
+    <section id="bbbInboxScreen" class="screen hidden">
+      <div class="section-heading"><h2>Messages</h2><button id="bbbInboxBack" class="button button-secondary" type="button">Back to owner area</button></div>
+      <div class="panel">
+        <button id="bbbInboxRefresh" class="button button-secondary" type="button">Refresh</button>
+        <p id="bbbInboxStatus" class="helper" role="status" aria-live="polite"></p>
+        <div id="bbbInboxList"></div>
+      </div>
+    </section>
+    <section id="bbbMessageScreen" class="screen hidden">
+      <div class="section-heading"><h2>Message detail</h2><button id="bbbMessageBack" class="button button-secondary" type="button">Back to messages</button></div>
+      <div class="panel">
+        <div id="bbbMessageContent"></div>
+        <p id="bbbMessageStatus" class="helper" role="status" aria-live="polite"></p>
+        <div class="bbb-inbox-actions">
+          <button id="bbbMarkRead" class="button button-secondary" type="button">Mark read</button>
+          <button id="bbbCreateCustomer" class="button button-primary" type="button">Create Customer</button>
+        </div>
+      </div>
+    </section>
+    <section id="bbbCustomersScreen" class="screen hidden">
+      <div class="section-heading"><h2>Customers</h2><button id="bbbCustomersBack" class="button button-secondary" type="button">Back to owner area</button></div>
+      <div class="panel">
+        <button id="bbbCustomersRefresh" class="button button-secondary" type="button">Refresh</button>
+        <p id="bbbCustomersStatus" class="helper" role="status" aria-live="polite"></p>
+        <div id="bbbCustomersList"></div>
+      </div>
+    </section>
+    <section id="bbbCustomerConfirmScreen" class="screen hidden">
+      <div class="section-heading"><h2>Create Customer</h2><button id="bbbCustomerConfirmBack" class="button button-secondary" type="button">Back to message</button></div>
+      <form id="bbbCustomerForm" class="panel">
+        <p class="helper">Review these details from the message before creating the customer.</p>
+        <label for="bbbCustomerCompany">Company Name</label><input id="bbbCustomerCompany" readonly>
+        <label for="bbbCustomerName">Name</label><input id="bbbCustomerName" readonly>
+        <label for="bbbCustomerPhone">Phone Number</label><input id="bbbCustomerPhone" readonly>
+        <label for="bbbCustomerEmail">Email</label><input id="bbbCustomerEmail" readonly>
+        <p id="bbbCustomerFormStatus" class="helper" role="status" aria-live="polite"></p>
+        <button id="bbbCustomerSubmit" class="button button-primary" type="submit">Create Customer</button>
+      </form>
     </section>
 
     <section id="bbbCompanyDashboardScreen" class="screen hidden">
@@ -1014,5 +1086,7 @@
   <script src="https://cdn.jsdelivr.net/npm/qrcode-generator@1.4.4/qrcode.js"></script>
   <script src="app.js?v=20261124-five-star-services-panel"></script>
   <script src="owner-dashboard.js?v=20261124-management-shortcuts"></script>
+  <script src="bbb-contact-config.js"></script>
+  <script src="bbb-contact.js"></script>
 </body>
 </html>
