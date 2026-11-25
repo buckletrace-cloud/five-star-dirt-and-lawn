@@ -110,11 +110,14 @@
   const propertyStatuses = ["Active", "Inactive", "Not set"];
   const propertyStyle = document.createElement("style");
   propertyStyle.textContent = `
+    #groundPropertiesPreviewScreen .ground-property-menu { width: min(100%, 400px, max(260px, calc(100vh - 500px))); }
+    #groundPropertiesPreviewScreen .ground-property-menu { width: min(100%, 400px, max(260px, calc(100dvh - 500px))); }
     #groundPropertiesPreviewScreen .ground-property-category { margin: 20px 0; padding: 16px; border: 1px solid #80502c; border-radius: 9px; background: #26221f; }
     #groundPropertiesPreviewScreen .ground-property-category h3 { color: #ffb360; }
     #groundPropertiesPreviewScreen .ground-property-table { min-width: 640px; }
     #groundPropertiesPreviewScreen .ground-property-table th { background: #382b21; color: #ffb360; }
     #groundPropertiesPreviewScreen .ground-property-table td { color: #fff3e6; }
+    #groundPropertiesPreviewScreen #groundPidAdd { width: auto; min-width: 90px; margin: 0 0 16px; background: #238636; color: white; }
     #groundPropertiesPreviewScreen select, #groundPropertyForm select { background: #171615; border-color: #80502c; color: #fff3e6; }
     @media (max-width: 560px) {
       #groundPropertiesPreviewScreen .ground-property-table, #groundPropertiesPreviewScreen .ground-property-table tbody,
@@ -136,16 +139,41 @@
   propertyScreen.className = "screen ground-screen hidden";
   propertyScreen.innerHTML = `<div class="section-heading"><h2>Property Management</h2>
       <button id="groundPropertiesBack" class="button button-secondary" type="button">Back to Foreman</button></div>
-    <div class="panel">
-      <p class="ground-notice">LOCAL PREVIEW ONLY: use fictional information. Properties stay in memory until reload and are not sent or saved. No one is signed in.</p>
+    <p class="ground-notice">LOCAL PREVIEW ONLY: use fictional information. Properties stay in memory until reload and are not sent or saved. No one is signed in.</p>
+    <div id="groundPropertyMenu" class="home-role-grid ground-breakers-menu ground-property-menu">
+      <button id="groundPropertyPidBubble" class="home-role-button company-role-bubble ground-breakers-resources" type="button">PID</button>
+      <button id="groundPropertyAdd" class="home-role-button company-role-bubble ground-breakers-resources" type="button">Add Property</button>
+      <button id="groundPropertyView" class="home-role-button company-role-bubble ground-breakers-centered ground-breakers-resources" type="button">View Properties</button>
+    </div>
+    <div id="groundPropertyListPanel" class="panel hidden">
       <div class="section-heading"><h3>Properties</h3><button id="groundPropertiesRefresh" class="button button-secondary" type="button">Refresh</button></div>
-      <button id="groundPropertyAdd" class="button button-primary" type="button">+ Add Property</button>
       <p id="groundPropertiesStatus" class="ground-notice" role="status" aria-live="polite"></p>
       <div id="groundPropertiesList"></div>
       <label for="groundPropertyDestinations">Active destination preview</label>
       <select id="groundPropertyDestinations"></select>
       <p class="helper">Only active properties appear in this fictional preview. Real Ground Breakers load submission is not set up.</p>
     </div>
+    <div id="groundPidListPanel" class="panel hidden">
+      <button id="groundPidAdd" class="button button-primary" type="button">+ Add</button>
+      <h3>Sample PIDs</h3>
+      <p class="helper">Company details are fictional and stay only in this tab. Existing property PIDs without company details show Not set.</p>
+      <div id="groundPidList"></div>
+    </div>
+    <form id="groundPidForm" class="panel hidden" autocomplete="off">
+      <h3 id="groundPidFormTitle">Add sample PID</h3>
+      <p class="helper">Use fictional information only. Nothing is sent or saved beyond this tab.</p>
+      <label for="groundPidValue">PID</label><input id="groundPidValue" required aria-describedby="groundPidHelp">
+      <p id="groundPidHelp" class="helper">Enter 1-10 characters. Letters, numbers and other characters are allowed; PIDs are compared exactly.</p>
+      <label for="groundPidCompany">Company name</label><input id="groundPidCompany" required>
+      <label for="groundPidContact">Contact name</label><input id="groundPidContact">
+      <label for="groundPidPhone">Contact phone</label><input id="groundPidPhone" type="tel">
+      <label for="groundPidEmail">Contact email</label><input id="groundPidEmail" type="email">
+      <label for="groundPidComments">Comments</label><textarea id="groundPidComments" rows="3" aria-describedby="groundPidWords"></textarea>
+      <p id="groundPidWords" class="helper" role="status">0 / 250 words</p>
+      <p id="groundPidError" class="five-star-auth-error hidden" role="alert"></p>
+      <div class="crew-edit-actions"><button class="button button-primary" type="submit">Save sample</button>
+      <button id="groundPidCancel" class="button button-secondary" type="button">Cancel</button></div>
+    </form>
     <form id="groundPropertyForm" class="panel hidden" autocomplete="off">
       <h3 id="groundPropertyHeading">Add property</h3>
       <p class="helper">Use fictional details only. Changes are temporary and do not create a real property.</p>
@@ -171,19 +199,77 @@
     { id: 2, pid: "BUILD-0001", category: "Construction", status: "Inactive", owner: "Sample Owner B", phone: "(000) 555-0102", email: "", address: "Sample address B", notes: "" },
     { id: 3, pid: "EPA-000001", category: "EPA", status: "Not set", owner: "Sample Owner C", phone: "(000) 555-0103", email: "", address: "Sample address C", notes: "" }
   ];
+  const samplePids = sampleProperties.map(property => {
+    property.pidRecordId = property.id;
+    return { id: property.id, pid: property.pid, company: "", contact: "", phone: "", email: "", comments: "" };
+  });
+  let nextPidId = 4;
   const activeSampleProperties = () => sampleProperties.filter(property => property.status === "Active")
     .sort((a, b) => a.pid.localeCompare(b.pid));
   let nextPropertyId = 4;
   let editingPropertyId = null;
+  let editingPidId = null;
+  let propertyView = "menu";
+  let propertyEditorOrigin = "menu";
   const propertyForm = get("groundPropertyForm");
   const propertyPid = get("groundPropertyPid");
-  const pidSegmenter = typeof Intl.Segmenter === "function" ? new Intl.Segmenter(undefined, { granularity: "grapheme" }) : null;
-  function validatePropertyPid() {
-    const error = !pidSegmenter ? "This browser cannot validate PID length. Use a supported browser."
-      : [...pidSegmenter.segment(propertyPid.value)].length > 10 ? "Enter no more than 10 characters." : "";
-    propertyPid.setCustomValidity(error);
+  const pidForm = get("groundPidForm");
+  const pidValue = get("groundPidValue");
+  function showPropertyView(view) {
+    propertyView = view;
+    get("groundPropertyMenu").classList.toggle("hidden", view !== "menu");
+    get("groundPropertyListPanel").classList.toggle("hidden", view !== "list");
+    propertyForm.classList.toggle("hidden", view !== "editor");
+    get("groundPidListPanel").classList.toggle("hidden", view !== "pidList");
+    pidForm.classList.toggle("hidden", view !== "pidEditor");
+    get("groundPropertiesBack").textContent = view === "menu" ? "Back to Foreman"
+      : view === "editor" && propertyEditorOrigin === "list" ? "Back to Properties"
+      : view === "pidEditor" ? "Back to PIDs" : "Back to Property Management";
   }
+  const pidSegmenter = typeof Intl.Segmenter === "function" ? new Intl.Segmenter(undefined, { granularity: "grapheme" }) : null;
+  function validatePid(input) {
+    const error = !pidSegmenter ? "This browser cannot validate PID length. Use a supported browser."
+      : [...pidSegmenter.segment(input.value)].length > 10 ? "Enter no more than 10 characters." : "";
+    input.setCustomValidity(error);
+  }
+  const validatePropertyPid = () => validatePid(propertyPid);
   propertyPid.addEventListener("input", validatePropertyPid);
+  pidValue.addEventListener("input", () => validatePid(pidValue));
+  function validatePidComments() {
+    const comments = get("groundPidComments");
+    const count = countWords(comments.value);
+    get("groundPidWords").textContent = `${count} / 250 words`;
+    comments.setCustomValidity(count > 250 ? "Enter no more than 250 words." : "");
+  }
+  get("groundPidComments").addEventListener("input", validatePidComments);
+  function closePidEditor() {
+    pidForm.reset();
+    pidValue.setCustomValidity("");
+    get("groundPidComments").setCustomValidity("");
+    get("groundPidError").classList.add("hidden");
+    editingPidId = null;
+  }
+  function renderPidList() {
+    const rows = [...samplePids].sort((a, b) => a.pid.localeCompare(b.pid));
+    get("groundPidList").innerHTML = rows.length ? `<div class="lawn-table-wrap"><table class="report-table ground-property-table">
+      <thead><tr><th scope="col">PID</th><th scope="col">Company name</th><th scope="col">Actions</th></tr></thead>
+      <tbody>${rows.map(row => `<tr><td data-label="PID">${escapeHtml(row.pid)}</td><td data-label="Company name">${escapeHtml(row.company || "Not set")}</td>
+        <td><button class="button button-secondary" type="button" data-ground-pid-edit="${row.id}" aria-label="View or edit sample PID ${escapeHtml(row.pid)}">View / Edit</button></td></tr>`).join("")}</tbody>
+      </table></div>` : '<p class="helper">No sample PIDs yet.</p>';
+  }
+  function openPidEditor(record) {
+    closePidEditor();
+    editingPidId = record ? record.id : null;
+    get("groundPidFormTitle").textContent = record ? "View / Edit sample PID" : "Add sample PID";
+    for (const [id, key] of [["groundPidValue", "pid"], ["groundPidCompany", "company"], ["groundPidContact", "contact"],
+      ["groundPidPhone", "phone"], ["groundPidEmail", "email"], ["groundPidComments", "comments"]]) {
+      get(id).value = record ? record[key] : "";
+    }
+    validatePid(pidValue);
+    validatePidComments();
+    showPropertyView("pidEditor");
+    pidValue.focus();
+  }
   function closePropertyEditor() {
     propertyForm.reset();
     propertyPid.setCustomValidity("");
@@ -212,10 +298,7 @@
     get("groundPropertiesStatus").textContent = `${sampleProperties.length} fictional propert${sampleProperties.length === 1 ? "y" : "ies"}. Changes are not saved.`;
   }
   function openPropertyEditor(property) {
-    if (!propertyForm.classList.contains("hidden")) {
-      get("groundPropertiesStatus").textContent = "Finish or cancel the open sample property form first.";
-      return;
-    }
+    propertyEditorOrigin = property ? "list" : "menu";
     closePropertyEditor();
     editingPropertyId = property?.id ?? null;
     get("groundPropertyHeading").textContent = property ? "View / Edit sample property" : "Add sample property";
@@ -224,23 +307,90 @@
       ["groundPropertyAddress", "address"], ["groundPropertyNotes", "notes"]]) {
       get(id).value = property ? property[key] : id === "groundPropertyStatus" ? "Not set" : "";
     }
-    propertyForm.classList.remove("hidden");
+    showPropertyView("editor");
     validatePropertyPid();
     propertyPid.focus();
   }
   propertyBubble.addEventListener("click", () => {
     closePropertyEditor();
+    closePidEditor();
     renderProperties();
+    showPropertyView("menu");
     showScreen("groundPropertiesPreviewScreen");
   });
   get("groundPropertiesBack").addEventListener("click", () => {
-    if (!propertyForm.classList.contains("hidden") && !window.confirm("Discard the open sample property form?")) return;
-    closePropertyEditor();
-    showScreen("groundBreakersForemanScreen");
+    if (propertyView === "editor") {
+      if (!window.confirm("Discard the open sample property form?")) return;
+      closePropertyEditor();
+      showPropertyView(propertyEditorOrigin);
+    } else if (propertyView === "pidEditor") {
+      if (!window.confirm("Discard the open sample PID form?")) return;
+      closePidEditor();
+      showPropertyView("pidList");
+    } else if (propertyView === "list" || propertyView === "pidList") showPropertyView("menu");
+    else showScreen("groundBreakersForemanScreen");
   });
   get("groundPropertiesRefresh").addEventListener("click", renderProperties);
   get("groundPropertyAdd").addEventListener("click", () => openPropertyEditor(null));
-  get("groundPropertyCancel").addEventListener("click", closePropertyEditor);
+  get("groundPropertyView").addEventListener("click", () => {
+    renderProperties();
+    showPropertyView("list");
+  });
+  get("groundPropertyPidBubble").addEventListener("click", () => {
+    renderPidList();
+    showPropertyView("pidList");
+  });
+  get("groundPidAdd").addEventListener("click", () => openPidEditor(null));
+  get("groundPidCancel").addEventListener("click", () => {
+    closePidEditor();
+    showPropertyView("pidList");
+  });
+  get("groundPidList").addEventListener("click", event => {
+    const button = event.target.closest("[data-ground-pid-edit]");
+    if (!button) return;
+    const record = samplePids.find(item => item.id === Number(button.dataset.groundPidEdit));
+    if (record) openPidEditor(record);
+  });
+  pidForm.addEventListener("submit", event => {
+    event.preventDefault();
+    validatePid(pidValue);
+    validatePidComments();
+    if (!pidForm.reportValidity()) return;
+    const pid = pidValue.value;
+    const company = get("groundPidCompany").value.trim();
+    const error = get("groundPidError");
+    if (!company) {
+      error.textContent = "Enter a company name.";
+      error.classList.remove("hidden");
+      return;
+    }
+    if (samplePids.some(record => record.id !== editingPidId && record.pid === pid)) {
+      error.textContent = "That PID is already in use in this preview.";
+      error.classList.remove("hidden");
+      return;
+    }
+    const values = { pid, company, contact: get("groundPidContact").value.trim(), phone: get("groundPidPhone").value.trim(),
+      email: get("groundPidEmail").value.trim(), comments: get("groundPidComments").value.trim() };
+    if (editingPidId === null) samplePids.push({ id: nextPidId++, ...values });
+    else {
+      const record = samplePids.find(item => item.id === editingPidId);
+      if (!record) {
+        error.textContent = "This sample PID is no longer available. Return to the list and try again.";
+        error.classList.remove("hidden");
+        return;
+      }
+      Object.assign(record, values);
+      sampleProperties.filter(property => property.pidRecordId === record.id).forEach(property => { property.pid = pid; });
+    }
+    closePidEditor();
+    renderPidList();
+    renderProperties();
+    showPropertyView("pidList");
+  });
+  get("groundPropertyCancel").addEventListener("click", () => {
+    closePropertyEditor();
+    showPropertyView(propertyEditorOrigin);
+  });
   get("groundPropertiesList").addEventListener("click", event => {
     const button = event.target.closest("[data-ground-property-edit]");
     if (!button) return;
@@ -270,18 +420,29 @@
     }
     const values = { pid, category, status, owner, phone, address,
       email: get("groundPropertyEmail").value.trim(), notes: get("groundPropertyNotes").value.trim() };
-    if (editingPropertyId === null) sampleProperties.push({ id: nextPropertyId++, ...values });
-    else {
-      const property = sampleProperties.find(item => item.id === editingPropertyId);
+    let property = null;
+    if (editingPropertyId !== null) {
+      property = sampleProperties.find(item => item.id === editingPropertyId);
       if (!property) {
         error.textContent = "This sample property is no longer available. Refresh and try again.";
         error.classList.remove("hidden");
         return;
       }
-      Object.assign(property, values);
     }
+    let pidRecord = samplePids.find(record => record.pid === pid);
+    if (!pidRecord && property) {
+      pidRecord = samplePids.find(record => record.id === property.pidRecordId);
+      if (pidRecord) pidRecord.pid = pid;
+    }
+    if (!pidRecord) {
+      pidRecord = { id: nextPidId++, pid, company: "", contact: "", phone: "", email: "", comments: "" };
+      samplePids.push(pidRecord);
+    }
+    if (property) Object.assign(property, values, { pidRecordId: pidRecord.id });
+    else sampleProperties.push({ id: nextPropertyId++, ...values, pidRecordId: pidRecord.id });
     closePropertyEditor();
     renderProperties();
+    showPropertyView("list");
   });
 
   const newLoadStyle = document.createElement("style");
