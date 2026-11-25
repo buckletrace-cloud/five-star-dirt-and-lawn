@@ -57,6 +57,7 @@
     button.classList.remove("ground-breakers-centered");
     dashboardMenu.append(button);
     button.addEventListener("click", () => {
+      if (name === "Resources" || name === "Reports") return;
       dashboardChildOpen = true;
       get(name === "Work" ? "backFromGroundBreakersWork" : "backToGroundBreakersForeman").textContent = "Back to Dashboard";
     }, true);
@@ -75,6 +76,73 @@
     }, true);
   }
   get("groundDashboardBack").addEventListener("click", () => showScreen("groundBreakersForemanScreen"));
+
+  const sampleMaterials = ["Sample material A", "Sample material B", "Sample material C"];
+  const resourcesStyle = document.createElement("style");
+  resourcesStyle.textContent = `
+    #groundResourcesPreviewScreen .ground-material-box { max-width: 700px; margin: 0 auto; padding: 16px; border: 1px solid #80502c; border-radius: 9px; background: #26221f; }
+    #groundResourcesPreviewScreen h3 { color: #ffb360; }
+    #groundResourcesPreviewScreen input, #groundResourcesPreviewScreen button { box-sizing: border-box; max-width: 100%; min-width: 0; min-height: 48px; font-size: 16px; }
+    #groundResourcesPreviewScreen input { width: 100%; background: #171615; border-color: #80502c; color: #fff3e6; }
+    #groundResourcesPreviewScreen .ground-material-list { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 180px), 1fr)); gap: 10px; padding: 0; list-style: none; }
+    #groundResourcesPreviewScreen .ground-material-list li { padding: 12px; border: 1px solid #80502c; border-radius: 6px; overflow-wrap: anywhere; }`;
+  document.head.append(resourcesStyle);
+  const resourcesScreen = document.createElement("section");
+  resourcesScreen.id = "groundResourcesPreviewScreen";
+  resourcesScreen.className = "screen ground-screen hidden";
+  resourcesScreen.innerHTML = `<div class="section-heading"><h2>Resources</h2>
+      <button id="groundResourcesBack" class="button button-secondary" type="button">Back to Dashboard</button></div>
+    <p class="ground-notice">LOCAL PREVIEW ONLY: use fictional material names. Samples stay in this tab until reload; nothing is sent or saved to a server.</p>
+    <div class="ground-material-box"><h3>Material</h3>
+      <form id="groundMaterialForm" novalidate>
+        <label for="groundMaterialName">Fictional material name</label>
+        <input id="groundMaterialName" type="text" maxlength="100" autocomplete="off" required aria-describedby="groundMaterialStatus">
+        <button class="button button-primary" type="submit">Add</button>
+      </form>
+      <p id="groundMaterialStatus" class="ground-notice" role="status" aria-live="polite"></p>
+      <ul id="groundMaterialList" class="ground-material-list" aria-label="Fictional materials"></ul>
+    </div>`;
+  dashboardScreen.after(resourcesScreen);
+  screens.push("groundResourcesPreviewScreen");
+  function renderSampleMaterials() {
+    const list = get("groundMaterialList");
+    list.replaceChildren();
+    for (const material of sampleMaterials) {
+      const item = document.createElement("li");
+      item.textContent = material;
+      list.append(item);
+    }
+    if (!sampleMaterials.length) {
+      const item = document.createElement("li");
+      item.textContent = "No fictional materials yet.";
+      list.append(item);
+    }
+  }
+  dashboardMenu.querySelector('[data-ground-breakers-section="Resources"]').addEventListener("click", event => {
+    event.stopImmediatePropagation();
+    renderSampleMaterials();
+    showScreen("groundResourcesPreviewScreen");
+  }, true);
+  get("groundResourcesBack").addEventListener("click", () => showScreen("groundDashboardPreviewScreen"));
+  get("groundMaterialForm").addEventListener("submit", event => {
+    event.preventDefault();
+    const input = get("groundMaterialName");
+    const name = input.value.trim();
+    const status = get("groundMaterialStatus");
+    if (!name || name.length > 100 || /[\u0000-\u001f\u007f]/.test(name)) {
+      status.textContent = "Enter a fictional material name of up to 100 characters without control characters.";
+      return;
+    }
+    const key = name.normalize("NFC").toLowerCase();
+    if (sampleMaterials.some(material => material.normalize("NFC").toLowerCase() === key)) {
+      status.textContent = "That fictional material is already listed.";
+      return;
+    }
+    sampleMaterials.push(name);
+    input.value = "";
+    renderSampleMaterials();
+    status.textContent = "Fictional material added in this tab only.";
+  });
 
   const crewPosition = document.createElement("div");
   crewPosition.innerHTML = `<label for="groundBreakersCrewPosition">Position</label>
@@ -533,9 +601,8 @@
         <button id="groundNewLoadDropoffNow" class="button button-secondary" type="button">Set drop-off to Now</button></div>
       <p class="helper">Pickup and drop-off timestamps are illustrative; how they relate to the load date has not been configured.</p>
       <label for="groundNewLoadMaterial">Material</label>
-      <select id="groundNewLoadMaterial" required><option value="">Select a fictional sample material</option>
-        <option>Sample material A</option><option>Sample material B</option><option>Sample material C</option></select>
-      <p class="helper">These materials are examples only; the Ground Breakers material list is not configured.</p>
+      <select id="groundNewLoadMaterial" required aria-describedby="groundNewLoadMaterialStatus"></select>
+      <p id="groundNewLoadMaterialStatus" class="helper" role="status" aria-live="polite"></p>
       <button class="button button-primary" type="submit">Submit sample load</button>
       <p id="groundNewLoadStatus" class="ground-notice" role="status">Real load submission is not available.</p>
     </form>`;
@@ -554,6 +621,17 @@
       ? "The previously selected sample property is no longer active. Select an active PID."
       : active.length ? "Only active fictional properties are shown." : "No active fictional properties are available.";
   }
+  function refreshNewLoadMaterials() {
+    const select = get("groundNewLoadMaterial");
+    const previous = select.value;
+    select.replaceChildren(new Option(sampleMaterials.length ? "Select a fictional sample material" : "No fictional materials available", ""));
+    sampleMaterials.forEach(material => select.add(new Option(material, material)));
+    select.disabled = sampleMaterials.length === 0;
+    if (sampleMaterials.includes(previous)) select.value = previous;
+    get("groundNewLoadMaterialStatus").textContent = sampleMaterials.length
+      ? "Fictional choices are managed under Resources and disappear on reload."
+      : "No fictional materials are available. Add one under Resources.";
+  }
   driverButtons[0].addEventListener("click", event => {
     event.stopImmediatePropagation();
     if (!previewDriver) {
@@ -566,6 +644,7 @@
     get("groundNewLoadTruck").value = previewDriver.truck;
     driverNotice.textContent = "";
     refreshNewLoadPids();
+    refreshNewLoadMaterials();
     showScreen("groundNewLoadPreviewScreen");
   }, true);
   get("groundNewLoadBack").addEventListener("click", () => showScreen("groundBreakersCrewScreen"));
@@ -583,6 +662,10 @@
     const property = activeSampleProperties().find(item => String(item.id) === get("groundNewLoadPid").value);
     if (!previewDriver || !property) {
       get("groundNewLoadStatus").textContent = "No sample load added. Select an active sample PID and use the fictional driver preview.";
+      return;
+    }
+    if (!sampleMaterials.includes(get("groundNewLoadMaterial").value)) {
+      get("groundNewLoadStatus").textContent = "No sample load added. Select a current fictional material from Resources.";
       return;
     }
     if (!form.reportValidity()) {
