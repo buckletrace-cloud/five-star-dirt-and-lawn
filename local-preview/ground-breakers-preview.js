@@ -47,6 +47,150 @@
     "LOCAL PREVIEW ONLY: this load workflow is not set up. No load data is available or saved.";
   get("backToGroundBreakersCrew").textContent = "Back to Truck Driver";
 
+  const historyStyle = document.createElement("style");
+  historyStyle.textContent = `
+    #groundHistoryPreviewScreen .ground-history-group { margin-top: 20px; padding: 16px; border: 1px solid #80502c; border-radius: 9px; background: #26221f; }
+    #groundHistoryPreviewScreen .ground-history-group h3, #groundHistoryPreviewScreen .ground-history-group h4 { color: #ffb360; }
+    #groundHistoryPreviewScreen .ground-history-table { min-width: 640px; }
+    #groundHistoryPreviewScreen .ground-history-table th { background: #382b21; color: #ffb360; }
+    #groundHistoryPreviewScreen .ground-history-table td { color: #fff3e6; }
+    @media screen and (max-width: 560px) {
+      #groundHistoryPreviewScreen .ground-history-table, #groundHistoryPreviewScreen .ground-history-table tbody,
+      #groundHistoryPreviewScreen .ground-history-table tr, #groundHistoryPreviewScreen .ground-history-table td { display: block; min-width: 0; }
+      #groundHistoryPreviewScreen .ground-history-table thead { display: none; }
+      #groundHistoryPreviewScreen .ground-history-table tr { margin-bottom: 10px; border: 1px solid #80502c; }
+      #groundHistoryPreviewScreen .ground-history-table td { border: 0; padding: 5px 8px; overflow-wrap: anywhere; }
+      #groundHistoryPreviewScreen .ground-history-table td::before { content: attr(data-label) ": "; color: #ffb360; font-weight: bold; }
+    }
+    @media print {
+      body.printing-ground-history { background: white !important; }
+      body.printing-ground-history > :not(.app-shell), body.printing-ground-history .app-shell > :not(#groundHistoryPreviewScreen),
+      body.printing-ground-history #groundHistoryPreviewScreen > :not(#groundHistoryPrint) { display: none !important; }
+      body.printing-ground-history::before, body.printing-ground-history::after { display: none !important; }
+      body.printing-ground-history * { visibility: hidden !important; }
+      body.printing-ground-history #groundHistoryPrint, body.printing-ground-history #groundHistoryPrint * { visibility: visible !important; }
+      body.printing-ground-history #groundHistoryPrint { display: block !important; position: absolute; inset: 0 auto auto 0; width: 100%; background: white; color: black; }
+      body.printing-ground-history #groundHistoryPrint .lawn-table-wrap { overflow: visible; }
+      body.printing-ground-history #groundHistoryPrint table { width: 100%; min-width: 0; table-layout: fixed; border-collapse: collapse; background: white; color: black; }
+      body.printing-ground-history #groundHistoryPrint th, body.printing-ground-history #groundHistoryPrint td { border: 1px solid #777; padding: 4px; font-size: 9px; overflow-wrap: anywhere; color: black; }
+      body.printing-ground-history #groundHistoryPrint th { background: #ddd; }
+      body.printing-ground-history #groundHistoryPrint thead { display: table-header-group; }
+      body.printing-ground-history #groundHistoryPrint tr { break-inside: avoid; page-break-inside: avoid; }
+    }`;
+  document.head.append(historyStyle);
+  const historyBubble = document.createElement("button");
+  historyBubble.type = "button";
+  historyBubble.className = "home-role-button company-role-bubble ground-breakers-centered ground-breakers-work";
+  historyBubble.textContent = "Load History";
+  get("groundBreakersForemanScreen").querySelector(".ground-breakers-menu").append(historyBubble);
+  const historyScreen = document.createElement("section");
+  historyScreen.id = "groundHistoryPreviewScreen";
+  historyScreen.className = "screen ground-screen hidden";
+  historyScreen.innerHTML = `<div class="section-heading"><h2>Load History</h2>
+      <button id="groundHistoryBack" class="button button-secondary" type="button">Back to Foreman</button></div>
+    <div class="panel">
+      <p class="ground-notice">LOCAL PREVIEW ONLY: all drivers, PIDs and loads shown are fictional samples. No company data is connected or saved.</p>
+      <label for="groundHistoryDate">Pickup date</label><input id="groundHistoryDate" type="date" required>
+      <div class="crew-edit-actions"><button id="groundHistoryRefresh" class="button button-secondary" type="button">Refresh</button></div>
+      <p class="helper">Groups include each load under its pickup and drop-off PID. Print / Save as PDF opens your browser's print dialog for one driver and PID.</p>
+      <p id="groundHistoryStatus" class="ground-notice" role="status" aria-live="polite"></p>
+      <div id="groundHistoryList"></div>
+    </div><div id="groundHistoryPrint" class="hidden"></div>`;
+  get("groundBreakersForemanScreen").after(historyScreen);
+  screens.push("groundHistoryPreviewScreen");
+
+  const previousDate = new Date();
+  previousDate.setDate(previousDate.getDate() - 1);
+  const localDate = date => {
+    const local = new Date(date.getTime() - date.getTimezoneOffset() * 60000);
+    return local.toISOString().slice(0, 10);
+  };
+  const sampleToday = todayLocal();
+  const sampleYesterday = localDate(previousDate);
+  const sampleLoads = [
+    { day: sampleToday, driverId: "a", driver: "Sample Driver A", truck: "Sample 01", pickup: "000101", pickupTime: "08:00", dropoff: "000102", dropoffTime: "08:45", material: "Sample material A" },
+    { day: sampleToday, driverId: "a", driver: "Sample Driver A", truck: "Sample 01", pickup: "000101", pickupTime: "10:00", dropoff: "000101", dropoffTime: "10:30", material: "Sample material B" },
+    { day: sampleToday, driverId: "b", driver: "Sample Driver B", truck: "Sample 02", pickup: "000101", pickupTime: "09:00", dropoff: "000103", dropoffTime: "09:40", material: "Sample material C" },
+    { day: sampleYesterday, driverId: "b", driver: "Sample Driver B", truck: "Sample 02", pickup: "000104", pickupTime: "11:00", dropoff: "000105", dropoffTime: "11:45", material: "Sample material D" }
+  ];
+  let historyDate = "";
+  let historyGroups = [];
+  function historyTable(rows) {
+    return `<div class="lawn-table-wrap"><table class="report-table ground-history-table">
+      <thead><tr><th scope="col">Truck</th><th scope="col">Pickup PID</th><th scope="col">Pickup time</th><th scope="col">Drop-off PID</th><th scope="col">Drop-off time</th><th scope="col">Material</th></tr></thead>
+      <tbody>${rows.map(row => `<tr><td data-label="Truck">${escapeHtml(row.truck)}</td><td data-label="Pickup PID">${escapeHtml(row.pickup)}</td><td data-label="Pickup time">${escapeHtml(row.pickupTime)}</td><td data-label="Drop-off PID">${escapeHtml(row.dropoff)}</td><td data-label="Drop-off time">${escapeHtml(row.dropoffTime)}</td><td data-label="Material">${escapeHtml(row.material)}</td></tr>`).join("")}</tbody>
+      </table></div>`;
+  }
+  function refreshHistory() {
+    const dateInput = get("groundHistoryDate");
+    const day = dateInput.value;
+    const status = get("groundHistoryStatus");
+    const list = get("groundHistoryList");
+    historyDate = "";
+    historyGroups = [];
+    list.replaceChildren();
+    if (!day || !dateInput.validity.valid) {
+      status.textContent = "Select a valid pickup date, then refresh.";
+      return;
+    }
+    const rows = sampleLoads.filter(load => load.day === day);
+    const drivers = new Map();
+    for (const row of rows) {
+      if (!drivers.has(row.driverId)) drivers.set(row.driverId, { name: row.driver, pids: new Map() });
+      const driver = drivers.get(row.driverId);
+      for (const pid of new Set([row.pickup, row.dropoff])) {
+        if (!driver.pids.has(pid)) driver.pids.set(pid, []);
+        driver.pids.get(pid).push(row);
+      }
+    }
+    historyGroups = [...drivers.values()].sort((a, b) => a.name.localeCompare(b.name)).flatMap(driver =>
+      [...driver.pids.entries()].sort((a, b) => a[0].localeCompare(b[0])).map(([pid, groupRows]) =>
+        ({ driver: driver.name, pid, rows: groupRows })));
+    historyDate = day;
+    status.textContent = rows.length
+      ? `${rows.length} fictional load${rows.length === 1 ? "" : "s"} by ${drivers.size} sample driver${drivers.size === 1 ? "" : "s"} on ${formatDisplayDate(day)}.`
+      : `No fictional sample loads for ${formatDisplayDate(day)}.`;
+    list.innerHTML = historyGroups.map((group, index) => `<section class="ground-history-group">
+      <div class="section-heading"><div><h3>${escapeHtml(group.driver)}</h3><h4>PID ${escapeHtml(group.pid)}</h4></div>
+      <button type="button" class="button button-secondary" data-ground-history-print="${index}">Print / Save as PDF</button></div>
+      ${historyTable(group.rows)}</section>`).join("");
+  }
+  historyBubble.addEventListener("click", () => {
+    get("groundHistoryDate").value = todayLocal();
+    showScreen("groundHistoryPreviewScreen");
+    refreshHistory();
+  });
+  get("groundHistoryBack").addEventListener("click", () => showScreen("groundBreakersForemanScreen"));
+  get("groundHistoryRefresh").addEventListener("click", refreshHistory);
+  get("groundHistoryDate").addEventListener("change", () => {
+    historyDate = "";
+    historyGroups = [];
+    get("groundHistoryList").replaceChildren();
+    get("groundHistoryStatus").textContent = "Date changed. Select Refresh to show fictional samples for this date.";
+  });
+  const clearHistoryPrint = () => {
+    document.body.classList.remove("printing-ground-history");
+    get("groundHistoryPrint").replaceChildren();
+  };
+  get("groundHistoryList").addEventListener("click", event => {
+    const button = event.target.closest("[data-ground-history-print]");
+    if (!button || !historyDate || get("groundHistoryDate").value !== historyDate) return;
+    const group = historyGroups[Number(button.dataset.groundHistoryPrint)];
+    if (!group) return;
+    get("groundHistoryPrint").innerHTML = `<h2>Ground Breakers - Fictional Load History</h2>
+      <p>Sample driver: ${escapeHtml(group.driver)} · PID ${escapeHtml(group.pid)} · Pickup date ${escapeHtml(formatDisplayDate(historyDate))} · ${group.rows.length} fictional load${group.rows.length === 1 ? "" : "s"}</p>
+      ${historyTable(group.rows)}`;
+    document.body.classList.add("printing-ground-history");
+    try {
+      window.print();
+    } catch (error) {
+      clearHistoryPrint();
+      console.error("Could not open sample load history print dialog.", error);
+      get("groundHistoryStatus").textContent = "Could not open the print dialog. Check your browser and try again.";
+    }
+  });
+  window.addEventListener("afterprint", clearHistoryPrint);
+
   let nextId = 1;
   let activeKind = "message";
   const entries = [];
