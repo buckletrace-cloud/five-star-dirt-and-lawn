@@ -8,6 +8,16 @@ Run `node local-preview\server.js` from the repository root and open `http://127
 
 The demo is injected only by this loopback server and is not included in the live application. It is not a functional contact inbox or customer system and must not be deployed as one.
 
+## BBB owner customers and prospects (review only)
+
+The Customers and Workflow buttons are in the review branch, not the public release. Workflow has no page yet. The local demo uses fixed fictional records: changing a status is simulated, while entered names, contact details, and post text are discarded and replaced by fixed examples. Nothing is transmitted or retained after reload.
+
+The real Customers view is disabled by default; it displays a setup message until `window.BBB_CUSTOMERS_ENABLED = true` is deliberately added to the ignored `bbb-contact-config.js`. This flag is not an authorization control. The unapplied `supabase\bbb_owner_customers.sql` migration extends the existing BBB inbox customer table, so customers created from messages and manually added records appear together. It requires `five_star_owner_foremen.sql` and `bbb_contact_inbox.sql` first. Only BBB owners can read, add, or edit records and add or read posts; other authenticated users and anonymous visitors cannot. The database supplies post timestamps and enforces the 250-word limit. No deletes or edits of posts are granted.
+
+For review, apply these migrations only to a separate Supabase **test project**, run `supabase\tests\bbb_contact_inbox.sql` before the new migration and `supabase\tests\bbb_owner_customers.sql` afterwards, and configure a test-only public Supabase URL/key and the opt-in flag. Test with fictional records and an authorized test owner plus non-owner and anonymous accounts. The migration and RLS must be independently tested before any release; no live schema, data, or service has been changed. Do not enable the inbox, apply migrations to production, or publish this feature without a separate release decision.
+
+The previous selective public-release bundle was built before the Customers screens existed. Do not reuse its builder against this branch without updating and independently verifying the exclusion of all deferred features.
+
 ## BBB Logistics contact inbox (review branch)
 
 The separate real inbox is **off by default** and has not been connected to a project or deployed. The browser flag is only a display switch, not a security boundary. The Edge Function also requires `BBB_CONTACT_BACKEND_ENABLED=true` and valid Friendly Captcha settings; missing configuration, verification failures and service outages fail closed. Do not apply or enable it in a live project while reviewing.

@@ -345,8 +345,7 @@ async function loadBbbCustomers() {
 
 function showBbbCustomers() {
   if (!bbbOwnerSignedIn) return;
-  showScreen("bbbCustomersScreen");
-  loadBbbCustomers();
+  openBbbCustomerManager();
 }
 $("bbbOpenCustomers").addEventListener("click", showBbbCustomers);
 $("bbbCustomersRefresh").addEventListener("click", loadBbbCustomers);

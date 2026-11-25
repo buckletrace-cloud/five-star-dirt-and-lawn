@@ -13,6 +13,8 @@
     <h1 class="brand-title"><img src="bbb-logistics-header.png" alt="BBB Logistics"></h1>
     <div class="topbar-actions">
       <button id="bbbOwnerSignOut" class="button button-secondary hidden" type="button">BBB Sign Out</button>
+      <button id="bbbManageCustomers" class="button button-secondary hidden" type="button">Customers</button>
+      <button id="bbbWorkflow" class="button button-secondary hidden" type="button" disabled title="Workflow is not available yet" aria-label="Workflow, not available yet">Workflow</button>
       <button id="fiveStarSignIn" class="button five-star-sign-in hidden" type="button">Sign In</button>
     </div>
   </header>
@@ -102,6 +104,37 @@
       </div>
       <p class="helper">Ground Breakers remains a preview and is not connected to owner management.</p>
       <p id="bbbOwnerStatus" class="helper" role="status" aria-live="polite"></p>
+    </section>
+
+    <section id="bbbAccountsScreen" class="screen hidden">
+      <div class="section-heading"><h2>Customers</h2><button id="bbbAccountsBack" class="button button-secondary" type="button">Back to owner area</button></div>
+      <p id="bbbAccountsNotice" class="helper"></p>
+      <p id="bbbAccountsStatus" class="helper" role="status" aria-live="polite"></p>
+      <div id="bbbAccountsGroups"></div>
+    </section>
+    <section id="bbbAccountDetailScreen" class="screen hidden">
+      <div class="section-heading"><h2 id="bbbAccountTitle">Customer</h2><button id="bbbAccountBack" class="button button-secondary" type="button">Back to customers</button></div>
+      <form id="bbbAccountForm" class="panel">
+        <label for="bbbAccountCompany">Company Name</label><input id="bbbAccountCompany" maxlength="200" required>
+        <label for="bbbAccountOwner">Owner Name</label><input id="bbbAccountOwner" maxlength="200">
+        <label for="bbbAccountPhone">Phone Number</label><input id="bbbAccountPhone" type="tel" maxlength="40">
+        <label for="bbbAccountEmail">Email</label><input id="bbbAccountEmail" type="email" maxlength="254">
+        <label for="bbbAccountStatus">Status</label>
+        <select id="bbbAccountStatus"><option value="customer">Current customer</option><option value="prospect">Prospected client</option></select>
+        <p id="bbbAccountFormStatus" class="helper" role="status" aria-live="polite"></p>
+        <button id="bbbAccountSave" class="button button-primary" type="submit">Save</button>
+      </form>
+      <section id="bbbAccountPosts" class="panel hidden">
+        <h3>Posts</h3>
+        <form id="bbbAccountPostForm">
+          <label for="bbbAccountPost">New post (250 words maximum)</label>
+          <textarea id="bbbAccountPost" rows="5" maxlength="10000" required aria-describedby="bbbAccountWordCount"></textarea>
+          <p id="bbbAccountWordCount" class="helper" role="status">0 / 250 words</p>
+          <button id="bbbAccountPostSubmit" class="button button-primary" type="submit">Post</button>
+        </form>
+        <p id="bbbAccountPostsStatus" class="helper" role="status" aria-live="polite"></p>
+        <div id="bbbAccountPostList"></div>
+      </section>
     </section>
 
     <section id="bbbContactScreen" class="screen hidden">
@@ -1088,5 +1121,6 @@
   <script src="owner-dashboard.js?v=20261124-management-shortcuts"></script>
   <script src="bbb-contact-config.js"></script>
   <script src="bbb-contact.js"></script>
+  <script src="bbb-owner-customers.js"></script>
 </body>
 </html>

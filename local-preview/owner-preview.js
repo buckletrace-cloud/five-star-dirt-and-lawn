@@ -97,11 +97,6 @@
           <button id="previewCreateFromMessage" type="button" class="button button-primary">Create Customer</button></div>
       </div>
     </section>
-    <section id="previewCustomers" class="screen hidden">
-      <div class="section-heading"><h2>Customers</h2><button type="button" class="button button-secondary" data-preview-action="owner">Back to owner area</button></div>
-      <p class="helper">Fictional local examples only. Nothing is saved or sent.</p>
-      <div class="panel"><div id="previewCustomerList"></div></div>
-    </section>
     <section id="previewCustomerFormScreen" class="screen hidden">
       <div class="section-heading"><h2>Create Customer</h2><button type="button" class="button button-secondary" data-preview-action="detail">Back to message</button></div>
       <form id="previewCustomerForm" class="panel">
@@ -122,14 +117,49 @@
   const sample = { company: "Example Company", name: "Sample Person", phone: "(000) 555-0100",
     email: "sample@example.invalid", subject: "Sample inquiry", body: "This is a fictional example message." };
   const messages = [];
-  const customers = [];
+  const sampleAccounts = [
+    { id: "sample-1", company_name: "Example Landscape", name: "Sample Owner", phone: "(000) 555-0101", email: "owner@example.invalid", status: "customer" },
+    { id: "sample-2", company_name: "Fictional Supply", name: "Sample Contact", phone: "(000) 555-0102", email: "supply@example.invalid", status: "customer" },
+    { id: "sample-3", company_name: "Example Construction", name: "Sample Prospect", phone: "(000) 555-0103", email: "prospect@example.invalid", status: "prospect" },
+    { id: "sample-4", company_name: "Fictional Farms", name: "Sample Farmer", phone: "(000) 555-0104", email: "farms@example.invalid", status: "prospect" }
+  ];
+  const samplePosts = new Map();
+  let nextAccountId = 5;
+  const sampleAccountAdapter = {
+    async list() { return sampleAccounts.map(record => ({ ...record })); },
+    async save(record, id) {
+      if (id) {
+        const existing = sampleAccounts.find(item => item.id === id);
+        if (!existing) throw new Error("Sample record not found.");
+        existing.status = record.status;
+        return { ...existing };
+      }
+      const sample = { id: `sample-${nextAccountId++}`, company_name: "New Example Company", name: "Sample Owner",
+        phone: "(000) 555-0100", email: "sample@example.invalid", status: record.status };
+      sampleAccounts.push(sample);
+      return { ...sample };
+    },
+    async posts(id) { return [...(samplePosts.get(id) || [])]; },
+    async post(id) {
+      const post = { id: `sample-post-${Date.now()}`, body: "This is a fictional sample post.", created_at: new Date().toISOString() };
+      samplePosts.set(id, [post, ...(samplePosts.get(id) || [])]);
+      return post;
+    }
+  };
   let selectedMessage = null;
   let nextMessageId = 1;
   const show = id => {
     if (id !== "companyScreen") confirmation.hidden = true;
     shell.querySelectorAll(":scope > .screen").forEach(screen => screen.classList.toggle("hidden", screen.id !== id));
     document.getElementById("bbbOwnerSignIn").classList.add("hidden");
+    ["bbbOwnerSignOut", "bbbManageCustomers", "bbbWorkflow"].forEach(button => {
+      document.getElementById(button).classList.toggle("hidden", !active);
+    });
     window.scrollTo(0, 0);
+  };
+  const openSampleAccounts = () => {
+    document.querySelector(".app-shell").classList.remove("bbb-management-shell");
+    openBbbCustomerPreview(sampleAccountAdapter, show, () => active);
   };
   const disable = id => {
     const element = document.getElementById(id);
@@ -169,13 +199,6 @@
     $preview("previewMarkRead").textContent = selectedMessage.read ? "Marked read" : "Mark read";
     $preview("previewCreateFromMessage").disabled = selectedMessage.customerCreated;
     $preview("previewCreateFromMessage").textContent = selectedMessage.customerCreated ? "Customer created" : "Create Customer";
-  }
-  function renderCustomers() {
-    $preview("previewCustomerList").innerHTML = customers.length
-      ? `<table class="preview-grid"><thead><tr><th>Company</th><th>Name</th><th>Phone</th><th>Email</th></tr></thead><tbody>${customers.map(customer => `
-        <tr><td data-label="Company">${escape(customer.company)}</td><td data-label="Name">${escape(customer.name)}</td>
-        <td data-label="Phone">${escape(customer.phone)}</td><td data-label="Email">${escape(customer.email)}</td></tr>`).join("")}</tbody></table>`
-      : "No sample customers yet. Open a message to create one.";
   }
   function publicHome() {
     $preview("previewContactForm").reset();
@@ -272,7 +295,7 @@
     if (action === "home") publicHome();
     if (action === "owner" && active) show("bbbOwnerScreen");
     if (action === "inbox" && active) { renderInbox(); show("previewInbox"); }
-    if (action === "customers" && active) { renderCustomers(); show("previewCustomers"); }
+    if (action === "customers" && active) openSampleAccounts();
     if (action === "detail" && active) { renderDetail(); show("previewMessageDetail"); }
   });
   $preview("previewMarkRead").addEventListener("click", () => {
@@ -291,10 +314,10 @@
   $preview("previewCustomerForm").addEventListener("submit", event => {
     event.preventDefault();
     if (!selectedMessage || selectedMessage.customerCreated) return;
-    customers.push({ company: selectedMessage.company, name: selectedMessage.name, phone: selectedMessage.phone, email: selectedMessage.email });
+    sampleAccounts.push({ id: `sample-${nextAccountId++}`, company_name: selectedMessage.company, name: selectedMessage.name,
+      phone: selectedMessage.phone, email: selectedMessage.email, status: "customer" });
     selectedMessage.customerCreated = true;
-    renderCustomers();
-    show("previewCustomers");
+    openSampleAccounts();
   });
   updateUnread();
   function companyPreview(company) {
@@ -346,7 +369,13 @@
       return;
     }
     const company = event.target.closest("[data-bbb-company]");
-    if (company) {
+    if (event.target.closest("#bbbManageCustomers")) {
+      event.stopImmediatePropagation();
+      openSampleAccounts();
+    } else if (event.target.closest("#bbbOwnerSignOut")) {
+      event.stopImmediatePropagation();
+      exit.click();
+    } else if (company) {
       event.stopImmediatePropagation();
       companyPreview(company.dataset.bbbCompany);
     } else if (event.target.closest("#bbbBackToCompanies, #homeButton")) {

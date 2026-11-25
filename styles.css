@@ -43,6 +43,18 @@ body::before {
 .topbar-actions { display: flex; align-items: center; justify-content: flex-end; flex-wrap: wrap; gap: 8px; width: min(100%, 920px); }
 .owner-controls { display: flex; justify-content: center; flex-wrap: wrap; gap: 8px; padding: 0 18px 24px; }
 .owner-controls .button-quiet { background: #1a3043; color: #ecf7ff; box-shadow: inset 0 0 0 1px #456e8d; }
+.bbb-accounts-grid { width: 100%; border-collapse: collapse; }
+.bbb-accounts-grid th, .bbb-accounts-grid td { padding: 10px; text-align: left; overflow-wrap: anywhere; }
+.bbb-accounts-grid tbody tr:nth-child(even) { background: #243c50; }
+.button.bbb-account-add { width: auto; margin: 0; }
+.bbb-account-actions { display: flex; gap: 8px; flex-wrap: wrap; }
+.bbb-account-post { border-top: 1px solid #42515f; padding: 12px 0; white-space: pre-wrap; overflow-wrap: anywhere; }
+@media (max-width: 560px) {
+  .bbb-accounts-grid, .bbb-accounts-grid tbody, .bbb-accounts-grid tr, .bbb-accounts-grid td { display: block; }
+  .bbb-accounts-grid thead { display: none; }
+  .bbb-accounts-grid td::before { content: attr(data-label) ": "; font-weight: bold; color: #b7cde0; }
+  .bbb-accounts-grid td:last-child::before { content: none; }
+}
 #homeButton, #bbbOwnerSignIn { width: 88px; flex: 0 0 auto; white-space: nowrap; }
 .five-star-sign-in { background: #000; color: #ff3131; border: 2px solid #ff3131; font-family: "Times New Roman", Times, serif; box-shadow: 0 0 8px #ff313177; }
 h1 { margin: 4px 0 0; font-size: 22px; }
