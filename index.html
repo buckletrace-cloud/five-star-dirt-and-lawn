@@ -99,7 +99,12 @@
     <section id="bbbCompanyDashboardScreen" class="screen hidden">
       <div class="section-heading">
         <div><div class="eyebrow">BBB LOGISTICS MANAGEMENT</div><h2 id="bbbCompanyDashboardTitle"></h2></div>
-        <button id="bbbBackToCompanies" class="button button-secondary" type="button">Back to Companies</button>
+        <div class="bbb-panel-actions">
+          <button id="bbbBackToCompanies" class="button button-secondary" type="button">Back to Companies</button>
+          <button id="bbbDashboardReports" class="button button-secondary" type="button">Reports</button>
+          <button id="bbbDashboardFinancials" class="button button-secondary" type="button">Financials</button>
+          <button id="bbbDashboardMessages" class="button button-secondary" type="button">Messages</button>
+        </div>
       </div>
       <p class="helper">All company information is below. Use Add or Edit in a box; the editor opens right here. Save or cancel before moving to another box.</p>
       <button id="bbbRefreshCompany" class="button button-secondary" type="button">Refresh All</button>
@@ -987,6 +992,6 @@
   <script src="dirtworks-config.js"></script>
   <script src="https://cdn.jsdelivr.net/npm/qrcode-generator@1.4.4/qrcode.js"></script>
   <script src="app.js?v=20261124-owner-password-recovery"></script>
-  <script src="owner-dashboard.js?v=20261124-company-management"></script>
+  <script src="owner-dashboard.js?v=20261124-management-shortcuts"></script>
 </body>
 </html>

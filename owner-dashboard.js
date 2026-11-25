@@ -218,7 +218,7 @@ async function refreshBbbCompanyPanels() {
   }));
 }
 
-async function openBbbNativeEditor(panelKey, row, add = false, summary = false) {
+async function openBbbNativeEditor(panelKey, row, add = false, summary = false, inboxType = "quote") {
   if (!canLeaveBbbDashboardEditor()) return;
   bbbDashboardPanel = panelKey;
   bbbDashboardBusy = true;
@@ -256,8 +256,8 @@ async function openBbbNativeEditor(panelKey, row, add = false, summary = false) 
       showScreen("fiveStarFinancialScreen");
       await refreshFiveStarFinancials();
     } else if (fs && panelKey === "requests") {
-      fiveStarInboxType = row?.kind || "quote";
-      $("fiveStarInboxTitle").textContent = "Customer Requests";
+      fiveStarInboxType = row?.kind || inboxType;
+      $("fiveStarInboxTitle").textContent = fiveStarInboxType === "message" ? "Messages" : "Quote Requests";
       showScreen("fiveStarInboxScreen");
       await refreshFiveStarInbox();
       if (row) {
@@ -446,6 +446,23 @@ $("bbbCompanyPanels").addEventListener("click", async event => {
   await openBbbNativeEditor(panelKey, row, button.dataset.bbbAction === "add", button.dataset.bbbAction === "summary");
 });
 $("bbbBackToCompanies").addEventListener("click", returnToCompanyHome);
+$("bbbDashboardReports").addEventListener("click", () => {
+  if (!bbbOwnerCompany || bbbOwnerBusy || bbbDashboardBusy) return;
+  showToast("Reports are not set up for this company yet.");
+});
+$("bbbDashboardFinancials").addEventListener("click", () => {
+  if (!bbbOwnerCompany || bbbOwnerBusy || bbbDashboardBusy) return;
+  if (bbbOwnerCompany === "five-star") openBbbNativeEditor("financials", null, false, true);
+  else {
+    showToast("Dirtworks financials are not set up yet.");
+    $("bbb-panel-financials").scrollIntoView({ behavior: "smooth", block: "start" });
+  }
+});
+$("bbbDashboardMessages").addEventListener("click", () => {
+  if (!bbbOwnerCompany || bbbOwnerBusy || bbbDashboardBusy) return;
+  if (bbbOwnerCompany === "five-star") openBbbNativeEditor("requests", null, false, false, "message");
+  else showToast("Dirtworks messages are not set up yet.");
+});
 $("bbbRefreshCompany").addEventListener("click", () => {
   if (!canLeaveBbbDashboardEditor()) return;
   bbbDashboardPanel = "";
