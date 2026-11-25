@@ -30,36 +30,45 @@ function bbbAccountsCurrent(context, sequence, screen) {
     !$(screen).classList.contains("hidden");
 }
 
-function bbbRealAccountsAdapter() {
+async function fetchBbbAccountRows(makeQuery) {
+  const rows = [];
+  let total;
+  do {
+    const { data, error, count } = await makeQuery().range(rows.length, rows.length + 499);
+    if (error || !Array.isArray(data) || count == null || (!data.length && rows.length < count)) {
+      throw error || new Error("The list could not be fully loaded.");
+    }
+    total = count;
+    rows.push(...data);
+  } while (rows.length < total);
+  return rows;
+}
+
+function bbbRealAccountsAdapter(standalone) {
+  const records = standalone ? "bbb_owner_customer_records" : "bbb_customers";
+  const notes = standalone ? "bbb_owner_customer_notes" : "bbb_customer_posts";
   return {
     async list() {
-      return fetchBbbRows("bbb_customers", "id,company_name,name,phone,email,status,created_at");
+      const columns = "id,company_name,name,phone,email,status,created_at";
+      if (!standalone) return fetchBbbRows(records, columns);
+      return fetchBbbAccountRows(() => bbbOwnerClient.from(records).select(columns, { count: "exact" })
+        .order("created_at", { ascending: false }).order("id"));
     },
     async save(record, id) {
       const query = id
-        ? bbbOwnerClient.from("bbb_customers").update(record).eq("id", id)
-        : bbbOwnerClient.from("bbb_customers").insert(record);
+        ? bbbOwnerClient.from(records).update(record).eq("id", id)
+        : bbbOwnerClient.from(records).insert(record);
       const { data, error } = await query.select("id,company_name,name,phone,email,status,created_at").single();
       if (error || !data) throw error || new Error("Save was not confirmed.");
       return data;
     },
     async posts(id) {
-      const posts = [];
-      let total;
-      do {
-        const { data, error, count } = await bbbOwnerClient.from("bbb_customer_posts")
+      return fetchBbbAccountRows(() => bbbOwnerClient.from(notes)
           .select("id,body,created_at", { count: "exact" }).eq("customer_id", id)
-          .order("created_at", { ascending: false }).order("id").range(posts.length, posts.length + 499);
-        if (error || !Array.isArray(data) || count == null || (!data.length && posts.length < count)) {
-          throw error || new Error("Posts could not be fully loaded.");
-        }
-        total = count;
-        posts.push(...data);
-      } while (posts.length < total);
-      return posts;
+          .order("created_at", { ascending: false }).order("id"));
     },
     async post(id, body) {
-      const { data, error } = await bbbOwnerClient.from("bbb_customer_posts")
+      const { data, error } = await bbbOwnerClient.from(notes)
         .insert({ customer_id: id, body }).select("id,body,created_at").single();
       if (error || !data) throw error || new Error("Post was not confirmed.");
       return data;
@@ -73,11 +82,14 @@ function openBbbCustomerManager() {
     if (!canLeaveBbbDashboardEditor()) return;
     restoreBbbDashboardEditors();
   }
+  const standalone = window.BBB_CUSTOMERS_STORAGE === "standalone";
+  const incompatible = standalone && window.BBB_CONTACT_INBOX_ENABLED === true;
   bbbAccountsContext = {
     preview: false,
     active: () => bbbOwnerSignedIn && Boolean(bbbOwnerClient),
     show: showScreen,
-    adapter: window.BBB_CUSTOMERS_ENABLED === true ? bbbRealAccountsAdapter() : null
+    incompatible,
+    adapter: window.BBB_CUSTOMERS_ENABLED === true && !incompatible ? bbbRealAccountsAdapter(standalone) : null
   };
   showBbbAccounts();
 }
@@ -114,7 +126,9 @@ async function showBbbAccounts() {
     ? "Fictional local examples only. Entries are replaced with fixed samples; nothing is sent or saved after reload."
     : "";
   if (!context.adapter) {
-    $("bbbAccountsStatus").textContent = "Customers are not configured. No records have been loaded or saved.";
+    $("bbbAccountsStatus").textContent = context.incompatible
+      ? "Standalone Customers cannot be used while the Messages inbox is enabled. No records have been loaded or saved."
+      : "Customers are not configured. No records have been loaded or saved.";
     return;
   }
   $("bbbAccountsStatus").textContent = "Loading customers and prospects...";
