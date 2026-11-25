@@ -171,12 +171,15 @@
       <label for="groundPidComments">Comments</label><textarea id="groundPidComments" rows="3" aria-describedby="groundPidWords"></textarea>
       <p id="groundPidWords" class="helper" role="status">0 / 250 words</p>
       <p id="groundPidError" class="five-star-auth-error hidden" role="alert"></p>
+      <p id="groundPidFeedback" class="ground-notice" role="status"></p>
       <div class="crew-edit-actions"><button class="button button-primary" type="submit">Save sample</button>
+      <button id="groundPidCreateProperty" class="button button-secondary" type="button">Create Property</button>
       <button id="groundPidCancel" class="button button-secondary" type="button">Cancel</button></div>
     </form>
     <form id="groundPropertyForm" class="panel hidden" autocomplete="off">
       <h3 id="groundPropertyHeading">Add property</h3>
       <p class="helper">Use fictional details only. Changes are temporary and do not create a real property.</p>
+      <p id="groundPropertyPidDraftNotice" class="helper hidden">The PID and contact fields came from the sample PID draft. Saving this property also saves that PID draft in this tab. To change its PID, return to the PID editor.</p>
       <label for="groundPropertyPid">PID</label><input id="groundPropertyPid" type="text" required aria-describedby="groundPropertyPidHelp">
       <p id="groundPropertyPidHelp" class="helper">Enter 1-10 characters. Letters, numbers and other characters are allowed; PIDs are compared exactly.</p>
       <label for="groundPropertyCategory">Property category</label>
@@ -224,6 +227,7 @@
     pidForm.classList.toggle("hidden", view !== "pidEditor");
     get("groundPropertiesBack").textContent = view === "menu" ? "Back to Foreman"
       : view === "editor" && propertyEditorOrigin === "list" ? "Back to Properties"
+      : view === "editor" && propertyEditorOrigin === "pidEditor" ? "Back to PID Editor"
       : view === "pidEditor" ? "Back to PIDs" : "Back to Property Management";
   }
   const pidSegmenter = typeof Intl.Segmenter === "function" ? new Intl.Segmenter(undefined, { granularity: "grapheme" }) : null;
@@ -247,7 +251,29 @@
     pidValue.setCustomValidity("");
     get("groundPidComments").setCustomValidity("");
     get("groundPidError").classList.add("hidden");
+    get("groundPidFeedback").textContent = "";
     editingPidId = null;
+  }
+  function readPidDraft() {
+    return { pid: pidValue.value, company: get("groundPidCompany").value.trim(), contact: get("groundPidContact").value.trim(),
+      phone: get("groundPidPhone").value.trim(), email: get("groundPidEmail").value.trim(), comments: get("groundPidComments").value.trim() };
+  }
+  function pidDraftError(values) {
+    if (!values.company) return "Enter a company name.";
+    if (samplePids.some(record => record.id !== editingPidId && record.pid === values.pid)) return "That PID is already in use in this preview.";
+    if (editingPidId !== null && !samplePids.some(record => record.id === editingPidId)) return "This sample PID is no longer available. Return to the list and try again.";
+    return "";
+  }
+  function commitPidDraft(values) {
+    if (editingPidId === null) {
+      const record = { id: nextPidId++, ...values };
+      samplePids.push(record);
+      return record;
+    }
+    const record = samplePids.find(item => item.id === editingPidId);
+    Object.assign(record, values);
+    sampleProperties.filter(property => property.pidRecordId === record.id).forEach(property => { property.pid = values.pid; });
+    return record;
   }
   function renderPidList() {
     const rows = [...samplePids].sort((a, b) => a.pid.localeCompare(b.pid));
@@ -272,6 +298,7 @@
   }
   function closePropertyEditor() {
     propertyForm.reset();
+    propertyPid.readOnly = false;
     propertyPid.setCustomValidity("");
     propertyForm.classList.add("hidden");
     get("groundPropertyError").classList.add("hidden");
@@ -297,8 +324,8 @@
     destinations.disabled = activeProperties.length === 0;
     get("groundPropertiesStatus").textContent = `${sampleProperties.length} fictional propert${sampleProperties.length === 1 ? "y" : "ies"}. Changes are not saved.`;
   }
-  function openPropertyEditor(property) {
-    propertyEditorOrigin = property ? "list" : "menu";
+  function openPropertyEditor(property, origin = property ? "list" : "menu") {
+    propertyEditorOrigin = origin;
     closePropertyEditor();
     editingPropertyId = property?.id ?? null;
     get("groundPropertyHeading").textContent = property ? "View / Edit sample property" : "Add sample property";
@@ -306,6 +333,15 @@
       ["groundPropertyOwner", "owner"], ["groundPropertyPhone", "phone"], ["groundPropertyEmail", "email"],
       ["groundPropertyAddress", "address"], ["groundPropertyNotes", "notes"]]) {
       get(id).value = property ? property[key] : id === "groundPropertyStatus" ? "Not set" : "";
+    }
+    get("groundPropertyPidDraftNotice").classList.toggle("hidden", origin !== "pidEditor");
+    if (origin === "pidEditor") {
+      const draft = readPidDraft();
+      propertyPid.value = draft.pid;
+      propertyPid.readOnly = true;
+      get("groundPropertyOwner").value = draft.contact;
+      get("groundPropertyPhone").value = draft.phone;
+      get("groundPropertyEmail").value = draft.email;
     }
     showPropertyView("editor");
     validatePropertyPid();
@@ -341,6 +377,26 @@
     showPropertyView("pidList");
   });
   get("groundPidAdd").addEventListener("click", () => openPidEditor(null));
+  get("groundPidCreateProperty").addEventListener("click", () => {
+    validatePid(pidValue);
+    validatePidComments();
+    const error = get("groundPidError");
+    error.classList.add("hidden");
+    if (!pidForm.reportValidity()) {
+      error.textContent = "Complete the PID and company name and correct any invalid fields before creating a sample property.";
+      error.classList.remove("hidden");
+      return;
+    }
+    const draft = readPidDraft();
+    const problem = pidDraftError(draft);
+    if (problem || (editingPidId !== null && sampleProperties.some(property => property.pidRecordId === editingPidId))) {
+      error.textContent = problem || "A sample property already uses this PID. View or edit that property instead.";
+      error.classList.remove("hidden");
+      return;
+    }
+    get("groundPidFeedback").textContent = "";
+    openPropertyEditor(null, "pidEditor");
+  });
   get("groundPidCancel").addEventListener("click", () => {
     closePidEditor();
     showPropertyView("pidList");
@@ -356,32 +412,15 @@
     validatePid(pidValue);
     validatePidComments();
     if (!pidForm.reportValidity()) return;
-    const pid = pidValue.value;
-    const company = get("groundPidCompany").value.trim();
+    const values = readPidDraft();
     const error = get("groundPidError");
-    if (!company) {
-      error.textContent = "Enter a company name.";
+    const problem = pidDraftError(values);
+    if (problem) {
+      error.textContent = problem;
       error.classList.remove("hidden");
       return;
     }
-    if (samplePids.some(record => record.id !== editingPidId && record.pid === pid)) {
-      error.textContent = "That PID is already in use in this preview.";
-      error.classList.remove("hidden");
-      return;
-    }
-    const values = { pid, company, contact: get("groundPidContact").value.trim(), phone: get("groundPidPhone").value.trim(),
-      email: get("groundPidEmail").value.trim(), comments: get("groundPidComments").value.trim() };
-    if (editingPidId === null) samplePids.push({ id: nextPidId++, ...values });
-    else {
-      const record = samplePids.find(item => item.id === editingPidId);
-      if (!record) {
-        error.textContent = "This sample PID is no longer available. Return to the list and try again.";
-        error.classList.remove("hidden");
-        return;
-      }
-      Object.assign(record, values);
-      sampleProperties.filter(property => property.pidRecordId === record.id).forEach(property => { property.pid = pid; });
-    }
+    commitPidDraft(values);
     closePidEditor();
     renderPidList();
     renderProperties();
@@ -429,7 +468,19 @@
         return;
       }
     }
-    let pidRecord = samplePids.find(record => record.pid === pid);
+    let pidRecord;
+    if (propertyEditorOrigin === "pidEditor") {
+      const draft = readPidDraft();
+      const problem = pidDraftError(draft);
+      if (!pidForm.checkValidity() || problem || pid !== draft.pid ||
+        (editingPidId !== null && sampleProperties.some(item => item.pidRecordId === editingPidId))) {
+        error.textContent = problem || "The PID draft is invalid, changed, or already linked to a property. Return to the PID editor.";
+        error.classList.remove("hidden");
+        return;
+      }
+      pidRecord = commitPidDraft(draft);
+      editingPidId = pidRecord.id;
+    } else pidRecord = samplePids.find(record => record.pid === pid);
     if (!pidRecord && property) {
       pidRecord = samplePids.find(record => record.id === property.pidRecordId);
       if (pidRecord) pidRecord.pid = pid;
@@ -442,7 +493,12 @@
     else sampleProperties.push({ id: nextPropertyId++, ...values, pidRecordId: pidRecord.id });
     closePropertyEditor();
     renderProperties();
-    showPropertyView("list");
+    if (propertyEditorOrigin === "pidEditor") {
+      get("groundPidFormTitle").textContent = "View / Edit sample PID";
+      get("groundPidFeedback").textContent = "Sample PID and property saved in this tab only. Nothing was sent.";
+      renderPidList();
+      showPropertyView("pidEditor");
+    } else showPropertyView("list");
   });
 
   const newLoadStyle = document.createElement("style");
