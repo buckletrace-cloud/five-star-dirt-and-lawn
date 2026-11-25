@@ -4,7 +4,8 @@ begin;
 create table public.ground_breakers_staff_access (
   user_id uuid primary key references auth.users(id) on delete cascade,
   role text not null check (role in ('owner', 'foreman', 'admin', 'truck_driver')),
-  active boolean not null default false
+  active boolean not null default false,
+  must_change_password boolean not null default true
 );
 alter table public.ground_breakers_staff_access enable row level security;
 revoke all on public.ground_breakers_staff_access from public, anon, authenticated;
@@ -13,7 +14,7 @@ create function public.ground_breakers_staff_role()
 returns text language sql stable security definer set search_path = ''
 as $$
   select role from public.ground_breakers_staff_access
-  where user_id = (select auth.uid()) and active = true;
+  where user_id = (select auth.uid()) and active and not must_change_password;
 $$;
 revoke all on function public.ground_breakers_staff_role() from public, anon;
 grant execute on function public.ground_breakers_staff_role() to authenticated;
@@ -50,7 +51,7 @@ as $$
 declare saved uuid;
 begin
   perform 1 from public.ground_breakers_staff_access
-  where user_id = p_user and active and role in ('owner', 'foreman') for share;
+  where user_id = p_user and active and not must_change_password and role in ('owner', 'foreman') for share;
   if not found then raise exception 'Access denied' using errcode = '42501'; end if;
   insert into public.ground_breakers_materials(name, name_key) values (p_name, p_key) returning id into saved;
   return saved;

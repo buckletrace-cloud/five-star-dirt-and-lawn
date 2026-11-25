@@ -18,7 +18,7 @@ test("crew profiles do not grant accounts and link only explicitly active driver
     }
     const [admin, driver, outsider, assigned] = Array.from({ length: 4 }, (_, i) => `10000000-0000-4000-8000-00000000000${i + 1}`);
     for (const id of [admin, driver, outsider, assigned]) await db.query("insert into auth.users values ($1)", [id]);
-    await db.query("insert into public.ground_breakers_staff_access values ($1, 'admin', true), ($2, 'truck_driver', true), ($3, 'truck_driver', true)", [admin, driver, assigned]);
+    await db.query("insert into public.ground_breakers_staff_access values ($1, 'admin', true, false), ($2, 'truck_driver', true, false), ($3, 'truck_driver', true, false)", [admin, driver, assigned]);
     await db.query("insert into public.ground_breakers_driver_assignments(user_id,driver_name,truck) values ($1,'Existing Driver','Existing Truck')", [assigned]);
     await db.query(`insert into public.ground_breakers_login_names values
       ('driver.one', $1, 'gb-20000000-0000-4000-8000-000000000001@ground-breakers.invalid'),
@@ -29,6 +29,11 @@ test("crew profiles do not grant accounts and link only explicitly active driver
     await db.exec("reset role");
     const save = "select public.ground_breakers_save_crew($1,$2,$3,$4,$5,$6,$7,$8,$9,$10) as id";
     const args = [admin, null, "Sample", "Driver", "Truck A", "", "", "", "Truck Driver", driver];
+    await db.query("update public.ground_breakers_staff_access set must_change_password = true where user_id = $1", [admin]);
+    await db.exec("set role service_role");
+    await assert.rejects(() => db.query(save, args));
+    await db.exec("reset role");
+    await db.query("update public.ground_breakers_staff_access set must_change_password = false where user_id = $1", [admin]);
     await db.exec("set role service_role");
     const id = (await db.query(save, args)).rows[0].id;
     await assert.rejects(() => db.query(save, [outsider, null, "Other", "Driver", "Truck B", "", "", "", "Truck Driver", driver]));

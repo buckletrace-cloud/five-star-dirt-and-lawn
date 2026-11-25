@@ -22,7 +22,7 @@ test("staff materials require explicit active membership and enforce role bounda
     const users = Array.from({ length: 7 }, (_, i) => `10000000-0000-4000-8000-00000000000${i + 1}`);
     for (const id of users) await db.query("insert into auth.users values ($1)", [id]);
     for (const [index, role] of ["owner", "foreman", "admin", "truck_driver"].entries()) {
-      await db.query("insert into public.ground_breakers_staff_access (user_id, role, active) values ($1, $2, true)", [users[index], role]);
+      await db.query("insert into public.ground_breakers_staff_access (user_id, role, active, must_change_password) values ($1, $2, true, false)", [users[index], role]);
     }
     await db.query("insert into public.ground_breakers_staff_access (user_id, role) values ($1, 'foreman')", [users[4]]);
     const save = "select public.ground_breakers_save_material($1, $2, $3)";
@@ -64,6 +64,13 @@ test("staff materials require explicit active membership and enforce role bounda
     await db.exec("reset role");
     await db.exec("set role service_role");
     await assert.rejects(() => db.query(save, args(users[0], "Revoked")));
+    await db.exec("reset role");
+    await db.query("update public.ground_breakers_staff_access set must_change_password = true where user_id = $1", [users[1]]);
+    await db.exec("set role service_role");
+    await assert.rejects(() => db.query(save, args(users[1], "Temporary Password")));
+    await db.exec("reset role");
+    await db.query("update public.ground_breakers_staff_access set must_change_password = false where user_id = $1", [users[1]]);
+    await db.exec("set role service_role");
     await db.query(save, args(users[1], "\u00e9"));
     await assert.rejects(() => db.query(save, args(users[1], "e\u0301")));
     await db.query(save, args(users[1], "\u0130"));

@@ -12,10 +12,10 @@ alter table public.ground_breakers_login_names enable row level security;
 revoke all on public.ground_breakers_login_names from public, anon, authenticated;
 
 create function public.ground_breakers_login_identity(p_username text)
-returns table (user_id uuid, internal_email text)
+returns table (user_id uuid, internal_email text, must_change_password boolean)
 language sql stable security definer set search_path = ''
 as $$
-  select l.user_id, l.internal_email
+  select l.user_id, l.internal_email, s.must_change_password
   from public.ground_breakers_login_names l
   join public.ground_breakers_staff_access s on s.user_id = l.user_id
   where l.username = p_username and s.active;

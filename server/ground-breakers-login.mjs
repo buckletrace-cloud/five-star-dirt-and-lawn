@@ -45,7 +45,10 @@ export async function handleGroundLogin(request, deps = {}) {
         result.expiresAt * 1000 <= Date.now()) {
       throw new Error("Invalid session.");
     }
-    return reply(200, { access_token: result.accessToken, expires_at: result.expiresAt });
+    if (typeof result.mustChangePassword !== "boolean") throw new Error("Invalid password state.");
+    if (result.mustChangePassword) return reply(200, { must_change_password: true });
+    return reply(200, { access_token: result.accessToken, expires_at: result.expiresAt,
+      must_change_password: false });
   } catch {
     console.error("Ground Breakers sign-in unavailable.");
     return reply(503, { error: "Sign-in is unavailable." });
@@ -64,7 +67,7 @@ export function groundLoginDependencies({ enabled, projectUrl, anonKey, serviceK
       const lookup = await service.rpc("ground_breakers_login_identity", { p_username: username });
       if (lookup.error || !Array.isArray(lookup.data) || lookup.data.length > 1) throw new Error("Identity lookup unavailable.");
       const identity = lookup.data[0] || null;
-      if (identity && (!uuidPattern.test(identity.user_id || "") ||
+      if (identity && (typeof identity.must_change_password !== "boolean" || !uuidPattern.test(identity.user_id || "") ||
           !/^gb-[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}@ground-breakers\.invalid$/.test(identity.internal_email || ""))) {
         throw new Error("Invalid identity.");
       }
@@ -79,7 +82,7 @@ export function groundLoginDependencies({ enabled, projectUrl, anonKey, serviceK
       if (!session || typeof session.access_token !== "string" || !Number.isSafeInteger(session.expires_at)) throw new Error("Invalid session.");
       const verified = await client.auth.getUser(session.access_token);
       if (verified.error || verified.data?.user?.id !== identity.user_id) throw new Error("Identity verification failed.");
-      return { accessToken: session.access_token, expiresAt: session.expires_at };
+      return { accessToken: session.access_token, expiresAt: session.expires_at, mustChangePassword: identity.must_change_password };
     }
   };
 }

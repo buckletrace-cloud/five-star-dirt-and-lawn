@@ -93,7 +93,7 @@ as $$
 declare caller uuid := (select auth.uid()); assignment record; destination record; choice record; prior record;
 begin
   perform 1 from public.ground_breakers_staff_access
-  where user_id = caller and active and role = 'truck_driver' for share;
+  where user_id = caller and active and not must_change_password and role = 'truck_driver' for share;
   if not found then raise exception 'Access denied' using errcode = '42501'; end if;
   if p_id is null or p_property is null or p_material is null or
      p_load_date is null or p_pickup is null or p_dropoff is null then

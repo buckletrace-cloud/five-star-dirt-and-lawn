@@ -16,7 +16,7 @@ test("loads use authenticated driver assignment and atomically check active dest
     }
     const [driver, other, foreman, stranger] = Array.from({ length: 4 }, (_, i) => `10000000-0000-4000-8000-00000000000${i + 1}`);
     for (const id of [driver, other, foreman, stranger]) await db.query("insert into auth.users values ($1)", [id]);
-    await db.query("insert into public.ground_breakers_staff_access values ($1, 'truck_driver', true), ($2, 'truck_driver', true), ($3, 'foreman', true)", [driver, other, foreman]);
+    await db.query("insert into public.ground_breakers_staff_access values ($1, 'truck_driver', true, false), ($2, 'truck_driver', true, false), ($3, 'foreman', true, false)", [driver, other, foreman]);
     await db.query("insert into public.ground_breakers_driver_assignments values ($1, 'Sample Driver', 'Truck A')", [driver]);
     const pid = (await db.query("insert into public.ground_breakers_pids(pid) values ('PID') returning id")).rows[0].id;
     const prop = (await db.query("insert into public.ground_breakers_properties(pid_id, category, status, owner, phone, address) values ($1,'Haul','Active','Sample','000','Sample') returning id", [pid])).rows[0].id;
@@ -24,7 +24,13 @@ test("loads use authenticated driver assignment and atomically check active dest
     const id = "20000000-0000-4000-8000-000000000001";
     const call = "select public.ground_breakers_submit_load($1,$2,$3,$4::date,$5::timestamp,$6::timestamp) as id";
     const args = [id, prop, material, "2026-01-02", "2026-01-02 08:00", "2026-01-02 09:00"];
+    await db.query("update public.ground_breakers_staff_access set must_change_password = true where user_id = $1", [driver]);
     await db.query("select set_config('request.jwt.claim.sub', $1, false)", [driver]);
+    await db.exec("set role authenticated");
+    await assert.rejects(() => db.query(call, args));
+    assert.equal((await db.query("select public.ground_breakers_staff_role() as role")).rows[0].role, null);
+    await db.exec("reset role");
+    await db.query("update public.ground_breakers_staff_access set must_change_password = false where user_id = $1", [driver]);
     await db.exec("set role authenticated");
     assert.equal((await db.query(call, args)).rows[0].id, id);
     assert.equal((await db.query(call, args)).rows[0].id, id);

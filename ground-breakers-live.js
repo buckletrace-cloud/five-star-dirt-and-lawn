@@ -837,7 +837,9 @@
       });
       if (!response.ok) { const error = new Error("Sign-in failed."); error.status = response.status; throw error; }
       const session = await response.json();
-      if (current !== epoch || typeof session.access_token !== "string" || !session.access_token ||
+      if (current !== epoch || typeof session.must_change_password !== "boolean") throw new Error("Invalid session.");
+      if (session.must_change_password) { const error = new Error("Password change required."); error.passwordChangeRequired = true; throw error; }
+      if (typeof session.access_token !== "string" || !session.access_token ||
           !Number.isSafeInteger(session.expires_at) || session.expires_at * 1000 <= Date.now()) throw new Error("Invalid session.");
       await config.setSession(session.access_token, session.expires_at);
       if (current !== epoch) throw new Error("Sign-in changed.");
@@ -850,6 +852,7 @@
       let cleared = true;
       try { await config.clearSession(); } catch { cleared = false; console.error("Ground Breakers session could not be cleared."); }
       if (current === epoch) notice.textContent = !cleared ? "Could not clear the session. Close this browser session and contact Ground Breakers."
+        : error?.passwordChangeRequired ? "A password change is required, but it is not configured yet. Contact Ground Breakers."
         : error?.status === 401 ? "Invalid username or password."
         : error?.status === 429 ? "Too many attempts. Try again later."
           : "Sign-in is unavailable. Try again later.";

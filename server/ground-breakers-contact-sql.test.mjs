@@ -29,7 +29,7 @@ test("isolated PostgreSQL enforces inbox permissions and atomic request/photo in
     const admin = "10000000-0000-4000-8000-000000000004";
     const driver = "10000000-0000-4000-8000-000000000005";
     await db.query("insert into auth.users values ($1), ($2), ($3), ($4), ($5)", [owner, foreman, other, admin, driver]);
-    await db.query("insert into public.ground_breakers_staff_access (user_id, role, active) values ($1, 'owner', true), ($2, 'foreman', true), ($3, 'admin', true), ($4, 'truck_driver', true)", [owner, foreman, admin, driver]);
+    await db.query("insert into public.ground_breakers_staff_access (user_id, role, active, must_change_password) values ($1, 'owner', true, false), ($2, 'foreman', true, false), ($3, 'admin', true, false), ($4, 'truck_driver', true, false)", [owner, foreman, admin, driver]);
     const id = "20000000-0000-4000-8000-000000000001";
     const fingerprint = "a".repeat(64);
     const text = { kind: "quote", name: "Sample", phone: "Sample", email: "sample@example.invalid", address: "Sample", body: "Sample" };
@@ -72,13 +72,17 @@ test("isolated PostgreSQL enforces inbox permissions and atomic request/photo in
       assert.equal(changed.rows.length, visible);
       await db.exec("reset role");
     }
-    await db.query("update public.ground_breakers_staff_access set active = false where user_id = $1", [admin]);
+    await db.query("update public.ground_breakers_staff_access set must_change_password = true where user_id = $1", [admin]);
     await db.query("select set_config('request.jwt.claim.sub', $1, false)", [admin]);
     await db.exec("set role authenticated");
     assert.equal((await db.query("select count(*)::int as count from public.ground_breakers_requests")).rows[0].count, 0);
     assert.equal((await db.query("select count(*)::int as count from public.ground_breakers_request_photos")).rows[0].count, 0);
     assert.equal((await db.query("select count(*)::int as count from public.ground_breakers_inbox_identity()")).rows[0].count, 0);
     assert.equal((await db.query("update public.ground_breakers_requests set is_read = false returning id")).rows.length, 0);
+    await db.exec("reset role");
+    await db.query("update public.ground_breakers_staff_access set active = false, must_change_password = false where user_id = $1", [admin]);
+    await db.exec("set role authenticated");
+    assert.equal((await db.query("select count(*)::int as count from public.ground_breakers_inbox_identity()")).rows[0].count, 0);
     await db.exec("reset role");
     await db.query("update public.ground_breakers_staff_access set active = true, role = 'truck_driver' where user_id = $1", [admin]);
     await db.exec("set role authenticated");

@@ -69,7 +69,7 @@ test("service-only suspension atomically revokes Ground Breakers access and reco
       await db.exec(await readFile(new URL(`../supabase/${file}`, import.meta.url), "utf8"));
     }
     await db.query("insert into auth.users values ($1), ($2)", [owner, target]);
-    await db.query("insert into public.ground_breakers_staff_access values ($1,'owner',true),($2,'admin',true)", [owner, target]);
+    await db.query("insert into public.ground_breakers_staff_access values ($1,'owner',true,false),($2,'admin',true,false)", [owner, target]);
     await db.query(`insert into public.ground_breakers_login_names values
       ('admin.user',$1,'gb-20000000-0000-4000-8000-000000000001@ground-breakers.invalid'),
       ('owner.user',$2,'gb-20000000-0000-4000-8000-000000000002@ground-breakers.invalid')`, [target, owner]);

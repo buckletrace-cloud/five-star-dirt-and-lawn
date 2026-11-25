@@ -114,7 +114,7 @@ test("opt-in username route requires both the gateway and its dedicated limiter"
     } };
     const client = original(url, key, settings), rpc = client.rpc;
     client.rpc = async (name, args) => name === "ground_breakers_login_identity"
-      ? { data: [{ user_id: user, internal_email: "gb-20000000-0000-4000-8000-000000000001@ground-breakers.invalid" }] }
+      ? { data: [{ user_id: user, internal_email: "gb-20000000-0000-4000-8000-000000000001@ground-breakers.invalid", must_change_password: true }] }
       : rpc(name, args);
     return client;
   };
@@ -130,7 +130,7 @@ test("opt-in username route requires both the gateway and its dedicated limiter"
     loginAllowed = true;
     const result = await send();
     assert.equal(result.status, 200);
-    assert.deepEqual(await result.json(), { access_token: "fictional-token", expires_at: 2000000000 });
+    assert.deepEqual(await result.json(), { must_change_password: true });
     assert.equal(logins, 1);
   } finally { await host.stop(); }
 });

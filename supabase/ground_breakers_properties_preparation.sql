@@ -53,7 +53,7 @@ as $$
 declare saved uuid;
 begin
   perform 1 from public.ground_breakers_staff_access
-  where user_id = p_user and active and role in ('owner', 'foreman', 'admin') for share;
+  where user_id = p_user and active and not must_change_password and role in ('owner', 'foreman', 'admin') for share;
   if not found then
     raise exception 'Access denied' using errcode = '42501';
   end if;
@@ -81,7 +81,7 @@ as $$
 declare target_pid uuid; old_pid uuid; saved uuid;
 begin
   perform 1 from public.ground_breakers_staff_access
-  where user_id = p_user and active and role in ('owner', 'foreman', 'admin') for share;
+  where user_id = p_user and active and not must_change_password and role in ('owner', 'foreman', 'admin') for share;
   if not found then
     raise exception 'Access denied' using errcode = '42501';
   end if;
@@ -118,7 +118,7 @@ returns uuid language plpgsql security definer set search_path = ''
 as $$
 begin
   perform 1 from public.ground_breakers_staff_access
-  where user_id = p_user and active and role in ('owner', 'foreman', 'admin') for share;
+  where user_id = p_user and active and not must_change_password and role in ('owner', 'foreman', 'admin') for share;
   if not found then raise exception 'Access denied' using errcode = '42501'; end if;
   if p_pid_id is not null then
     perform 1 from public.ground_breakers_pids where id = p_pid_id for update;

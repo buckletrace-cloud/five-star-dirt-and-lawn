@@ -28,7 +28,7 @@ as $$
 declare saved uuid; old_driver uuid; old_active boolean; existing_crew uuid;
 begin
   perform 1 from public.ground_breakers_staff_access
-  where user_id = p_user and active and role in ('owner', 'foreman', 'admin') for share;
+  where user_id = p_user and active and not must_change_password and role in ('owner', 'foreman', 'admin') for share;
   if not found then raise exception 'Access denied' using errcode = '42501'; end if;
   if p_id is not null then
     select driver_user_id into old_driver from public.ground_breakers_crew where id = p_id for update;

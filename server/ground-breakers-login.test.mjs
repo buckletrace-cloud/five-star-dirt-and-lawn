@@ -20,16 +20,19 @@ test("sign-in fails closed and never exposes identity or provider session fields
   const login = { enabled: true, reserveAttempt: async () => { attempts++; return true; },
     signIn: async (name, password) => {
       calls++; assert.equal(name, "sample.user"); assert.equal(password, "fictional-password");
-      return { accessToken: "fictional-token", expiresAt: 2000000000, internalEmail: email, refreshToken: "private" };
+      return { accessToken: "fictional-token", expiresAt: 2000000000, mustChangePassword: true, internalEmail: email, refreshToken: "private" };
     } };
   const deps = { enabled: true, login };
   const response = await handleGroundRoute(post(), deps);
   assert.equal(response.status, 200);
-  assert.deepEqual(await response.json(), { access_token: "fictional-token", expires_at: 2000000000 });
+  assert.deepEqual(await response.json(), { must_change_password: true });
   assert.equal(response.headers.get("cache-control"), "no-store");
+  login.signIn = async () => ({ accessToken: "fictional-token", expiresAt: 2000000000, mustChangePassword: false });
+  assert.deepEqual(await (await handleGroundRoute(post(), deps)).json(),
+    { access_token: "fictional-token", expires_at: 2000000000, must_change_password: false });
   assert.equal((await handleGroundRoute(post({ username: "bad space", password: "x" }), deps)).status, 400);
   assert.equal((await handleGroundRoute(post({ username: "sample", password: "x", extra: true }), deps)).status, 400);
-  assert.equal(attempts, 3); assert.equal(calls, 1);
+  assert.equal(attempts, 4); assert.equal(calls, 1);
   login.reserveAttempt = async () => false;
   assert.equal((await handleGroundRoute(post(), deps)).status, 429);
   login.reserveAttempt = async () => { throw new Error("offline"); };
@@ -45,7 +48,7 @@ test("sign-in fails closed and never exposes identity or provider session fields
 });
 
 test("provider adapter verifies user identity and treats absent or suspended names as invalid", async () => {
-  let rows = [{ user_id: user, internal_email: email }], sent, verified = user, error = null;
+  let rows = [{ user_id: user, internal_email: email, must_change_password: true }], sent, verified = user, error = null;
   const options = { enabled: true, projectUrl: "https://example.supabase.co", anonKey: "fictional",
     serviceKey: "fictional-service", reserveAttempt: async () => true,
     createClient: (_url, key) => key === "fictional-service"
@@ -57,14 +60,14 @@ test("provider adapter verifies user identity and treats absent or suspended nam
       } } };
   assert.equal(groundLoginDependencies({ ...options, reserveAttempt: undefined }).enabled, false);
   const adapter = groundLoginDependencies(options);
-  assert.deepEqual(await adapter.signIn("sample.user", "fictional"), { accessToken: "fictional-token", expiresAt: 2000000000 });
+  assert.deepEqual(await adapter.signIn("sample.user", "fictional"), { accessToken: "fictional-token", expiresAt: 2000000000, mustChangePassword: true });
   assert.equal(sent.email, email);
   verified = "10000000-0000-4000-8000-000000000002";
   await assert.rejects(() => adapter.signIn("sample.user", "fictional"));
   rows = [];
   assert.equal(await adapter.signIn("unknown", "fictional"), null);
   assert.equal(sent.email, "not-a-real-account@ground-breakers.invalid");
-  rows = [{ user_id: user, internal_email: email }];
+  rows = [{ user_id: user, internal_email: email, must_change_password: false }];
   error = { code: "invalid_credentials" };
   assert.equal(await adapter.signIn("sample.user", "bad"), null);
   error = { code: "over_request_rate_limit" };
@@ -90,7 +93,9 @@ test("private login mapping rejects direct clients and immediately excludes susp
       await db.exec("reset role");
     }
     await db.exec("set role service_role");
-    assert.equal((await db.query("select * from public.ground_breakers_login_identity('sample.user')")).rows.length, 1);
+    const mapped = (await db.query("select * from public.ground_breakers_login_identity('sample.user')")).rows;
+    assert.equal(mapped.length, 1);
+    assert.equal(mapped[0].must_change_password, true);
     await db.exec("reset role");
     await db.query("update public.ground_breakers_staff_access set active = false where user_id = $1", [user]);
     await db.exec("set role service_role");

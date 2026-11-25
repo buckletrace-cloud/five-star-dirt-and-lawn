@@ -126,11 +126,18 @@ test("isolated SQL enforces staff roles, private fields, exact PIDs and atomic p
       await db.exec(await readFile(new URL(`../supabase/${file}`, import.meta.url), "utf8"));
     }
     await db.query("insert into auth.users values ($1), ($2), ($3)", [user, other, driver]);
-    await db.query("insert into public.ground_breakers_staff_access values ($1, 'admin', true), ($2, 'truck_driver', true)", [user, driver]);
+    await db.query("insert into public.ground_breakers_staff_access values ($1, 'admin', true, false), ($2, 'truck_driver', true, false)", [user, driver]);
     const savePid = "select public.ground_breakers_save_pid($1,$2,$3,$4,$5,$6,$7,$8) as id";
     const saveProperty = "select public.ground_breakers_save_property($1,$2,$3,$4,$5,$6,$7,$8,$9,$10) as id";
     const both = "select public.ground_breakers_save_pid_property($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,$15) as id";
     const propertyArgs = [user, null, "ABC", "Haul", "Active", "Person", "000", "", "Sample address", ""];
+    await db.query("update public.ground_breakers_staff_access set must_change_password = true where user_id = $1", [user]);
+    await db.exec("set role service_role");
+    await assert.rejects(() => db.query(savePid, [user, null, "BLOCKED", "Example", "", "", "", ""]));
+    await assert.rejects(() => db.query(saveProperty, propertyArgs));
+    await assert.rejects(() => db.query(both, [user, null, "BLOCKED", "Example", "", "", "", "", "Haul", "Active", "Person", "000", "", "Address", ""]));
+    await db.exec("reset role");
+    await db.query("update public.ground_breakers_staff_access set must_change_password = false where user_id = $1", [user]);
     await db.exec("set role service_role");
     const pidId = (await db.query(savePid, [user, null, "ABC", "Example", "Person", "000", "", ""])).rows[0].id;
     const propertyId = (await db.query(saveProperty, propertyArgs)).rows[0].id;
@@ -176,7 +183,7 @@ test("staff HTTP handler and fake provider persist only for verified active mana
       await db.exec(await readFile(new URL(`../supabase/${file}`, import.meta.url), "utf8"));
     }
     await db.query("insert into auth.users values ($1), ($2)", [user, other]);
-    await db.query("insert into public.ground_breakers_staff_access values ($1, 'foreman', true)", [user]);
+    await db.query("insert into public.ground_breakers_staff_access values ($1, 'foreman', true, false)", [user]);
     const createClient = (_url, key, options) => {
       const token = options.global?.headers.Authorization.slice(7);
       return {
