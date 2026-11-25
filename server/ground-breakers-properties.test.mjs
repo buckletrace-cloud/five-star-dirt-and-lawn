@@ -23,7 +23,7 @@ test("staff routes verify identity, roles, input and grapheme limits before pers
   const deps = { enabled: true, verifyIdentity: async () => identity, staff: {
     pids: async () => [], properties: async () => [], destinations: async () => [], materials: async () => [], availableDrivers: async () => [],
     assignment: async () => ({ driver_name: "Sample", truck: "Sample" }), loads: async () => [], report: async () => [],
-    load: async () => null,
+    load: async () => null, deletedLoad: async () => false,
     submitLoad: async (...args) => { calls.push(args); return { id: record }; },
     saveMaterial: async (...args) => { calls.push(args); return { id: record }; },
     save: async (...args) => { calls.push(args); return { id: record }; }
@@ -45,6 +45,8 @@ test("staff routes verify identity, roles, input and grapheme limits before pers
   assert.equal((await handleGroundStaffRoute(request("/staff/materials", { name: "Sand" }), deps)).status, 403);
   assert.equal((await handleGroundStaffRoute(request("/staff/assignment"), deps)).status, 200);
   assert.equal((await (await handleGroundStaffRoute(request(`/staff/loads/${record}`), deps)).json()).load, null);
+  deps.staff.deletedLoad = async () => true;
+  assert.deepEqual(await (await handleGroundStaffRoute(request(`/staff/loads/${record}`), deps)).json(), { load: null, deleted: true });
   assert.equal((await handleGroundStaffRoute(request("/staff/loads?load_date=2026-02-30"), deps)).status, 400);
   const load = { id: record, property_id: user, material_id: other, load_date: "2026-02-28",
     pickup: "2026-02-28T08:00", dropoff: "2026-02-28T09:00" };

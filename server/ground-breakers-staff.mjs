@@ -111,7 +111,12 @@ export async function handleGroundStaffRoute(request, deps = {}) {
     if (request.method === "GET" && path === "/staff/me") return reply(200, { id: identity.id, role: identity.role });
     if (request.method === "GET" && loadMatch) {
       if (identity.role !== "truck_driver" || !idPattern.test(loadMatch[1])) return reply(403, { error: "Access denied." });
-      return reply(200, { load: await deps.staff.load(match[1], loadMatch[1]) });
+      const load = await deps.staff.load(match[1], loadMatch[1]);
+      if (load) return reply(200, { load });
+      if (typeof deps.staff.deletedLoad !== "function") throw new Error("Deleted load lookup unavailable.");
+      const deleted = await deps.staff.deletedLoad(match[1], loadMatch[1]);
+      if (typeof deleted !== "boolean") throw new Error("Invalid deleted load result.");
+      return reply(200, { load: null, deleted });
     }
     if (request.method === "GET" && path === "/staff/report") {
       const params = new URL(request.url).searchParams;
@@ -268,6 +273,11 @@ export function groundStaffDependencies({ enabled, projectUrl, anonKey, serviceK
           .select("id,pid,truck,material,load_date,pickup_local,dropoff_local,submitted_at")
           .eq("id", id).maybeSingle();
         if (result.error) throw new Error("Load lookup unavailable.");
+        return result.data;
+      },
+      async deletedLoad(token, id) {
+        const result = await userClient(token).rpc("ground_breakers_load_was_deleted", { p_id: id });
+        if (result.error || typeof result.data !== "boolean") throw new Error("Deleted load lookup unavailable.");
         return result.data;
       },
       async todayLoads(token, offset) {

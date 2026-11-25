@@ -12,6 +12,7 @@ const assets = new Map([
   ["/ground-breakers.js", "text/javascript; charset=utf-8"],
   ["/ground-breakers-live.js", "text/javascript; charset=utf-8"],
   ["/ground-breakers-owner-accounts.js", "text/javascript; charset=utf-8"],
+  ["/ground-breakers-owner-delete.js", "text/javascript; charset=utf-8"],
   ["/turnstile-widget.js", "text/javascript; charset=utf-8"],
   ["/five-star-private-quotes.js", "text/javascript; charset=utf-8"],
   ["/owner-dashboard.js", "text/javascript; charset=utf-8"],

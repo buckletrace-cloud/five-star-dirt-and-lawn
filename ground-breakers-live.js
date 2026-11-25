@@ -571,6 +571,17 @@
           try {
             const result = await call(`/staff/loads/${encodeURIComponent(loadId)}`);
             if (current !== epoch || revision !== viewRevision) return;
+            if (!result.load && result.deleted === true) {
+              status.textContent = "Your previous load was deleted by the owner.";
+              check.remove();
+              action(pendingControls, "Start a new load", () => {
+                try { sessionStorage.removeItem(pendingKey); }
+                catch { status.textContent = "Could not clear retry information. Check tab storage."; return; }
+                loadId = ""; pendingControls.replaceChildren(); form.reset();
+                status.textContent = "You can enter a new load.";
+              });
+              return;
+            }
             if (!result.load) { status.textContent = "Previous load was not found. Retry the same details or check with your foreman."; return; }
             const previous = result.load;
             status.textContent = `Previous load saved: PID ${previous.pid}, ${previous.load_date}, ${previous.material}.`;

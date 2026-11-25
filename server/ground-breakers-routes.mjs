@@ -4,6 +4,7 @@ import { handleGroundContact } from "./ground-breakers-contact-handler.mjs";
 import { handleGroundStaffRoute } from "./ground-breakers-staff.mjs";
 import { handleGroundLogin } from "./ground-breakers-login.mjs";
 import { handleGroundOwnerAccounts } from "./ground-breakers-owner-accounts.mjs";
+import { handleGroundOwnerDelete } from "./ground-breakers-owner-delete.mjs";
 
 const uuid = "[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}";
 const response = (status, data) => Response.json(data, { status, headers: { "Cache-Control": "no-store" } });
@@ -31,6 +32,8 @@ export async function handleGroundRoute(request, deps = {}) {
   if (url.pathname === "/auth/sign-in" && request.method === "POST") return handleGroundLogin(request, deps.login);
   if ((url.pathname === "/owner/accounts" && request.method === "GET") ||
       (url.pathname === "/owner/accounts/suspend" && request.method === "POST")) return handleGroundOwnerAccounts(request, deps.ownerAccounts);
+  if ((url.pathname === "/owner/records" && request.method === "GET") ||
+      (url.pathname === "/owner/records/delete" && request.method === "POST")) return handleGroundOwnerDelete(request, deps.ownerDelete);
   if (url.pathname.startsWith("/staff/")) return handleGroundStaffRoute(request, deps.staffAccess);
   if (typeof deps.verifyIdentity !== "function" || !deps.inbox ||
       typeof deps.inbox.list !== "function" || typeof deps.inbox.setRead !== "function" ||

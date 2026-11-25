@@ -21,6 +21,19 @@ create table public.ground_breakers_loads (
   dropoff_local timestamp not null check (dropoff_local between timestamp '0001-01-01' and timestamp '9999-12-31 23:59:59.999999'),
   submitted_at timestamptz not null default now()
 );
+-- Retain deleted IDs so a delayed retry cannot recreate a deleted load.
+create table public.ground_breakers_deleted_load_ids (id uuid primary key, driver_id uuid not null);
+alter table public.ground_breakers_deleted_load_ids enable row level security;
+revoke all on public.ground_breakers_deleted_load_ids from public, anon, authenticated;
+create function public.ground_breakers_load_was_deleted(p_id uuid)
+returns boolean language sql stable security definer set search_path = ''
+as $$
+  select (select public.ground_breakers_staff_role()) = 'truck_driver'
+    and exists (select 1 from public.ground_breakers_deleted_load_ids
+      where id = p_id and driver_id = (select auth.uid()));
+$$;
+revoke all on function public.ground_breakers_load_was_deleted(uuid) from public, anon;
+grant execute on function public.ground_breakers_load_was_deleted(uuid) to authenticated;
 alter table public.ground_breakers_driver_assignments enable row level security;
 alter table public.ground_breakers_loads enable row level security;
 revoke all on public.ground_breakers_driver_assignments, public.ground_breakers_loads from public, anon, authenticated;
@@ -98,6 +111,10 @@ begin
   if p_id is null or p_property is null or p_material is null or
      p_load_date is null or p_pickup is null or p_dropoff is null then
     raise exception 'Incomplete load' using errcode = '22023';
+  end if;
+  perform pg_catalog.pg_advisory_xact_lock(pg_catalog.hashtextextended(p_id::text, 0));
+  if exists (select 1 from public.ground_breakers_deleted_load_ids where id = p_id) then
+    raise exception 'Load identifier already used' using errcode = '23505';
   end if;
   select * into prior from public.ground_breakers_loads where id = p_id;
   if found then

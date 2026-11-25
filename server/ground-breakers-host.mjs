@@ -6,6 +6,7 @@ import { reconcileGroundPhotos } from "./ground-breakers-photo-cleanup.mjs";
 import { groundStaffDependencies } from "./ground-breakers-staff.mjs";
 import { groundLoginDependencies } from "./ground-breakers-login.mjs";
 import { createBbbOwnerVerifier, groundOwnerAccountDependencies } from "./ground-breakers-owner-accounts.mjs";
+import { groundOwnerDeleteDependencies } from "./ground-breakers-owner-delete.mjs";
 
 export function createGroundBreakersHost(options = {}) {
   return createProtectedContactHost(options, {
@@ -30,7 +31,12 @@ export function createGroundBreakersHost(options = {}) {
         reserveAttempt: typeof hostOptions.gateway?.reserveOwnerAttempt === "function"
           ? request => hostOptions.gateway.reserveOwnerAttempt(request) : undefined });
       if (hostOptions.ownerAccountsEnabled === true && !ownerAccounts.enabled) return { enabled: false };
-      return { ...inbox, staffAccess, login, ownerAccounts };
+      const ownerDelete = groundOwnerDeleteDependencies({ ...settings, enabled: hostOptions.ownerDeleteEnabled === true,
+        ownerId: hostOptions.designatedBbbOwnerId, verifyBbbOwner: ownerVerifier,
+        reserveAttempt: typeof hostOptions.gateway?.reserveOwnerAttempt === "function"
+          ? request => hostOptions.gateway.reserveOwnerAttempt(request) : undefined });
+      if (hostOptions.ownerDeleteEnabled === true && !ownerDelete.enabled) return { enabled: false };
+      return { ...inbox, staffAccess, login, ownerAccounts, ownerDelete };
     },
     contact: groundContactDependencies,
     reconcile: reconcileGroundPhotos, createServer: createGroundHttpServer
