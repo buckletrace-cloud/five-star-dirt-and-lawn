@@ -19,6 +19,14 @@
     .preview-detail { white-space: pre-wrap; overflow-wrap: anywhere; }
     .preview-alert { border: 1px solid #8cc9ff; background: #172b3b; padding: 14px; border-radius: 8px; margin: 0 0 20px; }
     .preview-badge { display: inline-block; margin-left: 5px; background: #b62929; color: white; border-radius: 999px; padding: 2px 7px; }
+    .ground-owner-preview .panel { background: #26221f; border-color: #80502c; color: #fff3e6; }
+    .ground-owner-preview .bbb-company-panel { grid-column: 1 / -1; }
+    .ground-owner-preview .helper { color: #ded0c2; }
+    .ground-owner-preview .button-primary { background: #ff8a24; color: #171615; }
+    .ground-owner-preview .button-secondary { background: #4a382c; color: #fff3e6; }
+    .ground-owner-preview .preview-grid { min-width: 0; }
+    .ground-owner-preview .preview-grid th { background: #382b21; color: #ffb360; }
+    .ground-owner-preview input, .ground-owner-preview select { background: #171615; color: #fff3e6; border-color: #80502c; }
     @media (max-width: 560px) {
       .preview-grid, .preview-grid tbody, .preview-grid tr, .preview-grid td { display: block; }
       .preview-grid thead { display: none; }
@@ -26,6 +34,8 @@
       .preview-grid td { border: 0; padding: 5px; }
       .preview-grid td::before { content: attr(data-label) ": "; color: #b7cde0; font-weight: bold; }
       .preview-grid td:last-child::before { content: none; }
+      .ground-owner-preview .preview-grid tr { border-color: #80502c; }
+      .ground-owner-preview .preview-grid td::before { color: #ffb360; }
     }`;
   document.head.append(style);
   const notice = document.createElement("p");
@@ -52,6 +62,8 @@
   document.querySelector(".owner-controls").append(exit);
   let active = false;
   const ownerDescription = document.querySelector("#bbbOwnerScreen .intro p");
+  const groundOwnerBubble = document.querySelector("#bbbOwnerScreen .company-ground-breakers");
+  const originalGroundOwnerLabel = groundOwnerBubble.getAttribute("aria-label");
   const dashboardDescription = document.querySelector("#bbbCompanyDashboardScreen > .helper");
   const originalOwnerDescription = ownerDescription.textContent;
   const originalDashboardDescription = dashboardDescription.textContent;
@@ -149,6 +161,10 @@
   let selectedMessage = null;
   let nextMessageId = 1;
   const show = id => {
+    if (id !== "bbbCompanyDashboardScreen" && shell.classList.contains("ground-owner-preview")) {
+      shell.classList.remove("ground-owner-preview");
+      document.getElementById("bbbCompanyPanels").replaceChildren();
+    }
     if (id !== "companyScreen") confirmation.hidden = true;
     shell.querySelectorAll(":scope > .screen").forEach(screen => screen.classList.toggle("hidden", screen.id !== id));
     document.getElementById("bbbOwnerSignIn").classList.add("hidden");
@@ -321,6 +337,8 @@
   });
   updateUnread();
   function companyPreview(company) {
+    shell.classList.remove("ground-owner-preview");
+    dashboardDescription.textContent = "This is a read-only sample. Add, edit, reports and refresh are disabled.";
     document.getElementById("bbbCompanyDashboardTitle").textContent =
       company === "five-star" ? "Five Star Management" : "Dirtworks Management";
     const panels = bbbCompanyPanelDefinitions(company);
@@ -351,13 +369,103 @@
     document.querySelector(".app-shell").classList.add("bbb-management-shell");
     show("bbbCompanyDashboardScreen");
   }
+  let groundCrew = [];
+  let nextGroundCrewId = 1;
+  function resetGroundCrew() {
+    groundCrew = [
+      { id: 1, name: "Sample Foreman", role: "Foreman", username: "sample.foreman", enabled: true },
+      { id: 2, name: "Sample Crew", role: "Crew", username: "sample.crew", enabled: true }
+    ];
+    nextGroundCrewId = 3;
+  }
+  function renderGroundCrew() {
+    const list = $preview("groundOwnerPreviewList");
+    list.innerHTML = `<table class="preview-grid"><thead><tr><th>Name</th><th>Role</th><th>Username</th><th>Login</th><th>Actions</th></tr></thead><tbody>${groundCrew.map(member => `
+      <tr><td data-label="Name">${escape(member.name)}</td><td data-label="Role">${escape(member.role)}</td>
+      <td data-label="Username">${escape(member.username)}</td><td data-label="Login">${member.enabled ? "Sample active" : "Sample suspended"}</td>
+      <td><button class="button button-secondary" type="button" data-ground-owner-edit="${member.id}" aria-label="View or edit ${escape(member.name)}">View / Edit</button></td></tr>`).join("")}</tbody></table>`;
+  }
+  function groundOwnerEditor(member) {
+    const editor = $preview("groundOwnerPreviewEditor");
+    editor.innerHTML = `<form id="groundOwnerPreviewForm">
+      <h4>${member ? "Edit sample crew member" : "Add sample crew member"}</h4>
+      <p class="helper">Use fictional details only. Typed names and usernames are discarded and replaced with fixed examples. No password is entered, created, or changed.</p>
+      <label for="groundOwnerSampleName">Name</label><input id="groundOwnerSampleName" maxlength="100" autocomplete="off" required>
+      <label for="groundOwnerSampleRole">Role</label><select id="groundOwnerSampleRole"><option>Crew</option><option>Foreman</option></select>
+      <label for="groundOwnerSampleUsername">Username</label><input id="groundOwnerSampleUsername" maxlength="32" minlength="3" pattern="[A-Za-z0-9._\\-]{3,32}" autocomplete="off" aria-describedby="groundOwnerUsernameHelp" required>
+      <p id="groundOwnerUsernameHelp" class="helper">Use 3-32 letters, numbers, dots, underscores or hyphens.</p>
+      <label for="groundOwnerSampleAccess">Login status</label><select id="groundOwnerSampleAccess"><option value="enabled">Sample active</option><option value="suspended">Sample suspended</option></select>
+      <div class="preview-nav"><button class="button button-primary" type="submit">Save sample</button>
+        <button class="button button-secondary" type="button" data-ground-owner-cancel>Cancel</button>
+        ${member ? '<button class="button button-secondary" type="button" data-ground-owner-reset>Simulate password reset</button>' : ""}</div>
+      <p id="groundOwnerSampleStatus" class="helper" role="status"></p>
+    </form>`;
+    $preview("groundOwnerSampleName").value = member?.name || "";
+    $preview("groundOwnerSampleRole").value = member?.role || "Crew";
+    $preview("groundOwnerSampleUsername").value = member?.username || "";
+    $preview("groundOwnerSampleAccess").value = member?.enabled === false ? "suspended" : "enabled";
+    $preview("groundOwnerPreviewForm").addEventListener("submit", event => {
+      event.preventDefault();
+      if (!active || !event.currentTarget.reportValidity()) return;
+      const role = $preview("groundOwnerSampleRole").value;
+      const enabled = $preview("groundOwnerSampleAccess").value === "enabled";
+      if (member) {
+        if ($preview("groundOwnerSampleUsername").value.trim().toLowerCase() !== member.username) {
+          member.username = `sample.updated${member.id}`;
+        }
+        member.role = role;
+        member.enabled = enabled;
+      } else {
+        const id = nextGroundCrewId++;
+        groundCrew.push({ id, name: `New Sample ${id}`, role, username: `sample.crew${id}`, enabled });
+      }
+      event.currentTarget.reset();
+      editor.replaceChildren();
+      renderGroundCrew();
+      $preview("groundOwnerPreviewStatus").textContent = "Sample updated locally. No account or password was created or changed.";
+    });
+    $preview("groundOwnerSampleName").focus();
+  }
+  function groundOwnerPreview() {
+    $preview("bbbCompanyDashboardTitle").textContent = "Ground Breakers Management";
+    dashboardDescription.textContent = "LOCAL PREVIEW ONLY: fictional crew and login controls. No account is signed in, and no credentials or changes are saved.";
+    $preview("bbbCompanyPanels").innerHTML = `<section class="panel bbb-company-panel">
+      <div class="section-heading"><h3>Crew and Foremen</h3>
+        <div class="bbb-panel-actions"><button class="button button-primary" type="button" data-ground-owner-add>Add</button></div></div>
+      <p class="helper">Username/password setup is not connected. Do not enter real names, usernames, or passwords. Samples reset when you exit or reload.</p>
+      <div id="groundOwnerPreviewList" class="bbb-grid-wrap"></div>
+      <p id="groundOwnerPreviewStatus" class="helper" role="status"></p>
+      <div id="groundOwnerPreviewEditor"></div>
+    </section>`;
+    dashboardControls.forEach(disable);
+    shell.classList.add("bbb-management-shell", "ground-owner-preview");
+    renderGroundCrew();
+    show("bbbCompanyDashboardScreen");
+  }
+  $preview("bbbCompanyPanels").addEventListener("click", event => {
+    if (!active || !shell.classList.contains("ground-owner-preview")) return;
+    if (event.target.closest("[data-ground-owner-add]")) groundOwnerEditor(null);
+    const edit = event.target.closest("[data-ground-owner-edit]");
+    if (edit) {
+      const member = groundCrew.find(item => item.id === Number(edit.dataset.groundOwnerEdit));
+      if (member) groundOwnerEditor(member);
+    }
+    if (event.target.closest("[data-ground-owner-cancel]")) $preview("groundOwnerPreviewEditor").replaceChildren();
+    if (event.target.closest("[data-ground-owner-reset]")) {
+      $preview("groundOwnerSampleStatus").textContent = "Preview only: no password was reset or changed.";
+    }
+  });
   open.addEventListener("click", () => {
     active = true;
+    resetGroundCrew();
     document.body.classList.add("owner-preview-active");
     banner.hidden = false;
     exit.hidden = false;
-    ownerDescription.textContent = "Choose a company BBB Logistics supports to inspect a read-only sample. No account is signed in.";
+    ownerDescription.textContent = "Choose a company to inspect fictional samples. No account is signed in.";
     dashboardDescription.textContent = "This is a read-only sample. Add, edit, reports and refresh are disabled.";
+    groundOwnerBubble.disabled = false;
+    groundOwnerBubble.dataset.previewGroundOwner = "true";
+    groundOwnerBubble.setAttribute("aria-label", "Preview Ground Breakers management");
     show("bbbOwnerScreen");
   });
   document.addEventListener("click", event => {
@@ -369,18 +477,23 @@
       return;
     }
     const company = event.target.closest("[data-bbb-company]");
+    const groundOwner = event.target.closest("[data-preview-ground-owner]");
     if (event.target.closest("#bbbManageCustomers")) {
       event.stopImmediatePropagation();
       openSampleAccounts();
     } else if (event.target.closest("#bbbOwnerSignOut")) {
       event.stopImmediatePropagation();
       exit.click();
+    } else if (groundOwner) {
+      event.stopImmediatePropagation();
+      groundOwnerPreview();
     } else if (company) {
       event.stopImmediatePropagation();
       companyPreview(company.dataset.bbbCompany);
     } else if (event.target.closest("#bbbBackToCompanies, #homeButton")) {
       event.stopImmediatePropagation();
-      document.querySelector(".app-shell").classList.remove("bbb-management-shell");
+      document.querySelector(".app-shell").classList.remove("bbb-management-shell", "ground-owner-preview");
+      $preview("bbbCompanyPanels").replaceChildren();
       show("bbbOwnerScreen");
     }
   }, true);
@@ -391,12 +504,16 @@
     exit.hidden = true;
     ownerDescription.textContent = originalOwnerDescription;
     dashboardDescription.textContent = originalDashboardDescription;
+    groundOwnerBubble.disabled = true;
+    delete groundOwnerBubble.dataset.previewGroundOwner;
+    groundOwnerBubble.setAttribute("aria-label", originalGroundOwnerLabel);
+    groundCrew = [];
     dashboardControls.forEach(id => {
       const element = document.getElementById(id);
       element.disabled = false;
       element.removeAttribute("title");
     });
-    document.querySelector(".app-shell").classList.remove("bbb-management-shell");
+    document.querySelector(".app-shell").classList.remove("bbb-management-shell", "ground-owner-preview");
     document.getElementById("bbbCompanyPanels").replaceChildren();
     show("companyScreen");
     document.getElementById("bbbOwnerSignIn").classList.remove("hidden");
