@@ -4,6 +4,22 @@
   get("groundInvoiceNotice").textContent = "LOCAL PREVIEW ONLY: use fictional invoice details. No lookup is performed and nothing is sent.";
   get("groundContactNotice").textContent = "LOCAL PREVIEW ONLY: use fictional information and images. Nothing is sent or saved; the inbox receives a fixed sample instead of your entries. Photo contents are not read or uploaded.";
   get("groundInboxNotice").textContent = "LOCAL PREVIEW ONLY: fictional sample requests, not a signed-in inbox. Samples disappear on reload.";
+  const staffPreview = document.createElement("section");
+  staffPreview.className = "ground-local-staff";
+  staffPreview.setAttribute("aria-label", "Local fictional staff preview");
+  const staffNotice = document.createElement("p");
+  staffNotice.textContent = "LOCAL PREVIEW ONLY: fictional staff screens. You are not signed in.";
+  staffPreview.append(staffNotice);
+  for (const role of ["Foreman", "Crew"]) {
+    const button = document.createElement("button");
+    button.type = "button";
+    button.className = "button button-secondary";
+    button.dataset.groundPreviewRole = role;
+    button.textContent = `Preview ${role}`;
+    button.addEventListener("click", () => showScreen(`groundBreakers${role}Screen`));
+    staffPreview.append(button);
+  }
+  get("groundBreakersLoginScreen").querySelector(".ground-login-panel").append(staffPreview);
 
   let nextId = 1;
   let activeKind = "message";

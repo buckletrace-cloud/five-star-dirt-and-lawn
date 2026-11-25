@@ -135,6 +135,11 @@ function makeId() {
 
 function showScreen(screenId) {
   if (typeof prepareBbbDashboardScreen === "function") screenId = prepareBbbDashboardScreen(screenId);
+  const groundStaffScreens = ["groundBreakersForemanScreen", "groundBreakersInboxScreen", "groundBreakersCrewManagementScreen",
+    "groundBreakersWorkScreen", "groundBreakersSectionScreen", "groundBreakersCrewScreen", "groundBreakersCrewSectionScreen"];
+  const groundLocalPreview = location.protocol === "http:" && location.hostname === "127.0.0.1" &&
+    location.port === "18742" && document.documentElement.dataset.groundPreview === "true";
+  if (groundStaffScreens.includes(screenId) && !groundLocalPreview) screenId = "groundBreakersLoginScreen";
   if (typeof onBbbContactScreenChange === "function") onBbbContactScreenChange(screenId);
   if (typeof onBbbAccountsScreenChange === "function") onBbbAccountsScreenChange(screenId);
   if (screenId !== "bbbOwnerAuthScreen") bbbOwnerAuthEpoch++;
@@ -1978,15 +1983,6 @@ document.querySelectorAll("[data-company]").forEach(button => {
 $("backFromGroundBreakers").addEventListener("click", () => showScreen("companyScreen"));
 $("groundBreakersSignIn").addEventListener("click", () => showScreen("groundBreakersLoginScreen"));
 $("backFromGroundBreakersLogin").addEventListener("click", () => showScreen("groundBreakersScreen"));
-document.querySelectorAll("[data-ground-breakers-role]").forEach(button => {
-  button.addEventListener("click", () => {
-    if (button.dataset.groundBreakersRole === "Foreman") {
-      showScreen("groundBreakersForemanScreen");
-      return;
-    }
-    showScreen("groundBreakersCrewScreen");
-  });
-});
 $("backToGroundBreakers").addEventListener("click", () => showScreen("groundBreakersScreen"));
 document.querySelectorAll("[data-ground-breakers-crew-section]").forEach(button => {
   button.addEventListener("click", () => {

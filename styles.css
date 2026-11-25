@@ -228,8 +228,21 @@ h3 { margin: 0 0 14px; font-size: 17px; }
 .five-star-social span { font-size: .85em; }
 .five-star-auth-error { color: #ffaaa6; line-height: 1.4; }
 #groundBreakersScreen {
+  position: relative; isolation: isolate; overflow: hidden;
   padding: clamp(18px, 4vw, 36px); border: 1px solid #73502d; border-top: 4px solid #ff8a24;
-  border-radius: 14px; background: #171615; color: #f7f2eb; box-shadow: 0 12px 30px #00000055;
+  border-radius: 14px; background: rgb(23 22 21 / 78%); color: #f7f2eb; box-shadow: 0 12px 30px #00000055;
+}
+#groundBreakersScreen::before, #groundBreakersLoginScreen .ground-login-panel::before, .ground-screen .panel::before {
+  content: ""; position: absolute; inset: 0; z-index: -1; pointer-events: none; border-radius: inherit;
+  background: url("ground-breakers-scene.png") center / 100% auto no-repeat;
+  filter: blur(7px); opacity: .35;
+  -webkit-mask-image: radial-gradient(ellipse at center, #000 20%, transparent 75%);
+  mask-image: radial-gradient(ellipse at center, #000 20%, transparent 75%);
+}
+#groundBreakersScreen::before {
+  background-position: center 20%;
+  -webkit-mask-image: radial-gradient(ellipse at 50% 28%, #000 10%, transparent 64%);
+  mask-image: radial-gradient(ellipse at 50% 28%, #000 10%, transparent 64%);
 }
 .ground-portal-intro { display: flex; align-items: center; justify-content: center; gap: 20px; text-align: left; }
 .ground-portal-intro img { flex: 0 0 150px; width: 150px; height: 150px; border: 2px solid #ff8a24; border-radius: 50%; }
@@ -254,20 +267,18 @@ h3 { margin: 0 0 14px; font-size: 17px; }
 .ground-portal-social span { font-size: .85em; }
 .ground-bookmark { max-width: 460px; margin: 0 auto 24px; color: #ddd0c2; text-align: center; line-height: 1.5; }
 .ground-bookmark a, .ground-login-notice a { color: #ffd1a5; text-underline-offset: 4px; }
-.ground-portal-staff { max-width: 460px; margin: 0 auto; padding: 14px; border: 1px solid #6c5544; border-radius: 8px; color: #ddd0c2; }
-.ground-portal-staff summary { cursor: pointer; font-weight: 700; }
-.ground-portal-staff p { line-height: 1.5; }
-.ground-portal-staff .home-role-grid { max-width: 300px; }
-.ground-portal-card summary:focus-visible, .ground-portal-staff summary:focus-visible, .ground-portal-call:focus-visible, .ground-portal-social a:focus-visible { outline: 3px solid #8cc9ff; outline-offset: -3px; }
+.ground-portal-card summary:focus-visible, .ground-portal-call:focus-visible, .ground-portal-social a:focus-visible { outline: 3px solid #8cc9ff; outline-offset: -3px; }
 #groundBreakersScreen .company-back-button { color: #f5f5f5; background: #424242; border-color: #686868; }
-#groundBreakersLoginScreen .ground-login-panel { border-color: #b65f20; background: #26221f; }
+#groundBreakersLoginScreen .ground-login-panel { position: relative; isolation: isolate; border-color: #b65f20; background: rgb(38 34 31 / 84%); }
 .ground-login-notice { margin: 0 0 20px; color: #ffe0be; line-height: 1.5; }
+.ground-local-staff { margin-top: 20px; padding-top: 12px; border-top: 1px solid #80502c; color: #ffe0be; line-height: 1.5; }
+.ground-local-staff .button { margin: 0 8px 8px 0; background: #4a382c; color: #fff3e6; }
 .ground-login-panel input:disabled, .ground-login-panel button:disabled { opacity: .6; cursor: not-allowed; }
 #groundBreakersLoginScreen .button-primary { background: #ff8a24; color: #171615; }
 button.ground-action { display: block; margin: 0 0 14px; background: #ff8a24; color: #171615; }
 .ground-portal-card fieldset, .ground-screen fieldset { border: 0; padding: 0; margin: 0; min-width: 0; }
 .ground-portal-card input, .ground-screen input, .ground-screen textarea { background: #171615; border-color: #80502c; color: #fff3e6; }
-.ground-screen .panel { background: #26221f; border-color: #80502c; }
+.ground-screen .panel { position: relative; isolation: isolate; background: rgb(38 34 31 / 84%); border-color: #80502c; }
 .ground-screen .helper { color: #ded0c2; }
 .ground-screen .button-primary { background: #ff8a24; color: #171615; }
 .ground-screen .button-secondary { background: #4a382c; color: #fff3e6; }
