@@ -104,6 +104,9 @@ Deno.serve(async request => {
     return reply({ access_token: session.session.access_token, expires_at: session.session.expires_at });
   } catch (error) {
     console.error("Ground Breakers BBB owner access failed.", error);
-    return reply({ error: "Could not open Ground Breakers management. Check the owner setup and connection." }, 500);
+    // TEMPORARY test-branch diagnostics: remove once owner sign-in works.
+    const e = error as { message?: string; code?: string; status?: number };
+    const detail = [e?.message, e?.code, e?.status].filter(Boolean).join(" | ").slice(0, 200);
+    return reply({ error: `Could not open Ground Breakers management. Check the owner setup and connection. [${detail || "no detail"}]` }, 500);
   }
 });
