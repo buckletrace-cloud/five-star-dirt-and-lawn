@@ -51,6 +51,7 @@ let dirtworksPendingLoad = null;
 let dirtworksMaterialsSequence = 0;
 let dirtworksMaterialRows = [];
 let dirtworksMaterialEditing = "";
+let dirtworksMaterialArchiveEnabled = false;
 let dirtworksLoadHistorySequence = 0;
 let dirtworksLoadHistoryRows = [];
 let dirtworksLoadHistoryDate = "";
@@ -2361,6 +2362,7 @@ async function signOutDirtworks() {
   dirtworksMaterialsSequence++;
   dirtworksMaterialRows = [];
   dirtworksMaterialEditing = "";
+  dirtworksMaterialArchiveEnabled = false;
   $("dirtworksMaterialsList").replaceChildren();
   $("dirtworksMaterialForm").reset();
   $("dirtworksMaterialForm").classList.add("hidden");
@@ -4200,7 +4202,7 @@ function renderDirtworksMaterials() {
     list.textContent = "No materials added yet.";
     return;
   }
-  list.innerHTML = `<table class="report-table dirtworks-data-table"><thead><tr><th>Material</th><th>Actions</th></tr></thead><tbody>${dirtworksMaterialRows.map(item => `<tr><td>${escapeHtml(item.name)}</td><td><div class="lawn-profile-actions"><button type="button" class="button button-secondary" data-dirtworks-material-view="${escapeHtml(item.id)}">View</button><button type="button" class="button button-secondary" data-dirtworks-material-edit="${escapeHtml(item.id)}">Edit</button></div></td></tr>`).join("")}</tbody></table>`;
+  list.innerHTML = `<table class="report-table dirtworks-data-table"><thead><tr><th>Material</th>${dirtworksMaterialArchiveEnabled ? "<th>Status</th>" : ""}<th>Actions</th></tr></thead><tbody>${dirtworksMaterialRows.map(item => `<tr><td>${escapeHtml(item.name)}</td>${dirtworksMaterialArchiveEnabled ? `<td>${item.archived_at ? "Archived" : "Active"}</td>` : ""}<td><div class="lawn-profile-actions">${item.archived_at ? "" : `<button type="button" class="button button-secondary" data-dirtworks-material-view="${escapeHtml(item.id)}">View</button><button type="button" class="button button-secondary" data-dirtworks-material-edit="${escapeHtml(item.id)}">Edit</button>`}${dirtworksMaterialArchiveEnabled ? `<button type="button" class="button button-secondary" data-dirtworks-material-archive="${escapeHtml(item.id)}">${item.archived_at ? "Restore" : "Archive"}</button>` : ""}</div></td></tr>`).join("")}</tbody></table>`;
 }
 
 async function refreshDirtworksMaterials() {
@@ -4209,18 +4211,44 @@ async function refreshDirtworksMaterials() {
     dirtworksTruckReturn === "foreman" && !$("dirtworksResourcesScreen").classList.contains("hidden");
   $("addDirtworksMaterial").disabled = true;
   $("dirtworksMaterialsList").replaceChildren();
+  dirtworksMaterialArchiveEnabled = false;
   if (!dirtworksSignedIn) {
     $("dirtworksMaterialsStatus").textContent = "Preview only: sign in as a foreman to manage materials.";
     return;
   }
   $("dirtworksMaterialsStatus").textContent = "Loading materials...";
   try {
-    const rows = await fetchDirtworksRows("dirtworks_materials", "id,name", ["name", "id"]);
+    let rows = await fetchDirtworksRows("dirtworks_materials", "id,name", ["name", "id"]);
+    let archiveStatus = "";
+    if (window.DIRTWORKS_MATERIAL_ARCHIVE_CONFIG?.enabled === true) {
+      try {
+        const { data: available, error } = await dirtworksClient.rpc("dirtworks_material_archive_available");
+        if (error) throw error;
+        if (available === true) {
+          const archiveRows = [];
+          for (let offset = 0; ; offset += 1000) {
+            const { data: page, error: listError } = await dirtworksClient.rpc("dirtworks_material_archive_list")
+              .order("name").order("id").range(offset, offset + 999);
+            if (listError || !Array.isArray(page)) throw listError || new Error("Material list was not returned.");
+            archiveRows.push(...page);
+            if (page.length < 1000) break;
+          }
+          rows = archiveRows;
+          if (!current()) return;
+          dirtworksMaterialArchiveEnabled = true;
+        } else {
+          archiveStatus = "Material archiving is unavailable for this account or has not been enabled.";
+        }
+      } catch (error) {
+        console.error("Could not load Dirtworks material archive.", error);
+        archiveStatus = "Material archiving is unavailable. Check access and database setup.";
+      }
+    }
     if (!current()) return;
     dirtworksMaterialRows = rows;
     renderDirtworksMaterials();
     $("addDirtworksMaterial").disabled = false;
-    $("dirtworksMaterialsStatus").textContent = "";
+    $("dirtworksMaterialsStatus").textContent = archiveStatus;
   } catch (error) {
     console.error("Could not load Dirtworks materials.", error);
     if (current()) $("dirtworksMaterialsStatus").textContent = "Could not load materials. Check the connection and database setup, then refresh.";
@@ -4250,8 +4278,31 @@ $("refreshDirtworksMaterials").addEventListener("click", () => {
   $("dirtworksMaterialForm").classList.add("hidden");
   refreshDirtworksMaterials();
 });
-$("dirtworksMaterialsList").addEventListener("click", event => {
+$("dirtworksMaterialsList").addEventListener("click", async event => {
   if (dirtworksSaveBusy) return;
+  const archive = event.target.closest("[data-dirtworks-material-archive]");
+  if (archive) {
+    const item = dirtworksMaterialRows.find(row => row.id === archive.dataset.dirtworksMaterialArchive);
+    if (!dirtworksSignedIn || !dirtworksMaterialArchiveEnabled || !item) return;
+    const archived = !item.archived_at;
+    if (!window.confirm(`${archived ? "Archive" : "Restore"} material "${item.name}"?`)) return;
+    dirtworksSaveBusy = true;
+    archive.disabled = true;
+    $("dirtworksMaterialForm").classList.add("hidden");
+    try {
+      const { error } = await dirtworksClient.rpc("dirtworks_set_material_archived", { p_id: item.id, p_archived: archived });
+      if (error) throw error;
+      await refreshDirtworksMaterials();
+      showToast(archived ? "Material archived." : "Material restored.");
+    } catch (error) {
+      console.error("Could not change Dirtworks material archive status.", error);
+      showToast("Could not confirm the archive change. Refresh the materials list before retrying.");
+      archive.disabled = false;
+    } finally {
+      dirtworksSaveBusy = false;
+    }
+    return;
+  }
   const view = event.target.closest("[data-dirtworks-material-view]");
   const edit = event.target.closest("[data-dirtworks-material-edit]");
   const item = dirtworksMaterialRows.find(row => row.id === (view?.dataset.dirtworksMaterialView || edit?.dataset.dirtworksMaterialEdit));
