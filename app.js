@@ -127,6 +127,8 @@ let fiveStarCrewLoadSequence = 0;
 
 const $ = (id) => document.getElementById(id);
 const screens = ["portalHomeScreen", "companyScreen", "bbbOwnerAuthScreen", "bbbOwnerResetScreen", "bbbLoadAuthScreen", "bbbLoadMenuScreen", "bbbLoadEntryScreen", "bbbLoadHistoryScreen", "bbbLoadCompaniesScreen", "bbbLoadCompanyViewScreen", "bbbOwnerScreen", "bbbCompanyDashboardScreen", "groundBreakersScreen", "groundBreakersCrewScreen", "groundBreakersCrewSectionScreen", "groundBreakersForemanScreen", "groundBreakersCrewManagementScreen", "groundBreakersWorkScreen", "groundBreakersSectionScreen", "dirtworksScreen", "dirtworksSignInScreen", "dirtworksCrewHomeScreen", "dirtworksCrewLogScreen", "dirtworksForemanScreen", "dirtworksForemanSectionScreen", "dirtworksLoadHistoryScreen", "dirtworksPropertiesScreen", "dirtworksEquipmentScreen", "dirtworksCrewScreen", "dirtworksResourcesScreen", "fiveStarScreen", "fiveStarContactScreen", "fiveStarInvoiceScreen", "fiveStarLoginScreen", "fiveStarAdminAuthScreen", "fiveStarCrewAuthScreen", "fiveStarAdminScreen", "fiveStarForemanScreen", "fiveStarResourcesScreen", "fiveStarInvoiceListScreen", "fiveStarInboxScreen", "fiveStarCrewScreen", "fiveStarLawnScreen", "fiveStarLoadScreen", "fiveStarLoadHistoryScreen", "fiveStarAddLoadScreen", "fiveStarTodayLoadsScreen", "fiveStarFinancialScreen"];
+const bbbLoadPortalScreens = new Set(["portalHomeScreen", "bbbOwnerAuthScreen", "bbbOwnerResetScreen", "bbbLoadAuthScreen",
+  "bbbLoadMenuScreen", "bbbLoadEntryScreen", "bbbLoadHistoryScreen", "bbbLoadCompaniesScreen", "bbbLoadCompanyViewScreen"]);
 
 for (const imageId of ["portalLogo", "portalHeroLogo"]) {
   const image = $(imageId);
@@ -208,7 +210,13 @@ function showScreen(screenId) {
   }
   screens.forEach(id => $(id).classList.toggle("hidden", id !== screenId));
   if (bbbOwnerCompany) $("bbbCompanyDashboardScreen").classList.remove("hidden");
-  document.querySelector(".app-shell").classList.toggle("bbb-management-shell", Boolean(bbbOwnerCompany));
+  const shell = document.querySelector(".app-shell");
+  const inLoadPortal = bbbLoadPortalScreens.has(screenId);
+  shell.classList.toggle("bbb-management-shell", Boolean(bbbOwnerCompany));
+  document.body.classList.toggle("bbb-load-portal-active", inLoadPortal);
+  $("bbbPortalToolbar").classList.toggle("hidden", !inLoadPortal);
+  const actionSlot = $(inLoadPortal ? "bbbPortalToolbar" : "headerActionsSlot");
+  if ($("sharedTopbarActions").parentElement !== actionSlot) actionSlot.appendChild($("sharedTopbarActions"));
   $("bbbOwnerSignIn").classList.toggle("hidden", !["portalHomeScreen", "companyScreen"].includes(screenId) || bbbOwnerSignedIn);
   $("bbbOwnerSignOut").classList.toggle("hidden", !bbbOwnerSignedIn);
   $("fiveStarSignIn").classList.toggle("hidden", screenId !== "fiveStarScreen");
@@ -216,7 +224,8 @@ function showScreen(screenId) {
     !["fiveStarAdminScreen", "fiveStarForemanScreen", "fiveStarInboxScreen", "fiveStarResourcesScreen",
       "fiveStarInvoiceListScreen", "fiveStarCrewScreen", "fiveStarLawnScreen", "fiveStarLoadScreen", "fiveStarLoadHistoryScreen",
       "fiveStarFinancialScreen"].includes(screenId));
-  if (bbbOwnerCompany && screenId !== "bbbCompanyDashboardScreen") $(screenId).scrollIntoView({ behavior: "smooth", block: "start" });
+  if (inLoadPortal) shell.scrollTop = 0;
+  else if (bbbOwnerCompany && screenId !== "bbbCompanyDashboardScreen") $(screenId).scrollIntoView({ behavior: "smooth", block: "start" });
   else window.scrollTo({ top: 0, behavior: "smooth" });
 }
 
