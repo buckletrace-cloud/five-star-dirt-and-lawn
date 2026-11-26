@@ -12,7 +12,7 @@ const types = { ".html": "text/html; charset=utf-8", ".js": "text/javascript; ch
   ".png": "image/png", ".jpg": "image/jpeg" };
 const assets = new Set(["index.html", "styles.css", "app.js", "five-star-config.js", "dirtworks-config.js", "owner-dashboard.js",
   "bbb-contact.js", "bbb-owner-customers.js", "ground-breakers.js", "turnstile-widget.js", "ground-breakers-live.js",
-  "ground-breakers-owner-accounts.js", "ground-breakers-owner-delete.js", "five-star-private-quotes.js", "five-star-logo.png",
+  "ground-breakers-owner-accounts.js", "five-star-private-quotes.js", "five-star-logo.png",
   "ground-breakers-logo.png", "ground-breakers-scene.png", "bbb-logistics-header.png", "bbb-page-background.jpg"]);
 
 function limiter(max, windowMs) {
