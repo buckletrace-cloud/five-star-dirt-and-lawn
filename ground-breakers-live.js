@@ -294,7 +294,20 @@
   get("groundBreakersCrewScreen").after(section); screens.push(section.id);
   const style = document.createElement("style");
   style.textContent = `#groundStaffLiveHome button[hidden] { display:none; }
+  .ground-load-scroll { overflow-x:auto; margin:8px 0 14px; }
+  .ground-load-grid { width:100%; border-collapse:collapse; table-layout:auto; font-size:14px; }
+  .ground-load-grid th, .ground-load-grid td { border:1px solid #80502c; padding:6px 9px; text-align:left; white-space:nowrap; }
+  .ground-load-grid th { background:#473327; color:#fff3e6; position:sticky; top:0; }
+  .ground-load-grid tbody tr:nth-child(even) { background:#302720; }
+  #groundStaffLivePrint .ground-load-grid { table-layout:fixed; font-size:11px; color:black; }
+  #groundStaffLivePrint .ground-load-grid th, #groundStaffLivePrint .ground-load-grid td { border:1px solid #000; background:white; color:black;
+    white-space:normal; overflow-wrap:anywhere; padding:4px 5px; position:static; }
+  #groundStaffLivePrint .ground-load-grid th { background:#e6e6e6; }
+  #groundStaffLivePrint .ground-load-scroll { overflow:visible; }
   @media print {
+    #groundStaffLivePrint .ground-load-grid { page-break-inside:auto; }
+    #groundStaffLivePrint .ground-load-grid tr { page-break-inside:avoid; }
+    #groundStaffLivePrint .ground-load-grid thead { display:table-header-group; }
     body.printing-ground-staff > :not(.app-shell), body.printing-ground-staff .app-shell > :not(#groundStaffLiveScreen),
     body.printing-ground-staff #groundStaffLiveScreen > :not(#groundStaffLivePrint) { display:none !important; }
     body.printing-ground-staff * { visibility:hidden !important; }
@@ -333,6 +346,20 @@
     const wrapper = element("label", label, form), input = element("input", null, wrapper);
     input.type = type; input.name = name; input.required = required; return input;
   };
+  // Date, PID, driver, truck, pickup, drop-off, material; the same grid is used on screen and in print.
+  function loadGrid(parent, rows) {
+    const scroll = element("div", null, parent), table = element("table", null, scroll);
+    scroll.className = "ground-load-scroll"; table.className = "ground-load-grid";
+    const head = element("tr", null, element("thead", null, table));
+    ["Date", "PID", "Driver", "Truck #", "Pickup", "Drop-off", "Material"].forEach(label => element("th", label, head));
+    const body = element("tbody", null, table);
+    rows.forEach(row => {
+      const line = element("tr", null, body);
+      [row.load_date, row.pid, row.driver_name, row.truck, row.pickup_local, row.dropoff_local, row.material]
+        .forEach(value => element("td", value === null || value === undefined ? "" : String(value), line));
+    });
+    return table;
+  }
   function resetView(title) {
     viewRevision++; content.replaceChildren(); status.textContent = ""; get("groundStaffLiveTitle").textContent = title;
     showScreen(section.id);
@@ -720,8 +747,7 @@
       rows.forEach(row => { if (!groups.has(row.pid)) groups.set(row.pid, []); groups.get(row.pid).push(row); });
       for (const [pid, loads] of groups) {
         const group = element("section", null, content); element("h3", `PID ${pid}`, group);
-        const list = element("ul", null, group);
-        loads.forEach(row => element("li", `${row.truck} | ${row.load_date} | ${row.pickup_local} | ${row.dropoff_local} | ${row.material}`, list));
+        loadGrid(group, loads);
         const print = element("button", "Print / Save as PDF", group); print.type = "button"; print.className = "button button-secondary";
         print.addEventListener("click", async () => {
           print.disabled = true;
@@ -735,8 +761,7 @@
           }
           const target = get("groundStaffLivePrint"); target.replaceChildren();
           element("h2", `Today's Loads - PID ${pid}`, target);
-          const printable = element("ul", null, target);
-          loads.forEach(row => element("li", `${row.truck} | ${row.load_date} | ${row.pickup_local} | ${row.dropoff_local} | ${row.material}`, printable));
+          loadGrid(target, loads);
           document.body.classList.add("printing-ground-staff");
           try { window.print(); } catch { status.textContent = "Could not open the print dialog."; document.body.classList.remove("printing-ground-staff"); target.replaceChildren(); }
           finally { print.disabled = false; }
@@ -803,8 +828,7 @@
               }
               const target = get("groundStaffLivePrint"); target.replaceChildren();
               element("h2", `Load History - ${selectedDate}`, target);
-              const list = element("ul", null, target);
-              selected.forEach(row => element("li", `${row.driver_name} | PID ${row.pid} | ${row.truck} | ${row.pickup_local} | ${row.dropoff_local} | ${row.material}`, list));
+              loadGrid(target, selected);
               document.body.classList.add("printing-ground-staff");
               try { window.print(); } catch { status.textContent = "Could not open the print dialog."; document.body.classList.remove("printing-ground-staff"); target.replaceChildren(); }
             } catch { if (current === epoch && revision === viewRevision) status.textContent = "Could not refresh loads for printing."; }
@@ -827,9 +851,7 @@
             const summary = element("ul", null, group);
             for (const [material, count] of totals) element("li", `${material}: ${count}`, summary);
           }
-          const list = element("ul", null, group);
-          const line = row => `${row.driver_name} | ${row.truck} | ${row.load_date} | ${row.pickup_local} | ${row.dropoff_local} | ${row.material}`;
-          groupRows.forEach(row => element("li", line(row), list));
+          loadGrid(group, groupRows);
           const print = element("button", "Print / Save as PDF", group); print.type = "button"; print.className = "button button-secondary";
           print.addEventListener("click", async () => {
             print.disabled = true;
@@ -842,7 +864,7 @@
               }
               const target = get("groundStaffLivePrint"); target.replaceChildren();
               element("h2", heading, target); if (selectedDate) element("p", `Load date: ${selectedDate}`, target);
-              const printable = element("ul", null, target); groupRows.forEach(row => element("li", line(row), printable));
+              loadGrid(target, groupRows);
               document.body.classList.add("printing-ground-staff");
               try { window.print(); } catch { status.textContent = "Could not open the print dialog."; document.body.classList.remove("printing-ground-staff"); target.replaceChildren(); }
             } catch { if (current === epoch && revision === viewRevision) status.textContent = "Could not refresh loads for printing."; }

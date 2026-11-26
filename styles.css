@@ -232,7 +232,7 @@ h3 { margin: 0 0 14px; font-size: 17px; }
   padding: clamp(18px, 4vw, 36px); border: 1px solid #73502d; border-top: 4px solid #ff8a24;
   border-radius: 14px; background: #171615; color: #f7f2eb; box-shadow: 0 12px 30px #00000055;
 }
-#groundBreakersScreen::before, #groundBreakersLoginScreen .ground-login-panel::before, .ground-screen .panel::before {
+#groundBreakersScreen::before {
   content: ""; position: absolute; left: 0; right: 0; top: 50%; z-index: -1; pointer-events: none;
   aspect-ratio: 860 / 385; transform: translateY(-50%);
   background: url("ground-breakers-scene.png") center / 100% auto no-repeat;
@@ -269,7 +269,7 @@ h3 { margin: 0 0 14px; font-size: 17px; }
 .ground-portal-social span { font-size: .85em; }
 .ground-portal-card summary:focus-visible, .ground-portal-call:focus-visible, .ground-portal-social a:focus-visible { outline: 3px solid #8cc9ff; outline-offset: -3px; }
 #groundBreakersScreen .company-back-button { color: #f5f5f5; background: #424242; border-color: #686868; }
-#groundBreakersLoginScreen .ground-login-panel { position: relative; isolation: isolate; overflow: hidden; border-color: #b65f20; background: #26221f; }
+#groundBreakersLoginScreen .ground-login-panel { border-color: #b65f20; background: #26221f; }
 .ground-login-notice { margin: 0 0 20px; color: #ffe0be; line-height: 1.5; }
 .ground-local-staff { margin-top: 20px; padding-top: 12px; border-top: 1px solid #80502c; color: #ffe0be; line-height: 1.5; }
 .ground-local-staff .button { margin: 0 8px 8px 0; background: #4a382c; color: #fff3e6; }
@@ -278,7 +278,7 @@ h3 { margin: 0 0 14px; font-size: 17px; }
 button.ground-action { display: block; margin: 0 0 14px; background: #ff8a24; color: #171615; }
 .ground-portal-card fieldset, .ground-screen fieldset { border: 0; padding: 0; margin: 0; min-width: 0; }
 .ground-portal-card input, .ground-screen input, .ground-screen textarea { background: #171615; border-color: #80502c; color: #fff3e6; }
-.ground-screen .panel { position: relative; isolation: isolate; overflow: hidden; background: #26221f; border-color: #80502c; }
+.ground-screen .panel { background: #26221f; border-color: #80502c; }
 .ground-screen .helper { color: #ded0c2; }
 .ground-screen .button-primary { background: #ff8a24; color: #171615; }
 .ground-screen .button-secondary { background: #4a382c; color: #fff3e6; }
