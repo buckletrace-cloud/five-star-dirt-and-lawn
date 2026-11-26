@@ -73,8 +73,8 @@ function updateBbbLoadMenu() {
 function bbbLoadError(error, action) {
   console.error(`Could not ${action}.`, error);
   return ["42P01", "PGRST205"].includes(error.code)
-    ? "Company storage needs setup. Apply supabase/bbb_load_companies.sql in the Five Star project, then refresh."
-    : `Could not ${action}. Check your connection and owner access, then refresh before retrying.`;
+    ? "Load Log storage is unavailable. Ask an administrator to inspect the setup before making database changes."
+    : `Could not ${action}. Check your connection and account access, then refresh before retrying.`;
 }
 
 $("bbbLoadAuthBack").addEventListener("click", () => showScreen("portalHomeScreen"));
