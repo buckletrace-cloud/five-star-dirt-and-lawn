@@ -53,7 +53,7 @@ Deno.serve(async request => {
     const admin = createClient(url, serviceKey, { auth: { persistSession: false, autoRefreshToken: false } });
     let { data: account, error: accountError } = await admin.from("ground_breakers_bbb_owner_accounts")
       .select("user_id").eq("owner_user_id", identity.user.id).maybeSingle();
-    if (accountError) throw new Error("Could not verify the Ground Breakers owner account.");
+    if (accountError) throw new Error(`Could not verify the Ground Breakers owner account: ${accountError.message} (${accountError.code})`); // TEMP detail
     if (!account) {
       const email = `gb-owner-${crypto.randomUUID()}@ground-breakers.invalid`;
       const { data: created, error: createError } = await admin.auth.admin.createUser({
