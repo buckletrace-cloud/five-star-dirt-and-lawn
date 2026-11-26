@@ -1,7 +1,34 @@
+import { pbkdf2 as pbkdf2Callback, randomBytes, timingSafeEqual } from "node:crypto";
+import { promisify } from "node:util";
+
 const usernamePattern = /^[a-z0-9._-]{3,32}$/;
 const uuidPattern = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
-const dummyEmail = "not-a-real-account@ground-breakers.invalid";
+const iterations = 310_000;
+const pbkdf2 = promisify(pbkdf2Callback);
 const reply = (status, data) => Response.json(data, { status, headers: { "Cache-Control": "no-store" } });
+
+function decodeBase64Url(value) {
+  if (typeof value !== "string" || !/^[A-Za-z0-9_-]+$/.test(value)) return null;
+  const decoded = Buffer.from(value, "base64url");
+  return decoded.toString("base64url") === value ? decoded : null;
+}
+
+export async function hashGroundPin(pin, pepper, salt = randomBytes(16)) {
+  if (typeof pin !== "string" || !/^\d{4}$/.test(pin) || typeof pepper !== "string" || pepper.length < 32) {
+    throw new Error("PIN authentication is not configured.");
+  }
+  const hash = await pbkdf2(`${pepper}:${pin}`, salt, iterations, 32, "sha256");
+  return { salt: salt.toString("base64url"), hash: hash.toString("base64url") };
+}
+
+async function verifyGroundPin(pin, pepper, salt, expected) {
+  const decodedSalt = decodeBase64Url(salt), decodedExpected = decodeBase64Url(expected);
+  const valid = decodedSalt?.length === 16 && decodedExpected?.length === 32;
+  const credentials = await hashGroundPin(pin, pepper, valid ? decodedSalt : Buffer.alloc(16));
+  const actual = Buffer.from(credentials.hash, "base64url");
+  const wanted = valid ? decodedExpected : Buffer.alloc(32);
+  return timingSafeEqual(actual, wanted) && valid;
+}
 
 async function readBody(request) {
   const length = request.headers.get("content-length");
@@ -33,56 +60,53 @@ export async function handleGroundLogin(request, deps = {}) {
   }
   let data;
   try { data = await readBody(request); } catch { return reply(400, { error: "Invalid sign-in request." }); }
-  if (!data || Array.isArray(data) || Object.keys(data).sort().join(",") !== "password,username" ||
+  if (!data || Array.isArray(data) || Object.keys(data).sort().join(",") !== "pin,username" ||
       typeof data.username !== "string" || !usernamePattern.test(data.username.trim().toLowerCase()) ||
-      typeof data.password !== "string" || data.password.length < 1 || data.password.length > 1024) {
+      typeof data.pin !== "string" || !/^\d{4}$/.test(data.pin)) {
     return reply(400, { error: "Invalid sign-in request." });
   }
   try {
-    const result = await deps.signIn(data.username.trim().toLowerCase(), data.password);
-    if (result === null) return reply(401, { error: "Invalid username or password." });
+    const result = await deps.signIn(data.username.trim().toLowerCase(), data.pin);
+    if (result === null) return reply(401, { error: "Username or PIN is incorrect." });
     if (typeof result?.accessToken !== "string" || !result.accessToken || !Number.isSafeInteger(result.expiresAt) ||
         result.expiresAt * 1000 <= Date.now()) {
       throw new Error("Invalid session.");
     }
-    if (typeof result.mustChangePassword !== "boolean") throw new Error("Invalid password state.");
-    if (result.mustChangePassword) return reply(200, { must_change_password: true });
-    return reply(200, { access_token: result.accessToken, expires_at: result.expiresAt,
-      must_change_password: false });
+    return reply(200, { access_token: result.accessToken, expires_at: result.expiresAt });
   } catch {
     console.error("Ground Breakers sign-in unavailable.");
     return reply(503, { error: "Sign-in is unavailable." });
   }
 }
 
-export function groundLoginDependencies({ enabled, projectUrl, anonKey, serviceKey, createClient, reserveAttempt } = {}) {
+export function groundLoginDependencies({ enabled, projectUrl, anonKey, serviceKey, pinPepper, createClient, reserveAttempt } = {}) {
   if (enabled !== true || !/^https:\/\/[a-z0-9-]+\.supabase\.co$/i.test(projectUrl || "") ||
       typeof anonKey !== "string" || !anonKey.trim() || typeof serviceKey !== "string" || !serviceKey.trim() ||
+      typeof pinPepper !== "string" || pinPepper.length < 32 ||
       typeof createClient !== "function" || typeof reserveAttempt !== "function") return { enabled: false };
   const options = { auth: { persistSession: false, autoRefreshToken: false, detectSessionInUrl: false } };
   return {
     enabled: true, reserveAttempt,
-    async signIn(username, password) {
+    async signIn(username, pin) {
       const service = createClient(projectUrl, serviceKey, options);
       const lookup = await service.rpc("ground_breakers_login_identity", { p_username: username });
       if (lookup.error || !Array.isArray(lookup.data) || lookup.data.length > 1) throw new Error("Identity lookup unavailable.");
       const identity = lookup.data[0] || null;
-      if (identity && (typeof identity.must_change_password !== "boolean" || !uuidPattern.test(identity.user_id || "") ||
+      if (identity && (!uuidPattern.test(identity.user_id || "") ||
           !/^gb-[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}@ground-breakers\.invalid$/.test(identity.internal_email || ""))) {
         throw new Error("Invalid identity.");
       }
+      const matches = await verifyGroundPin(pin, pinPepper, identity?.pin_salt || "AAAAAAAAAAAAAAAAAAAAAA",
+        identity?.pin_hash || "AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA");
+      if (!identity || !matches) return null;
+      const link = await service.auth.admin.generateLink({ type: "magiclink", email: identity.internal_email });
+      if (link.error || !link.data?.properties?.hashed_token) throw new Error("Could not create the crew session.");
       const client = createClient(projectUrl, anonKey, options);
-      const result = await client.auth.signInWithPassword({ email: identity?.internal_email || dummyEmail, password });
-      if (result.error) {
-        if (result.error.code === "invalid_credentials" || result.error.code === "invalid_grant") return null;
-        throw new Error("Identity provider unavailable.");
+      const session = await client.auth.verifyOtp({ token_hash: link.data.properties.hashed_token, type: "magiclink" });
+      if (session.error || !session.data.session || session.data.user?.id !== identity.user_id) {
+        throw new Error("Could not establish the crew session.");
       }
-      if (!identity) return null;
-      const session = result.data?.session;
-      if (!session || typeof session.access_token !== "string" || !Number.isSafeInteger(session.expires_at)) throw new Error("Invalid session.");
-      const verified = await client.auth.getUser(session.access_token);
-      if (verified.error || verified.data?.user?.id !== identity.user_id) throw new Error("Identity verification failed.");
-      return { accessToken: session.access_token, expiresAt: session.expires_at, mustChangePassword: identity.must_change_password };
+      return { accessToken: session.data.session.access_token, expiresAt: session.data.session.expires_at };
     }
   };
 }

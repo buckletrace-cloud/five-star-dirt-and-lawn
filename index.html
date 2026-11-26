@@ -97,11 +97,11 @@
           <span>Five <span class="company-star" aria-hidden="true">★</span></span><span>Lawn Care</span>
         </button>
         <button class="company-bubble company-dirtworks" type="button" data-bbb-company="dirtworks">Dirtworks</button>
-        <button class="company-bubble company-ground-breakers" type="button" disabled aria-label="Ground Breakers: setup pending">
+        <button class="company-bubble company-ground-breakers" type="button" data-bbb-company="ground-breakers" aria-label="Manage Ground Breakers">
           <img src="ground-breakers-logo.png" alt="">
         </button>
       </div>
-      <p class="helper">Ground Breakers remains a preview and is not connected to owner management.</p>
+      <p class="helper">Ground Breakers owner management opens when its identity and trusted staff services are configured.</p>
       <p id="bbbOwnerStatus" class="helper" role="status" aria-live="polite"></p>
     </section>
 
@@ -321,11 +321,11 @@
     <section id="groundBreakersLoginScreen" class="screen hidden">
       <div class="intro"><h2>Ground Breakers Sign In</h2></div>
       <div class="panel auth-panel ground-login-panel">
-        <p class="ground-login-notice">Crew sign-in will use a username and password. Ground Breakers sign-in and BBB-managed account access are not set up yet.</p>
+        <p class="ground-login-notice">Ground Breakers crew sign-in uses a username and four-digit PIN when configured.</p>
         <label for="groundBreakersLoginUsername">Username</label>
         <input id="groundBreakersLoginUsername" type="text" autocomplete="username" autocapitalize="none" spellcheck="false" required disabled>
-        <label for="groundBreakersLoginPassword">Password</label>
-        <input id="groundBreakersLoginPassword" type="password" autocomplete="current-password" required disabled>
+        <label for="groundBreakersLoginPin">Four-digit PIN</label>
+        <input id="groundBreakersLoginPin" type="password" inputmode="numeric" pattern="[0-9]{4}" maxlength="4" autocomplete="current-password" required disabled>
         <div class="auth-actions">
           <button id="backFromGroundBreakersLogin" class="button button-secondary" type="button">Back</button>
           <button id="groundBreakersLoginSubmit" class="button button-primary" type="button" disabled>Sign In</button>

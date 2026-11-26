@@ -12,20 +12,24 @@ test("crew profiles do not grant accounts and link only explicitly active driver
         select nullif(current_setting('request.jwt.claim.sub', true), '')::uuid
       $$; grant usage on schema auth to authenticated; grant execute on function auth.uid() to authenticated;`);
     for (const file of ["ground_breakers_staff_materials_preparation.sql", "ground_breakers_properties_preparation.sql",
-      "ground_breakers_loads_preparation.sql", "ground_breakers_crew_preparation.sql",
-      "ground_breakers_login_preparation.sql", "ground_breakers_driver_linking_preparation.sql"]) {
+      "ground_breakers_loads_preparation.sql", "ground_breakers_login_preparation.sql",
+      "ground_breakers_crew_preparation.sql", "ground_breakers_driver_linking_preparation.sql"]) {
       await db.exec(await readFile(new URL(`../supabase/${file}`, import.meta.url), "utf8"));
     }
-    const [admin, driver, outsider, assigned] = Array.from({ length: 4 }, (_, i) => `10000000-0000-4000-8000-00000000000${i + 1}`);
-    for (const id of [admin, driver, outsider, assigned]) await db.query("insert into auth.users values ($1)", [id]);
-    await db.query("insert into public.ground_breakers_staff_access values ($1, 'admin', true, false), ($2, 'truck_driver', true, false), ($3, 'truck_driver', true, false)", [admin, driver, assigned]);
+    const [admin, driver, outsider, assigned, owner] = Array.from({ length: 5 }, (_, i) => `10000000-0000-4000-8000-00000000000${i + 1}`);
+    for (const id of [admin, driver, outsider, assigned, owner]) await db.query("insert into auth.users values ($1)", [id]);
+    await db.query("insert into public.ground_breakers_staff_access (user_id,role,active,must_change_password) values ($1, 'admin', true, false), ($2, 'truck_driver', true, false), ($3, 'truck_driver', true, false), ($4, 'owner', true, false)", [admin, driver, assigned, owner]);
     await db.query("insert into public.ground_breakers_driver_assignments(user_id,driver_name,truck) values ($1,'Existing Driver','Existing Truck')", [assigned]);
-    await db.query(`insert into public.ground_breakers_login_names values
-      ('driver.one', $1, 'gb-20000000-0000-4000-8000-000000000001@ground-breakers.invalid'),
-      ('driver.two', $2, 'gb-20000000-0000-4000-8000-000000000002@ground-breakers.invalid')`, [driver, assigned]);
+    await db.query(`insert into public.ground_breakers_login_names
+      (username,user_id,internal_email,pin_salt,pin_hash) values
+      ('driver.one', $1, 'gb-20000000-0000-4000-8000-000000000001@ground-breakers.invalid',
+        'AAAAAAAAAAAAAAAAAAAAAA','AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA'),
+      ('driver.two', $2, 'gb-20000000-0000-4000-8000-000000000002@ground-breakers.invalid',
+        'AAAAAAAAAAAAAAAAAAAAAA','AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA')`, [driver, assigned]);
     await db.query("select set_config('request.jwt.claim.sub', $1, false)", [admin]);
     await db.exec("set role authenticated");
-    assert.deepEqual((await db.query("select * from public.ground_breakers_available_drivers()")).rows, [{ user_id: driver, username: "driver.one" }]);
+    assert.deepEqual((await db.query("select * from public.ground_breakers_available_drivers()")).rows,
+      [{ user_id: driver, username: "driver.one", role: "truck_driver" }]);
     await db.exec("reset role");
     const save = "select public.ground_breakers_save_crew($1,$2,$3,$4,$5,$6,$7,$8,$9,$10) as id";
     const args = [admin, null, "Sample", "Driver", "Truck A", "", "", "", "Truck Driver", driver];
@@ -48,8 +52,11 @@ test("crew profiles do not grant accounts and link only explicitly active driver
     const assignment = (await db.query("select driver_name, truck, crew_id from public.ground_breakers_driver_assignments where user_id = $1", [driver])).rows[0];
     assert.deepEqual(assignment, { driver_name: "Sample Driver", truck: "Truck B", crew_id: id });
     assert.equal((await db.query("select truck from public.ground_breakers_driver_assignments where user_id = $1", [assigned])).rows[0].truck, "Existing Truck");
+    const priorIat = Math.floor(Date.now() / 1000);
     await db.query("select set_config('request.jwt.claim.sub', $1, false)", [driver]);
+    await db.query("select set_config('request.jwt.claims', $1, false)", [JSON.stringify({ sub: driver, iat: priorIat })]);
     await db.exec("set role authenticated");
+    assert.equal((await db.query("select public.ground_breakers_staff_role() as role")).rows[0].role, "truck_driver");
     assert.equal((await db.query("select * from public.ground_breakers_crew")).rows.length, 0);
     await assert.rejects(() => db.query("select * from public.ground_breakers_available_drivers()"));
     await assert.rejects(() => db.query(save, args));
@@ -67,5 +74,23 @@ test("crew profiles do not grant accounts and link only explicitly active driver
     await db.query("select set_config('request.jwt.claim.sub', $1, false)", [admin]);
     await db.exec("set role authenticated");
     assert.equal((await db.query("select * from public.ground_breakers_available_drivers()")).rows.length, 0);
+    await db.exec("reset role");
+    await db.query("select set_config('request.jwt.claim.sub', $1, false)", [driver]);
+    await db.query("select set_config('request.jwt.claims', $1, false)", [JSON.stringify({ sub: driver, iat: priorIat })]);
+    await db.exec("set role authenticated");
+    assert.equal((await db.query("select public.ground_breakers_staff_role() as role")).rows[0].role, null);
+    await db.exec("reset role");
+    await db.exec("set role service_role");
+    await db.query("select public.ground_breakers_update_crew_login($1,$2,$3,$4,$5,$6)",
+      [owner, id, driver, "driver.updated", "BBBBBBBBBBBBBBBBBBBBBB", "BBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBB"]);
+    await db.exec("reset role");
+    await db.exec("set role authenticated");
+    assert.equal((await db.query("select public.ground_breakers_staff_role() as role")).rows[0].role, null);
+    await db.exec("reset role");
+    const newIat = Math.ceil(Date.now() / 1000) + 2;
+    await db.query("select set_config('request.jwt.claim.sub', $1, false)", [driver]);
+    await db.query("select set_config('request.jwt.claims', $1, false)", [JSON.stringify({ sub: driver, iat: newIat })]);
+    await db.exec("set role authenticated");
+    assert.equal((await db.query("select public.ground_breakers_staff_role() as role")).rows[0].role, "operator");
   } finally { await db.close(); }
 });

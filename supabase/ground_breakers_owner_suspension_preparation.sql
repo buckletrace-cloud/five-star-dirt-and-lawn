@@ -20,7 +20,7 @@ begin
   select s.active into was_active
   from public.ground_breakers_staff_access s
   join public.ground_breakers_login_names l on l.user_id = s.user_id
-  where s.user_id = p_target and s.role in ('foreman', 'admin', 'truck_driver')
+  where s.user_id = p_target and s.role in ('foreman', 'admin', 'truck_driver', 'operator', 'laborer')
   for update of s;
   if not found then return 'missing'; end if;
   if not was_active then return 'already_suspended'; end if;
@@ -40,7 +40,7 @@ as $$
   select s.user_id, l.username, s.role, s.active
   from public.ground_breakers_staff_access s
   join public.ground_breakers_login_names l on l.user_id = s.user_id
-  where s.role in ('foreman', 'admin', 'truck_driver')
+  where s.role in ('foreman', 'admin', 'truck_driver', 'operator', 'laborer')
   order by l.username
   limit 201;
 $$;

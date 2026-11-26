@@ -391,7 +391,7 @@ const groundPreviewPositions = Object.freeze(["Foreman", "Admin", "Truck Driver"
     const editor = $preview("groundOwnerPreviewEditor");
     editor.innerHTML = `<form id="groundOwnerPreviewForm">
       <h4>${member ? "Edit sample crew member" : "Add sample crew member"}</h4>
-      <p class="helper">Use fictional details only. Typed names and usernames are discarded and replaced with fixed examples. No password is entered, created, or changed.</p>
+      <p class="helper">Use fictional details only. Typed names and usernames are discarded and replaced with fixed examples. No PIN is entered, created, or changed.</p>
       <label for="groundOwnerSampleName">Name</label><input id="groundOwnerSampleName" maxlength="100" autocomplete="off" required>
       <label for="groundOwnerSamplePosition">Position</label><select id="groundOwnerSamplePosition" aria-describedby="groundOwnerPositionHelp" required>
         <option value="">Select a position</option>${groundPreviewPositions.map(position => `<option>${position}</option>`).join("")}</select>
@@ -401,7 +401,7 @@ const groundPreviewPositions = Object.freeze(["Foreman", "Admin", "Truck Driver"
       <label for="groundOwnerSampleAccess">Login status</label><select id="groundOwnerSampleAccess"><option value="enabled">Sample active</option><option value="suspended">Sample suspended</option></select>
       <div class="preview-nav"><button class="button button-primary" type="submit">Save sample</button>
         <button class="button button-secondary" type="button" data-ground-owner-cancel>Cancel</button>
-        ${member ? '<button class="button button-secondary" type="button" data-ground-owner-reset>Simulate password reset</button>' : ""}</div>
+        ${member ? '<button class="button button-secondary" type="button" data-ground-owner-reset>Simulate PIN reset</button>' : ""}</div>
       <p id="groundOwnerSampleStatus" class="helper" role="status"></p>
     </form>`;
     $preview("groundOwnerSampleName").value = member?.name || "";
@@ -441,7 +441,7 @@ const groundPreviewPositions = Object.freeze(["Foreman", "Admin", "Truck Driver"
       event.currentTarget.reset();
       editor.replaceChildren();
       renderGroundCrew();
-      $preview("groundOwnerPreviewStatus").textContent = "Sample updated locally. No account or password was created or changed.";
+      $preview("groundOwnerPreviewStatus").textContent = "Sample updated locally. No account or PIN was created or changed.";
     });
     $preview("groundOwnerSampleName").focus();
   }
@@ -451,7 +451,7 @@ const groundPreviewPositions = Object.freeze(["Foreman", "Admin", "Truck Driver"
     $preview("bbbCompanyPanels").innerHTML = `<section class="panel bbb-company-panel">
       <div class="section-heading"><h3>Crew and Foremen</h3>
         <div class="bbb-panel-actions"><button class="button button-primary" type="button" data-ground-owner-add>Add</button></div></div>
-      <p class="helper">Username/password setup is not connected. Do not enter real names, usernames, or passwords. Samples reset when you exit or reload.</p>
+      <p class="helper">Username/PIN setup is not connected. Do not enter real names, usernames, or PINs. Samples reset when you exit or reload.</p>
       <div id="groundOwnerPreviewList" class="bbb-grid-wrap"></div>
       <p id="groundOwnerPreviewStatus" class="helper" role="status"></p>
       <div id="groundOwnerPreviewEditor"></div>
@@ -471,7 +471,7 @@ const groundPreviewPositions = Object.freeze(["Foreman", "Admin", "Truck Driver"
     }
     if (event.target.closest("[data-ground-owner-cancel]")) $preview("groundOwnerPreviewEditor").replaceChildren();
     if (event.target.closest("[data-ground-owner-reset]")) {
-      $preview("groundOwnerSampleStatus").textContent = "Preview only: no password was reset or changed.";
+      $preview("groundOwnerSampleStatus").textContent = "Preview only: no PIN was reset or changed.";
     }
   });
   open.addEventListener("click", () => {

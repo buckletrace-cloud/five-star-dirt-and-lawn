@@ -85,11 +85,12 @@ test("service-only deletion retains dependencies, audits success, and prevents l
         select nullif(current_setting('request.jwt.claim.sub', true), '')::uuid $$;
       grant usage on schema auth to authenticated; grant execute on function auth.uid() to authenticated;`);
     for (const file of ["ground_breakers_staff_materials_preparation.sql", "ground_breakers_properties_preparation.sql",
-      "ground_breakers_loads_preparation.sql", "ground_breakers_crew_preparation.sql", "ground_breakers_owner_delete_preparation.sql"]) {
+      "ground_breakers_loads_preparation.sql", "ground_breakers_login_preparation.sql", "ground_breakers_crew_preparation.sql",
+      "ground_breakers_owner_delete_preparation.sql"]) {
       await db.exec(await readFile(new URL(`../supabase/${file}`, import.meta.url), "utf8"));
     }
     await db.query("insert into auth.users values ($1)", [other]);
-    await db.query("insert into public.ground_breakers_staff_access values ($1,'truck_driver',true,false)", [other]);
+    await db.query("insert into public.ground_breakers_staff_access (user_id,role,active,must_change_password) values ($1,'truck_driver',true,false)", [other]);
     const crew = (await db.query("insert into public.ground_breakers_crew(first_name,last_name,position,truck,driver_user_id) values ('Fictional','Driver','Truck Driver','Truck 1',$1) returning id", [other])).rows[0].id;
     await db.query("insert into public.ground_breakers_driver_assignments(user_id,driver_name,truck,crew_id) values ($1,'Fictional Driver','Truck 1',$2)", [other, crew]);
     const pid = (await db.query("insert into public.ground_breakers_pids(pid) values ('PID') returning id")).rows[0].id;

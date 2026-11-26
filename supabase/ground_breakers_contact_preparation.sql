@@ -4,10 +4,7 @@ begin;
 create function public.ground_breakers_can_read_inbox()
 returns boolean language sql stable security definer set search_path = ''
 as $$
-  select exists (
-    select 1 from public.ground_breakers_staff_access
-    where user_id = (select auth.uid()) and active and not must_change_password and role in ('owner', 'foreman', 'admin')
-  );
+  select coalesce((select public.ground_breakers_staff_role()) in ('owner', 'foreman', 'admin'), false);
 $$;
 revoke all on function public.ground_breakers_can_read_inbox() from public, anon;
 grant execute on function public.ground_breakers_can_read_inbox() to authenticated;
@@ -16,7 +13,8 @@ create function public.ground_breakers_inbox_identity()
 returns table (user_id uuid, role text) language sql stable security definer set search_path = ''
 as $$
   select m.user_id, m.role from public.ground_breakers_staff_access m
-  where m.user_id = (select auth.uid()) and m.active and not m.must_change_password and m.role in ('owner', 'foreman', 'admin');
+  where m.user_id = (select auth.uid()) and m.role = (select public.ground_breakers_staff_role())
+    and m.role in ('owner', 'foreman', 'admin');
 $$;
 revoke all on function public.ground_breakers_inbox_identity() from public, anon;
 grant execute on function public.ground_breakers_inbox_identity() to authenticated;

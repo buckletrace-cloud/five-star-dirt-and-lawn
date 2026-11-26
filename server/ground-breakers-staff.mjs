@@ -1,4 +1,11 @@
+import { randomBytes, randomUUID } from "node:crypto";
+import { hashGroundPin } from "./ground-breakers-login.mjs";
+
 const idPattern = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+const usernamePattern = /^[a-z0-9._-]{3,32}$/;
+const loadRoles = ["truck_driver", "operator", "laborer"];
+const isLoadRole = role => loadRoles.includes(role);
+const roleForPosition = position => position.toLowerCase().replaceAll(" ", "_");
 const emailPattern = /^[a-zA-Z0-9.!#$%&'*+/=?^_`{|}~-]+@[a-zA-Z0-9](?:[a-zA-Z0-9-]{0,61}[a-zA-Z0-9])?(?:\.[a-zA-Z0-9](?:[a-zA-Z0-9-]{0,61}[a-zA-Z0-9])?)*$/;
 const segmenter = typeof Intl.Segmenter === "function" ? new Intl.Segmenter(undefined, { granularity: "grapheme" }) : null;
 const reply = (status, data) => Response.json(data, { status, headers: { "Cache-Control": "no-store" } });
@@ -71,7 +78,9 @@ function parseCrew(value) {
   const parsed = { id: parseId(value.id), first_name: text(value.first_name, 100, true), last_name: text(value.last_name, 100, true),
     truck: text(value.truck, 60), dot: text(value.dot, 60), phone: text(value.phone, 100), company: text(value.company, 200),
     position: value.position, driver_user_id: parseId(value.driver_user_id) };
-  if (parsed.driver_user_id && (parsed.position !== "Truck Driver" || !parsed.truck)) throw new Error("Invalid driver assignment.");
+  if (parsed.driver_user_id && (!["Truck Driver", "Operator", "Laborer"].includes(parsed.position) || !parsed.truck)) {
+    throw new Error("Invalid driver assignment.");
+  }
   return parsed;
 }
 async function readJson(request) {
@@ -100,7 +109,7 @@ export async function handleGroundStaffRoute(request, deps = {}) {
   try { identity = await deps.verifyIdentity(match[1]); }
   catch { console.error("Ground Breakers staff identity unavailable."); return reply(503, { error: "Sign-in verification is unavailable." }); }
   if (!identity || identity.verified !== true || identity.company !== "ground-breakers" ||
-      !idPattern.test(identity.id || "") || !["owner", "foreman", "admin", "truck_driver"].includes(identity.role)) {
+      !idPattern.test(identity.id || "") || !["owner", "foreman", "admin", ...loadRoles].includes(identity.role)) {
     return reply(403, { error: "Access denied." });
   }
   const path = new URL(request.url).pathname;
@@ -110,7 +119,7 @@ export async function handleGroundStaffRoute(request, deps = {}) {
   try {
     if (request.method === "GET" && path === "/staff/me") return reply(200, { id: identity.id, role: identity.role });
     if (request.method === "GET" && loadMatch) {
-      if (identity.role !== "truck_driver" || !idPattern.test(loadMatch[1])) return reply(403, { error: "Access denied." });
+      if (!isLoadRole(identity.role) || !idPattern.test(loadMatch[1])) return reply(403, { error: "Access denied." });
       const load = await deps.staff.load(match[1], loadMatch[1]);
       if (load) return reply(200, { load });
       if (typeof deps.staff.deletedLoad !== "function") throw new Error("Deleted load lookup unavailable.");
@@ -139,11 +148,11 @@ export async function handleGroundStaffRoute(request, deps = {}) {
       return reply(200, { [field]: rows.slice(0, 100), nextOffset: rows.length > 100 ? offset + 100 : null });
     }
     if (request.method === "GET" && path === "/staff/assignment") {
-      if (identity.role !== "truck_driver") return reply(403, { error: "Access denied." });
+      if (!isLoadRole(identity.role)) return reply(403, { error: "Access denied." });
       return reply(200, { assignment: await deps.staff.assignment(match[1], identity.id) });
     }
     if (request.method === "GET" && path === "/staff/today-loads") {
-      if (identity.role !== "truck_driver") return reply(403, { error: "Access denied." });
+      if (!isLoadRole(identity.role)) return reply(403, { error: "Access denied." });
       if (!deps.timeZoneConfigured) return reply(503, { error: "Operating timezone is not configured." });
       const params = new URL(request.url).searchParams;
       if ([...params.keys()].some(key => key !== "offset") || params.getAll("offset").length > 1 ||
@@ -164,10 +173,11 @@ export async function handleGroundStaffRoute(request, deps = {}) {
       if (!Array.isArray(rows) || rows.length > 101) throw new Error("Invalid load result.");
       return reply(200, { loads: rows.slice(0, 100), nextOffset: rows.length > 100 ? offset + 100 : null });
     }
-    if (request.method !== "POST" || !["/staff/pids", "/staff/properties", "/staff/pid-property", "/staff/loads", "/staff/materials", "/staff/crew"].includes(path)) {
+    if (request.method !== "POST" || !["/staff/pids", "/staff/properties", "/staff/pid-property", "/staff/loads", "/staff/materials", "/staff/crew", "/staff/crew-login"].includes(path)) {
       return reply(404, { error: "Not found." });
     }
-    if (path === "/staff/loads" && identity.role !== "truck_driver") return reply(403, { error: "Access denied." });
+    if (path === "/staff/crew-login" && identity.role !== "owner") return reply(403, { error: "Access denied." });
+    if (path === "/staff/loads" && !isLoadRole(identity.role)) return reply(403, { error: "Access denied." });
     if (path === "/staff/materials" && !["owner", "foreman"].includes(identity.role)) return reply(403, { error: "Access denied." });
     let payload, data;
     try {
@@ -177,13 +187,23 @@ export async function handleGroundStaffRoute(request, deps = {}) {
       if (path === "/staff/loads") data = parseLoad(payload);
       if (path === "/staff/materials") data = parseMaterial(payload);
       if (path === "/staff/crew") data = parseCrew(payload);
+      if (path === "/staff/crew-login") {
+        if (!noExtra(payload, ["profile_id", "username", "pin"]) || !idPattern.test(payload.profile_id || "") ||
+            typeof payload.username !== "string" || !usernamePattern.test(payload.username.trim().toLowerCase()) ||
+            (payload.pin !== undefined && payload.pin !== "" && (typeof payload.pin !== "string" || !/^\d{4}$/.test(payload.pin)))) {
+          throw new Error("Invalid crew login.");
+        }
+        data = { profile_id: payload.profile_id, username: payload.username.trim().toLowerCase(),
+          pin: payload.pin || "" };
+      }
       if (path === "/staff/pid-property") {
         if (!noExtra(payload, ["pid", "property"])) throw new Error("Invalid request.");
         data = { pid: parsePid(payload.pid), property: parseProperty(payload.property) };
         if (data.property.id !== null || data.pid.pid !== data.property.pid) throw new Error("Invalid association.");
       }
     } catch { return reply(400, { error: "Invalid staff request details." }); }
-    const saved = path === "/staff/loads" ? await deps.staff.submitLoad(match[1], data)
+    const saved = path === "/staff/crew-login" ? await deps.staff.provisionCrewLogin(identity.id, data)
+      : path === "/staff/loads" ? await deps.staff.submitLoad(match[1], data)
       : path === "/staff/materials" ? await deps.staff.saveMaterial(identity.id, data)
       : await deps.staff.save(identity.id, path, data);
     if (saved?.error === "denied") return reply(403, { error: "Access denied." });
@@ -192,16 +212,17 @@ export async function handleGroundStaffRoute(request, deps = {}) {
     if (saved?.error === "invalid") return reply(400, { error: "Invalid staff request details." });
     if (saved?.error === "suspend") return reply(409, { error: "Suspend the existing driver's access before unlinking." });
     if (!saved || typeof saved.id !== "string" || !idPattern.test(saved.id)) throw new Error("Invalid persistence result.");
-    return reply(200, { id: saved.id });
+    return reply(200, path === "/staff/crew-login" ? { id: saved.id, username: saved.username } : { id: saved.id });
   } catch {
     console.error("Ground Breakers staff operation unavailable.");
     return reply(503, { error: "Staff operation is temporarily unavailable." });
   }
 }
 
-export function groundStaffDependencies({ enabled, projectUrl, anonKey, serviceKey, createClient, timeZone } = {}) {
+export function groundStaffDependencies({ enabled, projectUrl, anonKey, serviceKey, pinPepper, createClient, timeZone } = {}) {
   if (enabled !== true || !/^https:\/\/[a-z0-9-]+\.supabase\.co$/i.test(projectUrl || "") ||
       typeof anonKey !== "string" || !anonKey.trim() || typeof serviceKey !== "string" || !serviceKey.trim() ||
+      typeof pinPepper !== "string" || pinPepper.length < 32 ||
       typeof createClient !== "function" || !segmenter) return { enabled: false };
   const authOptions = { persistSession: false, autoRefreshToken: false, detectSessionInUrl: false };
   let timeZoneConfigured = false;
@@ -227,14 +248,18 @@ export function groundStaffDependencies({ enabled, projectUrl, anonKey, serviceK
       if (!user.data?.user?.id) return null;
       const role = await client.rpc("ground_breakers_staff_role");
       if (role.error) throw new Error("Staff membership unavailable.");
-      if (!["owner", "foreman", "admin", "truck_driver"].includes(role.data)) return null;
+      if (!["owner", "foreman", "admin", ...loadRoles].includes(role.data)) return null;
       return { verified: true, company: "ground-breakers", id: user.data.user.id, role: role.data };
     },
     staff: {
       pids: (token, offset) => list(token, "ground_breakers_pids", "id,pid,company,contact,phone,email,comments", offset),
       properties: (token, offset) => list(token, "ground_breakers_properties", "id,pid_id,category,status,owner,phone,email,address,notes,ground_breakers_pids(pid)", offset),
       materials: (token, offset) => list(token, "ground_breakers_materials", "id,name", offset),
-      crew: (token, offset) => list(token, "ground_breakers_crew", "id,first_name,last_name,truck,dot,phone,company,position,driver_user_id", offset),
+      async crew(token, offset) {
+        const rows = await list(token, "ground_breakers_crew",
+          "id,first_name,last_name,truck,dot,phone,company,position,driver_user_id,ground_breakers_login_names(username)", offset);
+        return rows.map(row => ({ ...row, login_username: row.ground_breakers_login_names?.username || "" }));
+      },
       async availableDrivers(token, offset) {
         const result = await userClient(token).rpc("ground_breakers_available_drivers")
           .order("username").range(offset, offset + 100);
@@ -353,6 +378,105 @@ export function groundStaffDependencies({ enabled, projectUrl, anonKey, serviceK
           throw new Error("Staff persistence unavailable.");
         }
         return { id: result.data };
+      },
+      async provisionCrewLogin(actor, value) {
+        const service = serviceClient(), profileResult = await service.from("ground_breakers_crew")
+          .select("id,first_name,last_name,truck,dot,phone,company,position,driver_user_id")
+          .eq("id", value.profile_id).maybeSingle();
+        if (profileResult.error) throw new Error("Crew profile lookup unavailable.");
+        const profile = profileResult.data;
+        if (!profile) return { error: "missing" };
+        if (!["Foreman", "Admin", "Truck Driver", "Operator", "Laborer"].includes(profile.position)) return { error: "invalid" };
+        const mapped = await service.from("ground_breakers_login_names")
+          .select("user_id,username").eq("crew_id", profile.id).maybeSingle();
+        if (mapped.error) throw new Error("Crew login lookup unavailable.");
+        const existingId = profile.driver_user_id || mapped.data?.user_id || null;
+        if (profile.driver_user_id && mapped.data && profile.driver_user_id !== mapped.data.user_id) return { error: "conflict" };
+        if (!existingId && !value.pin) return { error: "invalid" };
+        if (value.pin) {
+          try { value.credentials = await hashGroundPin(value.pin, pinPepper); }
+          catch { return { error: "invalid" }; }
+        }
+        const role = roleForPosition(profile.position);
+        let accountId = existingId;
+        let created = false;
+        if (!accountId) {
+          const createdUser = await service.auth.admin.createUser({
+            email: `gb-${randomUUID()}@ground-breakers.invalid`,
+            password: randomBytes(32).toString("base64url"),
+            email_confirm: true
+          });
+          if (createdUser.error || !createdUser.data?.user?.id) throw new Error("Crew account creation unavailable.");
+          accountId = createdUser.data.user.id;
+          created = true;
+          const internalEmail = createdUser.data.user.email;
+          try {
+            const access = await service.from("ground_breakers_staff_access")
+              .insert({ user_id: accountId, role, active: true, must_change_password: false });
+            if (access.error) throw access.error;
+            const login = await service.from("ground_breakers_login_names").insert({
+              username: value.username, user_id: accountId, internal_email: internalEmail,
+              pin_salt: value.credentials.salt, pin_hash: value.credentials.hash, crew_id: profile.id
+            });
+            if (login.error) throw login.error;
+          } catch (error) {
+            const mappingCleanup = await service.from("ground_breakers_login_names").delete().eq("user_id", accountId);
+            const accessCleanup = await service.from("ground_breakers_staff_access").delete().eq("user_id", accountId);
+            const authCleanup = await service.auth.admin.deleteUser(accountId);
+            if (mappingCleanup.error || accessCleanup.error || authCleanup.error) {
+              console.error("Ground Breakers crew account rollback failed.");
+            }
+            if (error?.code === "23505") return { error: "conflict" };
+            if (error?.code === "23514" || error?.code === "22023") return { error: "invalid" };
+            throw new Error("Crew account provisioning unavailable.");
+          }
+        } else {
+          const membership = await service.from("ground_breakers_staff_access")
+            .select("active,role").eq("user_id", accountId).maybeSingle();
+          if (membership.error) throw new Error("Crew account lookup unavailable.");
+          if (!membership.data || (!membership.data.active && !value.credentials)) return { error: "invalid" };
+          const invalidateSession = Boolean(value.credentials) || membership.data.role !== role;
+          const updated = await service.rpc("ground_breakers_update_crew_login", {
+            p_actor: actor, p_profile: profile.id, p_account: accountId, p_username: value.username,
+            p_pin_salt: value.credentials?.salt || null, p_pin_hash: value.credentials?.hash || null
+          });
+          if (updated.error) {
+            if (updated.error.code === "23505") return { error: "conflict" };
+            if (updated.error.code === "42501") return { error: "denied" };
+            if (updated.error.code === "P0002") return { error: "missing" };
+            if (updated.error.code === "22023") return { error: "invalid" };
+            throw new Error("Crew login update unavailable.");
+          }
+          const invalidatedAt = Date.parse(updated.data);
+          if (invalidateSession) {
+            if (!Number.isFinite(invalidatedAt)) throw new Error("Crew session invalidation was not confirmed.");
+            await new Promise(resolve => setTimeout(resolve, Math.max(1500, invalidatedAt - Date.now() + 100)));
+          }
+        }
+        if (isLoadRole(role)) {
+          const assignment = await service.rpc("ground_breakers_save_crew", {
+            p_user: actor, p_id: profile.id, p_first: profile.first_name, p_last: profile.last_name,
+            p_truck: profile.truck, p_dot: profile.dot, p_phone: profile.phone, p_company: profile.company,
+            p_position: profile.position, p_driver: accountId
+          });
+          if (assignment.error) {
+            if (created) {
+              const mappingCleanup = await service.from("ground_breakers_login_names").delete().eq("user_id", accountId);
+              const accessCleanup = await service.from("ground_breakers_staff_access").delete().eq("user_id", accountId);
+              const authCleanup = await service.auth.admin.deleteUser(accountId);
+              if (mappingCleanup.error || accessCleanup.error || authCleanup.error) {
+                console.error("Ground Breakers crew account rollback failed.");
+              }
+            }
+            if (assignment.error.code === "42501") return { error: "denied" };
+            if (assignment.error.code === "23505") return { error: "conflict" };
+            if (assignment.error.code === "P0002") return { error: "missing" };
+            if (assignment.error.code === "22023") return { error: "invalid" };
+            if (assignment.error.code === "55000") return { error: "suspend" };
+            throw new Error("Crew assignment unavailable.");
+          }
+        }
+        return { id: accountId, username: value.username };
       }
     }
   };

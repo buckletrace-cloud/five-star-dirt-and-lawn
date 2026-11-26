@@ -16,9 +16,10 @@ export function createGroundBreakersHost(options = {}) {
       if (hostOptions.loginEnabled === true && hostOptions.staffEnabled !== true) return { enabled: false };
       const inbox = groundInboxDependencies(settings);
       const staffAccess = groundStaffDependencies({ ...settings, enabled: hostOptions.staffEnabled === true,
-        timeZone: hostOptions.staffTimeZone });
+        timeZone: hostOptions.staffTimeZone, pinPepper: hostOptions.pinPepper });
       if (hostOptions.staffEnabled === true && !staffAccess.enabled) return { enabled: false };
       const login = groundLoginDependencies({ ...settings, enabled: hostOptions.loginEnabled === true,
+        pinPepper: hostOptions.pinPepper,
         reserveAttempt: typeof hostOptions.gateway?.reserveSignInAttempt === "function"
           ? request => hostOptions.gateway.reserveSignInAttempt(request) : undefined });
       if (hostOptions.loginEnabled === true && !login.enabled) return { enabled: false };

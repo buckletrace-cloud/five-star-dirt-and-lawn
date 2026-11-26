@@ -7,6 +7,9 @@ verify_jwt = false
 [functions.bbb-owner-access]
 verify_jwt = false
 
+[functions.ground-breakers-owner-access]
+verify_jwt = false
+
 [functions.bbb-contact-submit]
 verify_jwt = false
 

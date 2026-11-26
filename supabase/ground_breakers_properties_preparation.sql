@@ -39,7 +39,7 @@ as $$
   from public.ground_breakers_properties property
   join public.ground_breakers_pids pid on pid.id = property.pid_id
   where property.status = 'Active'
-    and (select public.ground_breakers_staff_role()) in ('owner', 'foreman', 'admin', 'truck_driver');
+    and (select public.ground_breakers_staff_role()) in ('owner', 'foreman', 'admin', 'truck_driver', 'operator', 'laborer');
 $$;
 revoke all on function public.ground_breakers_active_destinations() from public, anon;
 grant execute on function public.ground_breakers_active_destinations() to authenticated;

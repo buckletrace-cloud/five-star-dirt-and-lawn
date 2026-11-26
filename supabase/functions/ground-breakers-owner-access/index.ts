@@ -1,0 +1,103 @@
+import { createClient } from "npm:@supabase/supabase-js@2";
+
+function projectKey(legacy: string, modern: string) {
+  const key = Deno.env.get(legacy);
+  if (key) return key;
+  const keys: unknown = JSON.parse(Deno.env.get(modern) || "{}");
+  return keys && typeof keys === "object" && "default" in keys && typeof keys.default === "string"
+    ? keys.default : "";
+}
+
+const headers = {
+  "Access-Control-Allow-Origin": "*",
+  "Access-Control-Allow-Headers": "authorization, x-client-info, apikey, content-type",
+  "Access-Control-Allow-Methods": "POST, OPTIONS",
+};
+function reply(body: unknown, status = 200) {
+  return new Response(JSON.stringify(body), { status, headers: { ...headers, "Content-Type": "application/json" } });
+}
+function randomPassword() {
+  return Array.from(crypto.getRandomValues(new Uint8Array(48)), byte => byte.toString(16).padStart(2, "0")).join("") + "aA1!";
+}
+
+Deno.serve(async request => {
+  if (request.method === "OPTIONS") return new Response("ok", { headers });
+  if (request.method !== "POST") return reply({ error: "POST is required." }, 405);
+  const token = request.headers.get("Authorization")?.replace(/^Bearer\s+/i, "");
+  if (!token) return reply({ error: "BBB owner sign-in is required." }, 401);
+  try {
+    const ownerUrl = Deno.env.get("BBB_OWNER_AUTH_URL") || "";
+    const ownerKey = Deno.env.get("BBB_OWNER_AUTH_PUBLIC_KEY") || "";
+    const url = Deno.env.get("SUPABASE_URL") || "";
+    const anonKey = projectKey("SUPABASE_ANON_KEY", "SUPABASE_PUBLISHABLE_KEYS");
+    const serviceKey = projectKey("SUPABASE_SERVICE_ROLE_KEY", "SUPABASE_SECRET_KEYS");
+    if (!ownerUrl || !ownerKey || !url || !anonKey || !serviceKey) {
+      return reply({ error: "Ground Breakers owner access is not configured." }, 503);
+    }
+    const owner = createClient(ownerUrl, ownerKey, {
+      auth: { persistSession: false, autoRefreshToken: false },
+      global: { headers: { Authorization: `Bearer ${token}` } },
+    });
+    const { data: identity, error: identityError } = await owner.auth.getUser(token);
+    if (identityError || !identity.user) return reply({ error: "BBB owner sign-in is required." }, 401);
+    const { data: membership, error: membershipError } = await owner.from("bbb_owners")
+      .select("user_id").eq("user_id", identity.user.id).maybeSingle();
+    if (membershipError) throw new Error("Could not verify BBB owner authorization.");
+    if (!membership) return reply({ error: "This account does not have BBB owner access." }, 403);
+
+    const admin = createClient(url, serviceKey, { auth: { persistSession: false, autoRefreshToken: false } });
+    let { data: account, error: accountError } = await admin.from("ground_breakers_bbb_owner_accounts")
+      .select("user_id").eq("owner_user_id", identity.user.id).maybeSingle();
+    if (accountError) throw new Error("Could not verify the Ground Breakers owner account.");
+    if (!account) {
+      const email = `gb-owner-${crypto.randomUUID()}@ground-breakers.invalid`;
+      const { data: created, error: createError } = await admin.auth.admin.createUser({
+        email, password: randomPassword(), email_confirm: true,
+      });
+      if (createError || !created.user) throw new Error("Could not create the Ground Breakers owner account.");
+      const userId = created.user.id;
+      try {
+        const { error: accessError } = await admin.from("ground_breakers_staff_access")
+          .insert({ user_id: userId, role: "owner", active: true, must_change_password: false });
+        if (accessError) throw accessError;
+        const { error: mappingError } = await admin.from("ground_breakers_bbb_owner_accounts")
+          .insert({ owner_user_id: identity.user.id, user_id: userId });
+        if (mappingError) throw mappingError;
+      } catch (error) {
+        const { error: accessCleanupError } = await admin.from("ground_breakers_staff_access").delete().eq("user_id", userId);
+        const { error: mappingCleanupError } = await admin.from("ground_breakers_bbb_owner_accounts")
+          .delete().eq("owner_user_id", identity.user.id).eq("user_id", userId);
+        const { error: authCleanupError } = await admin.auth.admin.deleteUser(userId);
+        if (accessCleanupError || mappingCleanupError || authCleanupError) {
+          console.error("Ground Breakers owner account rollback failed.");
+        }
+        if ((error as { code?: string })?.code !== "23505") throw error;
+        ({ data: account, error: accountError } = await admin.from("ground_breakers_bbb_owner_accounts")
+          .select("user_id").eq("owner_user_id", identity.user.id).maybeSingle());
+        if (accountError || !account) throw new Error("Could not reconcile the Ground Breakers owner account.");
+      }
+    }
+    const { data: staff, error: staffError } = await admin.from("ground_breakers_staff_access")
+      .select("user_id").eq("user_id", account.user_id).eq("role", "owner").eq("active", true)
+      .eq("must_change_password", false).maybeSingle();
+    if (staffError || !staff) throw new Error("Ground Breakers owner membership is unavailable.");
+    const { data: user, error: userError } = await admin.auth.admin.getUserById(account.user_id);
+    if (userError || !user.user?.email) throw new Error("Could not find the Ground Breakers owner identity.");
+    const { data: link, error: linkError } = await admin.auth.admin.generateLink({ type: "magiclink", email: user.user.email });
+    if (linkError || !link?.properties?.hashed_token) throw new Error("Could not create the Ground Breakers owner session.");
+    const anon = createClient(url, anonKey, { auth: { persistSession: false, autoRefreshToken: false } });
+    const { data: session, error: sessionError } = await anon.auth.verifyOtp({
+      token_hash: link.properties.hashed_token, type: "magiclink",
+    });
+    if (sessionError || !session.session || session.user?.id !== account.user_id) {
+      throw new Error("Could not establish the Ground Breakers owner session.");
+    }
+    const { error: auditError } = await admin.from("ground_breakers_bbb_owner_access_log")
+      .insert({ owner_user_id: identity.user.id, user_id: account.user_id });
+    if (auditError) throw new Error("Could not record Ground Breakers owner access.");
+    return reply({ access_token: session.session.access_token, expires_at: session.session.expires_at });
+  } catch (error) {
+    console.error("Ground Breakers BBB owner access failed.", error);
+    return reply({ error: "Could not open Ground Breakers management. Check the owner setup and connection." }, 500);
+  }
+});

@@ -3,9 +3,11 @@ begin;
 
 create table public.ground_breakers_staff_access (
   user_id uuid primary key references auth.users(id) on delete cascade,
-  role text not null check (role in ('owner', 'foreman', 'admin', 'truck_driver')),
+  role text not null check (role in ('owner', 'foreman', 'admin', 'truck_driver', 'operator', 'laborer')),
   active boolean not null default false,
-  must_change_password boolean not null default true
+  must_change_password boolean not null default true,
+  -- Prevent old JWTs from regaining access after PIN reset or reactivation.
+  token_valid_after timestamptz not null default 'epoch'
 );
 alter table public.ground_breakers_staff_access enable row level security;
 revoke all on public.ground_breakers_staff_access from public, anon, authenticated;
@@ -14,7 +16,9 @@ create function public.ground_breakers_staff_role()
 returns text language sql stable security definer set search_path = ''
 as $$
   select role from public.ground_breakers_staff_access
-  where user_id = (select auth.uid()) and active and not must_change_password;
+  where user_id = (select auth.uid()) and active and not must_change_password
+    and coalesce(nullif(current_setting('request.jwt.claims', true), '')::jsonb->>'iat', '0')::bigint
+      >= ceil(extract(epoch from token_valid_after))::bigint;
 $$;
 revoke all on function public.ground_breakers_staff_role() from public, anon;
 grant execute on function public.ground_breakers_staff_role() to authenticated;
@@ -41,7 +45,7 @@ revoke all on public.ground_breakers_materials from public, anon, authenticated;
 grant select on public.ground_breakers_materials to authenticated;
 create policy ground_breakers_materials_read on public.ground_breakers_materials
   for select to authenticated using (
-    (select public.ground_breakers_staff_role()) in ('owner', 'foreman', 'admin', 'truck_driver')
+    (select public.ground_breakers_staff_role()) in ('owner', 'foreman', 'admin', 'truck_driver', 'operator', 'laborer')
   );
 
 -- Only the trusted service computes NFC and JavaScript lowercase for name_key.

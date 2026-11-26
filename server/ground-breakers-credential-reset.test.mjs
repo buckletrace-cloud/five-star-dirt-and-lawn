@@ -23,7 +23,10 @@ test("credential reset reservation quarantines access and serializes pending pro
     }
     await db.query("insert into auth.users values ($1), ($2)", [user, owner]);
     await db.query("insert into public.ground_breakers_staff_access (user_id,role,active,must_change_password) values ($1,'admin',true,false), ($2,'owner',true,false)", [user, owner]);
-    await db.query("insert into public.ground_breakers_login_names values ('fictional.admin',$1,$2), ('fictional.owner',$3,$4)", [
+    await db.query(`insert into public.ground_breakers_login_names
+      (username,user_id,internal_email,pin_salt,pin_hash) values
+      ('fictional.admin',$1,$2,'AAAAAAAAAAAAAAAAAAAAAA','AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA'),
+      ('fictional.owner',$3,$4,'AAAAAAAAAAAAAAAAAAAAAA','AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA')`, [
       user, "gb-30000000-0000-4000-8000-000000000001@ground-breakers.invalid",
       owner, "gb-30000000-0000-4000-8000-000000000002@ground-breakers.invalid"
     ]);
@@ -39,7 +42,7 @@ test("credential reset reservation quarantines access and serializes pending pro
     await db.exec("set role service_role");
     await assert.rejects(() => begin(op, owner));
     await begin(op);
-    assert.equal((await db.query("select must_change_password from public.ground_breakers_login_identity('fictional.admin')")).rows[0].must_change_password, true);
+    assert.equal((await db.query("select * from public.ground_breakers_login_identity('fictional.admin')")).rows.length, 0);
     await assert.rejects(() => begin(next));
     await assert.rejects(() => begin(op));
     await db.exec("reset role");

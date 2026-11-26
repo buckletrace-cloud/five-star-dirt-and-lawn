@@ -19,12 +19,12 @@ test("staff materials require explicit active membership and enforce role bounda
       grant execute on function auth.uid() to authenticated;
     `);
     await db.exec(await readFile(new URL("../supabase/ground_breakers_staff_materials_preparation.sql", import.meta.url), "utf8"));
-    const users = Array.from({ length: 7 }, (_, i) => `10000000-0000-4000-8000-00000000000${i + 1}`);
+    const users = Array.from({ length: 9 }, (_, i) => `10000000-0000-4000-8000-00000000000${i + 1}`);
     for (const id of users) await db.query("insert into auth.users values ($1)", [id]);
-    for (const [index, role] of ["owner", "foreman", "admin", "truck_driver"].entries()) {
+    for (const [index, role] of ["owner", "foreman", "admin", "truck_driver", "operator", "laborer"].entries()) {
       await db.query("insert into public.ground_breakers_staff_access (user_id, role, active, must_change_password) values ($1, $2, true, false)", [users[index], role]);
     }
-    await db.query("insert into public.ground_breakers_staff_access (user_id, role) values ($1, 'foreman')", [users[4]]);
+    await db.query("insert into public.ground_breakers_staff_access (user_id, role) values ($1, 'foreman')", [users[6]]);
     const save = "select public.ground_breakers_save_material($1, $2, $3)";
     const args = (user, name) => [user, name, name.normalize("NFC").toLowerCase()];
     await db.exec("set role service_role");
@@ -37,7 +37,7 @@ test("staff materials require explicit active membership and enforce role bounda
     for (const [index, id] of users.entries()) {
       await db.query("select set_config('request.jwt.claim.sub', $1, false)", [id]);
       await db.exec("set role authenticated");
-      assert.equal((await db.query("select count(*)::int as n from public.ground_breakers_materials")).rows[0].n, index < 4 ? 1 + Math.min(index, 2) : 0);
+      assert.equal((await db.query("select count(*)::int as n from public.ground_breakers_materials")).rows[0].n, index < 6 ? 1 + Math.min(index, 2) : 0);
       await assert.rejects(() => db.query("select * from public.ground_breakers_staff_access"));
       await assert.rejects(() => db.query("insert into public.ground_breakers_staff_access (user_id, role, active) values ($1, 'owner', true)", [id]));
       await assert.rejects(() => db.query("update public.ground_breakers_materials set name = 'Changed'"));

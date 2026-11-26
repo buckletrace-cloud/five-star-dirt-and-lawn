@@ -1886,41 +1886,71 @@ document.querySelectorAll("[data-bbb-company]").forEach(button => {
     setBbbOwnerBusy(true);
     $("bbbOwnerStatus").textContent = "Opening company management...";
     let companySession = false;
+    let groundConfig = null;
     try {
       const ownerSession = await verifyBbbOwner();
       const fiveStar = button.dataset.bbbCompany === "five-star";
-      const companyClient = fiveStar ? fiveStarClient : dirtworksClient;
-      const config = fiveStar ? fiveStarConfig : dirtworksConfig;
-      if (!companyClient) throw new Error("This company is not connected.");
-      const response = await fetch(`${config.url.replace(/\/+$/, "")}/functions/v1/bbb-owner-access`, {
-        method: "POST",
-        headers: { Authorization: `Bearer ${ownerSession.access_token}`, apikey: config.anonKey, "Content-Type": "application/json" },
-        body: "{}"
-      });
-      const result = await response.json();
-      if (!response.ok) throw new Error(result.error || "Could not open company owner management.");
-      if (!result.session?.access_token || !result.session?.refresh_token) throw new Error("Company owner access returned an incomplete session.");
-      if (fiveStar) {
-        const { data, error } = await fiveStarClient.auth.setSession({
-          access_token: result.session.access_token, refresh_token: result.session.refresh_token
+      const groundBreakers = button.dataset.bbbCompany === "ground-breakers";
+      if (groundBreakers) {
+        groundConfig = window.GROUND_BREAKERS_LIVE_CONFIG;
+        if (!groundConfig || groundConfig.ownerAccess !== true || groundConfig.login !== true || groundConfig.staff !== true ||
+            typeof groundConfig.projectUrl !== "string" || !/^https:\/\/[a-z0-9-]+\.supabase\.co$/i.test(groundConfig.projectUrl) ||
+            typeof groundConfig.anonKey !== "string" || !groundConfig.anonKey.trim() ||
+            typeof groundConfig.setSession !== "function" || typeof groundConfig.clearSession !== "function" ||
+            typeof window.groundBreakersLiveStaff?.start !== "function") {
+          throw new Error("Ground Breakers owner access is not configured.");
+        }
+        const response = await fetch(`${groundConfig.projectUrl.replace(/\/+$/, "")}/functions/v1/ground-breakers-owner-access`, {
+          method: "POST", cache: "no-store",
+          headers: { Authorization: `Bearer ${ownerSession.access_token}`, apikey: groundConfig.anonKey,
+            "Content-Type": "application/json" },
+          body: "{}"
         });
-        if (error || !data.user) throw new Error("Could not establish Five Star owner access.");
+        const result = await response.json();
+        if (!response.ok) throw new Error(result.error || "Could not open Ground Breakers management.");
+        if (typeof result.access_token !== "string" || !result.access_token ||
+            !Number.isSafeInteger(result.expires_at) || result.expires_at * 1000 <= Date.now()) {
+          throw new Error("Ground Breakers owner access returned an incomplete session.");
+        }
+        await groundConfig.setSession(result.access_token, result.expires_at);
         companySession = true;
-        const { data: role, error: roleError } = await fiveStarClient.from("five_star_admins")
-          .select("user_id").eq("user_id", data.user.id).maybeSingle();
-        if (roleError || !role) throw new Error("Five Star owner management has not been authorized.");
-        fiveStarSignedIn = true;
-        await openBbbCompanyDashboard("five-star");
+        groundConfig.ownerMode = true;
+        await window.groundBreakersLiveStaff.start();
+        window.groundBreakersLiveStaff.open();
       } else {
-        const { data, error } = await dirtworksClient.auth.setSession(result.session);
-        if (error || !data.user) throw new Error("Could not establish Dirtworks owner access.");
-        companySession = true;
-        const { data: role, error: roleError } = await dirtworksClient.from("dirtworks_foremen")
-          .select("user_id").eq("user_id", data.user.id).maybeSingle();
-        if (roleError || !role) throw new Error("Dirtworks owner management has not been authorized.");
-        dirtworksSignedIn = true;
-        dirtworksPreviewMode = false;
-        await openBbbCompanyDashboard("dirtworks");
+        const companyClient = fiveStar ? fiveStarClient : dirtworksClient;
+        const config = fiveStar ? fiveStarConfig : dirtworksConfig;
+        if (!companyClient) throw new Error("This company is not connected.");
+        const response = await fetch(`${config.url.replace(/\/+$/, "")}/functions/v1/bbb-owner-access`, {
+          method: "POST",
+          headers: { Authorization: `Bearer ${ownerSession.access_token}`, apikey: config.anonKey, "Content-Type": "application/json" },
+          body: "{}"
+        });
+        const result = await response.json();
+        if (!response.ok) throw new Error(result.error || "Could not open company owner management.");
+        if (!result.session?.access_token || !result.session?.refresh_token) throw new Error("Company owner access returned an incomplete session.");
+        if (fiveStar) {
+          const { data, error } = await fiveStarClient.auth.setSession({
+            access_token: result.session.access_token, refresh_token: result.session.refresh_token
+          });
+          if (error || !data.user) throw new Error("Could not establish Five Star owner access.");
+          companySession = true;
+          const { data: role, error: roleError } = await fiveStarClient.from("five_star_admins")
+            .select("user_id").eq("user_id", data.user.id).maybeSingle();
+          if (roleError || !role) throw new Error("Five Star owner management has not been authorized.");
+          fiveStarSignedIn = true;
+          await openBbbCompanyDashboard("five-star");
+        } else {
+          const { data, error } = await dirtworksClient.auth.setSession(result.session);
+          if (error || !data.user) throw new Error("Could not establish Dirtworks owner access.");
+          companySession = true;
+          const { data: role, error: roleError } = await dirtworksClient.from("dirtworks_foremen")
+            .select("user_id").eq("user_id", data.user.id).maybeSingle();
+          if (roleError || !role) throw new Error("Dirtworks owner management has not been authorized.");
+          dirtworksSignedIn = true;
+          dirtworksPreviewMode = false;
+          await openBbbCompanyDashboard("dirtworks");
+        }
       }
       $("bbbOwnerStatus").textContent = "";
     } catch (error) {
@@ -1928,7 +1958,11 @@ document.querySelectorAll("[data-bbb-company]").forEach(button => {
       $("bbbOwnerStatus").textContent = error.message || "Could not open company management.";
       if (companySession) {
         try {
-          if (button.dataset.bbbCompany === "five-star") await signOutFiveStar();
+          if (groundConfig) {
+            groundConfig.ownerMode = false;
+            window.groundBreakersLiveStaff?.stop();
+            await groundConfig.clearSession();
+          } else if (button.dataset.bbbCompany === "five-star") await signOutFiveStar();
           else {
             const { error: signOutError } = await dirtworksClient.auth.signOut({ scope: "local" });
             if (signOutError) throw signOutError;

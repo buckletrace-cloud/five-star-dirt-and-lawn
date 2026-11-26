@@ -28,7 +28,7 @@ revoke all on public.ground_breakers_deleted_load_ids from public, anon, authent
 create function public.ground_breakers_load_was_deleted(p_id uuid)
 returns boolean language sql stable security definer set search_path = ''
 as $$
-  select (select public.ground_breakers_staff_role()) = 'truck_driver'
+  select (select public.ground_breakers_staff_role()) in ('truck_driver', 'operator', 'laborer')
     and exists (select 1 from public.ground_breakers_deleted_load_ids
       where id = p_id and driver_id = (select auth.uid()));
 $$;
@@ -41,12 +41,12 @@ grant select on public.ground_breakers_driver_assignments, public.ground_breaker
 create policy ground_breakers_assignments_read on public.ground_breakers_driver_assignments
   for select to authenticated using (
     (select public.ground_breakers_staff_role()) in ('owner', 'foreman', 'admin')
-    or ((select public.ground_breakers_staff_role()) = 'truck_driver' and user_id = (select auth.uid()))
+    or ((select public.ground_breakers_staff_role()) in ('truck_driver', 'operator', 'laborer') and user_id = (select auth.uid()))
   );
 create policy ground_breakers_loads_read on public.ground_breakers_loads
   for select to authenticated using (
     (select public.ground_breakers_staff_role()) in ('owner', 'foreman', 'admin')
-    or ((select public.ground_breakers_staff_role()) = 'truck_driver' and driver_id = (select auth.uid()))
+    or ((select public.ground_breakers_staff_role()) in ('truck_driver', 'operator', 'laborer') and driver_id = (select auth.uid()))
   );
 create index ground_breakers_loads_driver_submitted on public.ground_breakers_loads (driver_id, submitted_at, id);
 
@@ -56,7 +56,8 @@ language plpgsql stable security invoker set search_path = ''
 as $$
 declare local_midnight timestamp; start_at timestamptz; end_at timestamptz;
 begin
-  if (select public.ground_breakers_staff_role()) is distinct from 'truck_driver' then
+  if (select public.ground_breakers_staff_role()) is null
+     or (select public.ground_breakers_staff_role()) not in ('truck_driver', 'operator', 'laborer') then
     raise exception 'Access denied' using errcode = '42501';
   end if;
   if not exists (select 1 from pg_catalog.pg_timezone_names where name = p_timezone) then
@@ -105,8 +106,12 @@ returns uuid language plpgsql security definer set search_path = ''
 as $$
 declare caller uuid := (select auth.uid()); assignment record; destination record; choice record; prior record;
 begin
+  if (select public.ground_breakers_staff_role()) is null
+     or (select public.ground_breakers_staff_role()) not in ('truck_driver', 'operator', 'laborer') then
+    raise exception 'Access denied' using errcode = '42501';
+  end if;
   perform 1 from public.ground_breakers_staff_access
-  where user_id = caller and active and not must_change_password and role = 'truck_driver' for share;
+  where user_id = caller and active and not must_change_password and role in ('truck_driver', 'operator', 'laborer') for share;
   if not found then raise exception 'Access denied' using errcode = '42501'; end if;
   if p_id is null or p_property is null or p_material is null or
      p_load_date is null or p_pickup is null or p_dropoff is null then

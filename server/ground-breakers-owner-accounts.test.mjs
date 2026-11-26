@@ -123,10 +123,13 @@ test("service-only suspension atomically revokes Ground Breakers access and reco
       await db.exec(await readFile(new URL(`../supabase/${file}`, import.meta.url), "utf8"));
     }
     await db.query("insert into auth.users values ($1), ($2)", [owner, target]);
-    await db.query("insert into public.ground_breakers_staff_access values ($1,'owner',true,false),($2,'admin',true,false)", [owner, target]);
-    await db.query(`insert into public.ground_breakers_login_names values
-      ('admin.user',$1,'gb-20000000-0000-4000-8000-000000000001@ground-breakers.invalid'),
-      ('owner.user',$2,'gb-20000000-0000-4000-8000-000000000002@ground-breakers.invalid')`, [target, owner]);
+    await db.query("insert into public.ground_breakers_staff_access (user_id,role,active,must_change_password) values ($1,'owner',true,false),($2,'admin',true,false)", [owner, target]);
+    await db.query(`insert into public.ground_breakers_login_names
+      (username,user_id,internal_email,pin_salt,pin_hash) values
+      ('admin.user',$1,'gb-20000000-0000-4000-8000-000000000001@ground-breakers.invalid',
+        'AAAAAAAAAAAAAAAAAAAAAA','AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA'),
+      ('owner.user',$2,'gb-20000000-0000-4000-8000-000000000002@ground-breakers.invalid',
+        'AAAAAAAAAAAAAAAAAAAAAA','AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA')`, [target, owner]);
     await db.query("select set_config('request.jwt.claim.sub', $1, false)", [target]);
     await db.exec("set role authenticated");
     assert.equal((await db.query("select public.ground_breakers_can_read_inbox() as allowed")).rows[0].allowed, true);

@@ -18,18 +18,18 @@ const request = (path, body, token = "fictional") => new Request(`https://exampl
 });
 
 test("staff routes verify identity, roles, input and grapheme limits before persistence", async () => {
-  const calls = [];
+  const calls = [], loadCalls = [], loginCalls = [];
   let identity = { verified: true, company: "ground-breakers", id: user, role: "foreman" };
   const deps = { enabled: true, verifyIdentity: async () => identity, staff: {
     pids: async () => [], properties: async () => [], destinations: async () => [], materials: async () => [], availableDrivers: async () => [],
-    assignment: async () => ({ driver_name: "Sample", truck: "Sample" }), loads: async () => [], report: async () => [],
+    assignment: async () => ({ driver_name: "Sample", truck: "Sample" }), loads: async () => [], todayLoads: async () => [], report: async () => [],
     load: async () => null, deletedLoad: async () => false,
-    submitLoad: async (...args) => { calls.push(args); return { id: record }; },
+    submitLoad: async (...args) => { loadCalls.push(args); return { id: record }; },
     saveMaterial: async (...args) => { calls.push(args); return { id: record }; },
     save: async (...args) => { calls.push(args); return { id: record }; }
   } };
   assert.equal((await handleGroundStaffRoute(request("/staff/pids", pid))).status, 503);
-  for (const bad of [null, { ...identity, company: "five-star" }, { ...identity, role: "laborer" }]) {
+  for (const bad of [null, { ...identity, company: "five-star" }, { ...identity, role: "unexpected" }]) {
     identity = bad;
     assert.equal((await handleGroundStaffRoute(request("/staff/pids", pid), deps)).status, 403);
   }
@@ -53,7 +53,16 @@ test("staff routes verify identity, roles, input and grapheme limits before pers
   assert.equal((await handleGroundStaffRoute(request("/staff/loads", { ...load, driver_id: other }), deps)).status, 400);
   assert.equal((await handleGroundStaffRoute(request("/staff/loads", { ...load, pickup: "2026-02-30T08:00" }), deps)).status, 400);
   assert.equal((await handleGroundStaffRoute(request("/staff/loads", load), deps)).status, 200);
-  assert.equal(calls[0][0], "fictional");
+  assert.equal(loadCalls.length, 1);
+  assert.equal(loadCalls[0][0], "fictional");
+  identity.role = "operator";
+  assert.equal((await handleGroundStaffRoute(request("/staff/assignment"), deps)).status, 200);
+  assert.equal((await handleGroundStaffRoute(request("/staff/today-loads"), { ...deps, timeZoneConfigured: true })).status, 200);
+  assert.equal((await handleGroundStaffRoute(request("/staff/loads", load), deps)).status, 200);
+  identity.role = "laborer";
+  assert.equal((await handleGroundStaffRoute(request("/staff/loads", load), deps)).status, 200);
+  assert.equal(loadCalls.length, 3);
+  assert.equal((await handleGroundStaffRoute(request("/staff/crew"), deps)).status, 403);
   identity.role = "admin";
   assert.equal((await handleGroundStaffRoute(request("/staff/available-drivers"), deps)).status, 200);
   assert.equal((await handleGroundStaffRoute(request(`/staff/loads/${record}`), deps)).status, 403);
@@ -65,13 +74,13 @@ test("staff routes verify identity, roles, input and grapheme limits before pers
   assert.equal((await handleGroundStaffRoute(request("/staff/materials", { name: "Sand" }), deps)).status, 403);
   const crew = { id: null, first_name: "Sample", last_name: "Driver", truck: "Truck",
     dot: "", phone: "", company: "", position: "Truck Driver", driver_user_id: null };
-  assert.equal((await handleGroundStaffRoute(request("/staff/crew", { ...crew, position: "Operator", driver_user_id: user }), deps)).status, 400);
+  assert.equal((await handleGroundStaffRoute(request("/staff/crew", { ...crew, position: "Foreman", driver_user_id: user }), deps)).status, 400);
   assert.equal((await handleGroundStaffRoute(request("/staff/crew", crew), deps)).status, 200);
   identity.role = "foreman";
   assert.equal((await handleGroundStaffRoute(request("/staff/materials", { name: " " }), deps)).status, 400);
   assert.equal((await handleGroundStaffRoute(request("/staff/materials", { name: " Sand " }), deps)).status, 200);
-  assert.equal(calls[2][0], user);
-  assert.equal(calls[2][1], "Sand");
+  assert.equal(calls[1][0], user);
+  assert.equal(calls[1][1], "Sand");
   identity.role = "admin";
   deps.staff.pids = async () => Array.from({ length: 101 }, (_, index) => ({ id: index }));
   const firstPage = await (await handleGroundStaffRoute(request("/staff/pids?offset=0"), deps)).json();
@@ -85,15 +94,28 @@ test("staff routes verify identity, roles, input and grapheme limits before pers
   }
   assert.equal((await handleGroundStaffRoute(request("/staff/pid-property", { pid, property: { ...property, pid: "other" } }), deps)).status, 400);
   assert.equal((await handleGroundStaffRoute(request("/staff/pid-property", { pid, property }), deps)).status, 200);
-  assert.equal(calls.length, 5);
+  assert.equal(calls.length, 4);
   assert.equal(calls[3][0], user);
-  assert.equal(calls[4][2].property.pid, "ABC");
+  assert.equal(calls[3][2].property.pid, "ABC");
+  identity.role = "foreman";
+  deps.staff.provisionCrewLogin = async (...args) => { loginCalls.push(args); return { id: record, username: "sample.user" }; };
+  assert.equal((await handleGroundStaffRoute(request("/staff/crew-login",
+    { profile_id: record, username: "sample.user", pin: "1234" }), deps)).status, 403);
+  identity.role = "owner";
+  assert.equal((await handleGroundStaffRoute(request("/staff/crew-login",
+    { profile_id: record, username: "sample.user", pin: "12x4" }), deps)).status, 400);
+  const login = await handleGroundStaffRoute(request("/staff/crew-login",
+    { profile_id: record, username: " Sample.User ", pin: "1234" }), deps);
+  assert.equal(login.status, 200);
+  assert.deepEqual(await login.json(), { id: record, username: "sample.user" });
+  assert.deepEqual(loginCalls[0], [user, { profile_id: record, username: "sample.user", pin: "1234" }]);
 });
 
 test("staff adapter uses verified user and scoped membership instead of request claims", async () => {
   const rpcCalls = [];
   const adapter = groundStaffDependencies({ enabled: true, projectUrl: "https://example.supabase.co",
-    anonKey: "fictional", serviceKey: "fictional", createClient: (_url, key) => ({
+    anonKey: "fictional", serviceKey: "fictional", pinPepper: "fictional-pin-pepper-that-is-more-than-32-characters",
+    createClient: (_url, key) => ({
       auth: { getUser: async () => ({ data: { user: { id: user } } }) },
       rpc: async (name, args) => {
         rpcCalls.push([key, name, args]);
@@ -128,7 +150,7 @@ test("isolated SQL enforces staff roles, private fields, exact PIDs and atomic p
       await db.exec(await readFile(new URL(`../supabase/${file}`, import.meta.url), "utf8"));
     }
     await db.query("insert into auth.users values ($1), ($2), ($3)", [user, other, driver]);
-    await db.query("insert into public.ground_breakers_staff_access values ($1, 'admin', true, false), ($2, 'truck_driver', true, false)", [user, driver]);
+    await db.query("insert into public.ground_breakers_staff_access (user_id,role,active,must_change_password) values ($1, 'admin', true, false), ($2, 'truck_driver', true, false)", [user, driver]);
     const savePid = "select public.ground_breakers_save_pid($1,$2,$3,$4,$5,$6,$7,$8) as id";
     const saveProperty = "select public.ground_breakers_save_property($1,$2,$3,$4,$5,$6,$7,$8,$9,$10) as id";
     const both = "select public.ground_breakers_save_pid_property($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,$15) as id";
@@ -185,7 +207,7 @@ test("staff HTTP handler and fake provider persist only for verified active mana
       await db.exec(await readFile(new URL(`../supabase/${file}`, import.meta.url), "utf8"));
     }
     await db.query("insert into auth.users values ($1), ($2)", [user, other]);
-    await db.query("insert into public.ground_breakers_staff_access values ($1, 'foreman', true, false)", [user]);
+    await db.query("insert into public.ground_breakers_staff_access (user_id,role,active,must_change_password) values ($1, 'foreman', true, false)", [user]);
     const createClient = (_url, key, options) => {
       const token = options.global?.headers.Authorization.slice(7);
       return {
@@ -211,7 +233,8 @@ test("staff HTTP handler and fake provider persist only for verified active mana
         }
       };
     };
-    const deps = groundStaffDependencies({ enabled: true, projectUrl: "https://example.supabase.co", anonKey: "public", serviceKey: "service", createClient });
+    const deps = groundStaffDependencies({ enabled: true, projectUrl: "https://example.supabase.co", anonKey: "public",
+      serviceKey: "service", pinPepper: "fictional-pin-pepper-that-is-more-than-32-characters", createClient });
     assert.equal((await handleGroundStaffRoute(request("/staff/pid-property", { pid, property }, other), deps)).status, 403);
     assert.equal((await handleGroundStaffRoute(request("/staff/pid-property", { pid, property }, user), deps)).status, 200);
     assert.equal((await handleGroundStaffRoute(request("/staff/pid-property", { pid, property }, user), deps)).status, 409);

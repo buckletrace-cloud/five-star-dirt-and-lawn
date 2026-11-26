@@ -509,6 +509,29 @@
     const company = labeled(form, "Company", "company", existing?.company);
     const position = choices(form, "Position", "position", ["Foreman", "Admin", "Truck Driver", "Operator", "Laborer"], existing?.position);
     let driverAccount = null, unlinkDriver = null;
+    let driverAccounts = [];
+    const ownerLogin = role === "owner" && config.login === true;
+    let provisionLogin = null, loginUsername = null, loginPin = null;
+    if (ownerLogin) {
+      const wrapper = element("label", "Create or update crew sign-in", form);
+      provisionLogin = element("input", null, wrapper); provisionLogin.type = "checkbox";
+      provisionLogin.checked = !!existing?.login_username;
+      const credentials = element("div", null, form);
+      credentials.hidden = !provisionLogin.checked;
+      loginUsername = labeled(credentials, "Username", "login_username", existing?.login_username, provisionLogin.checked);
+      loginUsername.autocomplete = "username"; loginUsername.maxLength = 32; loginUsername.pattern = "[A-Za-z0-9._-]{3,32}";
+      loginPin = labeled(credentials, existing?.login_username ? "New four-digit PIN (leave blank to keep current)" : "Four-digit PIN",
+        "login_pin", "", provisionLogin.checked && !existing?.login_username, "password");
+      loginPin.autocomplete = "new-password"; loginPin.inputMode = "numeric"; loginPin.maxLength = 4; loginPin.pattern = "\\d{4}";
+      provisionLogin.addEventListener("change", () => {
+        credentials.hidden = !provisionLogin.checked;
+        loginUsername.required = provisionLogin.checked;
+        loginPin.required = provisionLogin.checked && !existing?.login_username;
+      });
+      if (!existing?.login_username) element("p", "A four-digit PIN is required when creating a sign-in.", credentials);
+    } else if (role === "owner") {
+      element("p", "Crew PIN sign-in is unavailable until the Ground Breakers identity service is configured.", form);
+    }
     if (existing?.driver_user_id) {
       element("p", "Suspend the existing driver account before unlinking or changing its position.", form);
       if (config.driverLinking === true) {
@@ -517,21 +540,24 @@
         wrapper.append(document.createTextNode(" Unlink suspended driver account"));
       }
     }
-    else if (config.driverLinking === true) {
+    else if (config.driverLinking === true && !ownerLogin) {
       const wrapper = element("label", "Existing driver sign-in", form);
       driverAccount = element("select", null, wrapper); driverAccount.name = "driver_user_id"; driverAccount.disabled = true;
       driverAccount.append(new Option("No sign-in linked", ""));
-      element("p", "Only an already-provisioned active driver can be linked; this does not create an account.", form);
+      element("p", "Only an already-provisioned active load-worker account can be linked.", form);
       all("/staff/available-drivers", "availableDrivers").then(items => {
         if (current !== epoch || revision !== viewRevision) return;
         if (items.some(item => !/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(item.user_id || "") ||
-            !/^[a-z0-9._-]{3,32}$/.test(item.username || ""))) throw new Error("Invalid driver account.");
-        items.forEach(item => driverAccount.append(new Option(item.username, item.user_id)));
+            !/^[a-z0-9._-]{3,32}$/.test(item.username || "") || !["truck_driver", "operator", "laborer"].includes(item.role))) {
+          throw new Error("Invalid load-worker account.");
+        }
+        driverAccounts = items;
+        items.forEach(item => driverAccount.append(new Option(`${item.username} (${item.role})`, item.user_id)));
         driverAccount.disabled = false;
       }).catch(() => {
         if (current === epoch && revision === viewRevision) status.textContent = "Driver accounts could not be loaded; this profile can still be saved without a new link.";
       });
-    } else element("p", "This profile does not create or assign a sign-in account.", form);
+    } else if (!ownerLogin) element("p", "This profile does not create or assign a sign-in account.", form);
     const save = element("button", "Save Crew", form); save.type = "submit"; save.className = "button button-primary";
     action(form, "Cancel", crew);
     form.addEventListener("submit", async event => {
@@ -539,12 +565,35 @@
       const data = { id: existing?.id || null, first_name: first.value, last_name: last.value, truck: truck.value,
         dot: dot.value, phone: phone.value, company: company.value, position: position.value,
         driver_user_id: unlinkDriver?.checked ? null : existing?.driver_user_id || driverAccount?.value || null };
-      if (data.driver_user_id && data.position !== "Truck Driver") {
-        status.textContent = existing?.driver_user_id ? "Suspend and unlink the existing driver account before changing position."
-          : "Select Truck Driver or remove the driver account."; return;
+      const loadPosition = ["Truck Driver", "Operator", "Laborer"].includes(data.position);
+      const selectedAccount = driverAccounts.find(item => item.user_id === data.driver_user_id);
+      if (data.driver_user_id && !loadPosition) {
+        status.textContent = existing?.driver_user_id ? "Suspend and unlink the existing load-worker account before changing to a manager position."
+          : "Select a load-worker position or remove the account link."; return;
+      }
+      if (selectedAccount && selectedAccount.role !== data.position.toLowerCase().replaceAll(" ", "_")) {
+        status.textContent = "Choose an account with the same position as this crew profile."; return;
+      }
+      if (provisionLogin?.checked && (!/^[a-z0-9._-]{3,32}$/i.test(loginUsername.value.trim()) ||
+          (!existing?.login_username && !/^\d{4}$/.test(loginPin.value)))) {
+        status.textContent = "Enter a valid username and, for a new sign-in, a four-digit PIN."; return;
       }
       let blocked = false; busy = true; save.disabled = true; status.textContent = "Saving crew profile.";
-      try { await write("/staff/crew", data); if (current === epoch && revision === viewRevision) await crew(); }
+      try {
+        const saved = await write("/staff/crew", data);
+        if (provisionLogin?.checked) {
+          try {
+            await write("/staff/crew-login", { profile_id: saved.id, username: loginUsername.value.trim(), pin: loginPin.value });
+          } catch {
+            if (current === epoch && revision === viewRevision) {
+              await crew();
+              status.textContent = "Crew profile saved, but its sign-in could not be saved. Reopen this crew profile and check before retrying.";
+            }
+            return;
+          }
+        }
+        if (current === epoch && revision === viewRevision) await crew();
+      }
       catch (error) {
         blocked = uncertain(error);
         if (current === epoch && revision === viewRevision) status.textContent = blocked
@@ -836,13 +885,14 @@
     async start() {
       this.stop();
       const current = epoch, identity = await call("/staff/me");
-      if (current !== epoch || !["owner", "foreman", "admin", "truck_driver"].includes(identity.role) ||
+      if (current !== epoch || !["owner", "foreman", "admin", "truck_driver", "operator", "laborer"].includes(identity.role) ||
           typeof identity.id !== "string" || !/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(identity.id)) throw new Error("Staff access unavailable.");
       role = identity.role;
       pendingKey = `ground-breakers-pending-load:${identity.id}`;
-      materialsButton.hidden = pidButton.hidden = propertyButton.hidden = crewButton.hidden = historyButton.hidden = reportButton.hidden = role === "truck_driver";
-      messagesButton.hidden = quotesButton.hidden = role === "truck_driver" || !window.groundBreakersLiveInbox;
-      newLoadButton.hidden = todayButton.hidden = role !== "truck_driver";
+      const loadWorker = ["truck_driver", "operator", "laborer"].includes(role);
+      materialsButton.hidden = pidButton.hidden = propertyButton.hidden = crewButton.hidden = historyButton.hidden = reportButton.hidden = loadWorker;
+      messagesButton.hidden = quotesButton.hidden = loadWorker || !window.groundBreakersLiveInbox;
+      newLoadButton.hidden = todayButton.hidden = !loadWorker;
     },
     open() {
       if (!role) throw new Error("Staff access unavailable.");
@@ -855,10 +905,17 @@
       window.groundBreakersLiveInbox?.stop();
       content.replaceChildren(); status.textContent = "";
       document.body.classList.remove("printing-ground-staff"); get("groundStaffLivePrint").replaceChildren();
-      if (!section.classList.contains("hidden") || !home.classList.contains("hidden")) showScreen("groundBreakersLoginScreen");
+      if (!section.classList.contains("hidden") || !home.classList.contains("hidden")) {
+        showScreen(config.ownerMode === true ? "bbbOwnerScreen" : "groundBreakersLoginScreen");
+      }
     }
   };
-  get("groundStaffLiveExit").addEventListener("click", () => { window.groundBreakersLiveStaff.stop(); showScreen("groundBreakersScreen"); });
+  get("groundStaffLiveExit").addEventListener("click", () => {
+    const ownerMode = config.ownerMode === true;
+    config.ownerMode = false;
+    window.groundBreakersLiveStaff.stop();
+    showScreen(ownerMode ? "bbbOwnerScreen" : "groundBreakersScreen");
+  });
 })();
 
 (() => {
@@ -869,30 +926,29 @@
       !/^\/[a-z0-9/_-]+$/i.test(config.apiBase) || config.apiBase.startsWith("//") ||
       (location.hostname === "127.0.0.1" && location.port === "18742")) return;
   const get = id => document.getElementById(id);
-  const username = get("groundBreakersLoginUsername"), password = get("groundBreakersLoginPassword");
+  const username = get("groundBreakersLoginUsername"), pin = get("groundBreakersLoginPin");
   const submit = get("groundBreakersLoginSubmit"), notice = document.querySelector(".ground-login-notice");
-  username.disabled = password.disabled = submit.disabled = false;
+  username.disabled = pin.disabled = submit.disabled = false;
   notice.setAttribute("role", "status");
-  notice.textContent = "Sign in with your Ground Breakers username and password.";
+  notice.textContent = "Sign in with your Ground Breakers username and four-digit PIN.";
   let busy = false, epoch = 0;
   submit.addEventListener("click", async () => {
     if (busy) return;
-    const name = username.value.trim(), secret = password.value;
-    password.value = "";
-    if (!/^[a-z0-9._-]{3,32}$/i.test(name) || !secret || secret.length > 1024) {
-      notice.textContent = "Enter your username and password."; return;
+    const name = username.value.trim(), secret = pin.value;
+    pin.value = "";
+    if (!/^[a-z0-9._-]{3,32}$/i.test(name) || !/^\d{4}$/.test(secret)) {
+      notice.textContent = "Enter your username and four-digit PIN."; return;
     }
     const current = epoch;
     busy = true; submit.disabled = true; notice.textContent = "Signing in.";
     try {
       const response = await fetch(`${config.apiBase.replace(/\/+$/, "")}/auth/sign-in`, {
         method: "POST", credentials: "same-origin", cache: "no-store",
-        headers: { "Content-Type": "application/json" }, body: JSON.stringify({ username: name, password: secret })
+        headers: { "Content-Type": "application/json" }, body: JSON.stringify({ username: name, pin: secret })
       });
       if (!response.ok) { const error = new Error("Sign-in failed."); error.status = response.status; throw error; }
       const session = await response.json();
-      if (current !== epoch || typeof session.must_change_password !== "boolean") throw new Error("Invalid session.");
-      if (session.must_change_password) { const error = new Error("Password change required."); error.passwordChangeRequired = true; throw error; }
+      if (current !== epoch) throw new Error("Sign-in changed.");
       if (typeof session.access_token !== "string" || !session.access_token ||
           !Number.isSafeInteger(session.expires_at) || session.expires_at * 1000 <= Date.now()) throw new Error("Invalid session.");
       await config.setSession(session.access_token, session.expires_at);
@@ -906,22 +962,21 @@
       let cleared = true;
       try { await config.clearSession(); } catch { cleared = false; console.error("Ground Breakers session could not be cleared."); }
       if (current === epoch) notice.textContent = !cleared ? "Could not clear the session. Close this browser session and contact Ground Breakers."
-        : error?.passwordChangeRequired ? "A password change is required, but it is not configured yet. Contact Ground Breakers."
-        : error?.status === 401 ? "Invalid username or password."
+        : error?.status === 401 ? "Username or PIN is incorrect."
         : error?.status === 429 ? "Too many attempts. Try again later."
           : "Sign-in is unavailable. Try again later.";
     } finally { busy = false; submit.disabled = false; }
   });
-  for (const input of [username, password]) input.addEventListener("keydown", event => {
+  for (const input of [username, pin]) input.addEventListener("keydown", event => {
     if (event.key === "Enter") { event.preventDefault(); submit.click(); }
   });
   get("groundStaffLiveExit").addEventListener("click", async () => {
-    epoch++; password.value = ""; busy = true; submit.disabled = true;
+    epoch++; pin.value = ""; busy = true; submit.disabled = true;
     try { await config.clearSession(); }
     catch {
       console.error("Ground Breakers session could not be cleared.");
       notice.textContent = "Could not clear the session. Close this browser session and contact Ground Breakers.";
     } finally { busy = false; submit.disabled = false; }
   });
-  get("backFromGroundBreakersLogin").addEventListener("click", () => { epoch++; password.value = ""; });
+  get("backFromGroundBreakersLogin").addEventListener("click", () => { epoch++; pin.value = ""; });
 })();
