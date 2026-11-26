@@ -257,8 +257,14 @@ export function groundStaffDependencies({ enabled, projectUrl, anonKey, serviceK
       materials: (token, offset) => list(token, "ground_breakers_materials", "id,name", offset),
       async crew(token, offset) {
         const rows = await list(token, "ground_breakers_crew",
-          "id,first_name,last_name,truck,dot,phone,company,position,driver_user_id,ground_breakers_login_names(username)", offset);
-        return rows.map(row => ({ ...row, login_username: row.ground_breakers_login_names?.username || "" }));
+          "id,first_name,last_name,truck,dot,phone,company,position,driver_user_id", offset);
+        if (!rows.length) return rows;
+        // Signed-in users cannot read login names, so they are looked up server-side for the visible profiles only.
+        const logins = await serviceClient().from("ground_breakers_login_names")
+          .select("crew_id,username").in("crew_id", rows.map(row => row.id));
+        if (logins.error || !Array.isArray(logins.data)) throw new Error("Crew logins unavailable.");
+        const names = new Map(logins.data.map(login => [login.crew_id, login.username]));
+        return rows.map(row => ({ ...row, login_username: names.get(row.id) || "" }));
       },
       async availableDrivers(token, offset) {
         const result = await userClient(token).rpc("ground_breakers_available_drivers")

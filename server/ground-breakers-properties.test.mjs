@@ -243,3 +243,17 @@ test("staff HTTP handler and fake provider persist only for verified active mana
     assert.equal((await handleGroundStaffRoute(request("/staff/pid-property", { pid: { ...pid, pid: "OTHER" }, property: { ...property, pid: "OTHER" } }, user), deps)).status, 403);
   } finally { await db.close(); }
 });
+
+test("crew list reads login names with the service key instead of embedding a table users cannot read", async () => {
+  const selects = [];
+  const query = (key, table, rows) => ({ select(columns) { selects.push([key, table, columns]); return this; },
+    order() { return this; }, range: async () => ({ data: rows }), in: async () => ({ data: [{ crew_id: record, username: "sample.user" }] }) });
+  const adapter = groundStaffDependencies({ enabled: true, projectUrl: "https://example.supabase.co",
+    anonKey: "public", serviceKey: "private", pinPepper: "fictional-pin-pepper-that-is-more-than-32-characters",
+    createClient: (_url, key) => ({ from: table => query(key, table, [{ id: record, first_name: "A", last_name: "B" }]) }) });
+  const rows = await adapter.staff.crew("fictional", 0);
+  assert.equal(rows[0].login_username, "sample.user");
+  assert.equal(selects.find(item => item[1] === "ground_breakers_crew")[0], "public");
+  assert.ok(!selects.find(item => item[1] === "ground_breakers_crew")[2].includes("login_names"));
+  assert.equal(selects.find(item => item[1] === "ground_breakers_login_names")[0], "private");
+});
