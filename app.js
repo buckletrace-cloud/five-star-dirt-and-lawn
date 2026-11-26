@@ -130,7 +130,7 @@ const screens = ["portalHomeScreen", "companyScreen", "bbbOwnerAuthScreen", "bbb
 const bbbLoadPortalScreens = new Set(["portalHomeScreen", "bbbOwnerAuthScreen", "bbbOwnerResetScreen", "bbbLoadAuthScreen",
   "bbbLoadMenuScreen", "bbbLoadEntryScreen", "bbbLoadHistoryScreen", "bbbLoadCompaniesScreen", "bbbLoadCompanyViewScreen"]);
 
-for (const imageId of ["portalLogo", "portalHeroLogo"]) {
+for (const imageId of ["portalHeroLogo"]) {
   const image = $(imageId);
   const bubble = image.parentElement;
   const showImage = () => bubble.classList.add("has-logo");
