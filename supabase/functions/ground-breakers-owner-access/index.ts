@@ -18,8 +18,9 @@ const headers = {
 function reply(body: unknown, status = 200) {
   return new Response(JSON.stringify(body), { status, headers: { ...headers, "Content-Type": "application/json" } });
 }
+// 64 hex characters plus a 4-character suffix stays under the 72-character password limit.
 function randomPassword() {
-  return Array.from(crypto.getRandomValues(new Uint8Array(48)), byte => byte.toString(16).padStart(2, "0")).join("") + "aA1!";
+  return Array.from(crypto.getRandomValues(new Uint8Array(32)), byte => byte.toString(16).padStart(2, "0")).join("") + "aA1!";
 }
 
 Deno.serve(async request => {
