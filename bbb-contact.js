@@ -8,7 +8,6 @@ let bbbContactPreviousDigits = "";
 let bbbCaptchaWidget = null;
 let bbbCaptchaToken = "";
 let bbbContactSubmitting = false;
-let bbbInboxArchiveAuthorized = false;
 
 if (window.BBB_CONTACT_INBOX_ENABLED === true) {
   document.body.classList.add("bbb-contact-enabled");
@@ -26,9 +25,6 @@ function onBbbContactScreenChange(screenId) {
     bbbUnreadSequence++;
     bbbSelectedMessage = null;
     bbbMessageRows = [];
-    bbbInboxArchiveAuthorized = false;
-    $("bbbInboxArchiveMode").value = "active";
-    $("bbbInboxArchiveFilter").classList.add("hidden");
     ["bbbInboxList", "bbbMessageContent", "bbbCustomersList"].forEach(id => $(id).replaceChildren());
     $("bbbCustomerForm").reset();
     $("bbbUnreadCount").classList.add("hidden");
@@ -49,7 +45,7 @@ async function refreshBbbUnread() {
     const tables = window.BBB_CONTACT_INBOX_ENABLED === true
       ? ["bbb_contact_messages", "bbb_owner_messages"] : ["bbb_owner_messages"];
     const counts = await Promise.all(tables.map(table => bbbOwnerClient.from(table)
-      .select("id", { count: "exact", head: true }).eq("is_read", false).is("archived_at", null)));
+      .select("id", { count: "exact", head: true }).eq("is_read", false)));
     if (counts.some(result => result.error || result.count == null)) throw new Error("Unread count unavailable.");
     const count = counts.reduce((total, result) => total + result.count, 0);
     if (!bbbOwnerSignedIn || sequence !== bbbUnreadSequence) return;
@@ -226,14 +222,12 @@ $("bbbContactForm").addEventListener("submit", async event => {
   }
 });
 
-async function fetchBbbRows(table, columns, archiveMode = null) {
+async function fetchBbbRows(table, columns) {
   const rows = [];
   let total;
   do {
-    let query = bbbOwnerClient.from(table).select(columns, { count: "exact" });
-    if (archiveMode === "active") query = query.is("archived_at", null);
-    else if (archiveMode === "archived") query = query.not("archived_at", "is", null);
-    const { data, error, count } = await query.order("created_at", { ascending: false }).order("id").range(rows.length, rows.length + 499);
+    const { data, error, count } = await bbbOwnerClient.from(table).select(columns, { count: "exact" })
+      .order("created_at", { ascending: false }).order("id").range(rows.length, rows.length + 499);
     if (error) throw error;
     if (!Array.isArray(data) || count == null || (!data.length && rows.length < count)) throw new Error("The list could not be fully loaded.");
     total = count;
@@ -250,18 +244,11 @@ async function loadBbbInbox() {
   status.textContent = "Loading messages...";
   $("bbbInboxList").replaceChildren();
   try {
-    const { data: authorized, error } = await bbbOwnerClient.rpc("bbb_load_is_archive_owner");
-    if (error || typeof authorized !== "boolean") throw error || new Error("Archive permissions were not returned.");
-    if (!bbbViewIsCurrent(epoch, "bbbInboxScreen") || sequence !== bbbInboxSequence) return;
-    bbbInboxArchiveAuthorized = authorized;
-    $("bbbInboxArchiveFilter").classList.toggle("hidden", !authorized);
-    if (!authorized) $("bbbInboxArchiveMode").value = "active";
-    const archiveMode = $("bbbInboxArchiveMode").value;
     const [contactRows, loadRows] = await Promise.all([
       window.BBB_CONTACT_INBOX_ENABLED === true
-        ? fetchBbbRows("bbb_contact_messages", "id,company_name,name,phone,email,subject,body,created_at,is_read", archiveMode)
+        ? fetchBbbRows("bbb_contact_messages", "id,company_name,name,phone,email,subject,body,created_at,is_read")
         : Promise.resolve([]),
-      fetchBbbRows("bbb_owner_messages", "id,name,phone,email,body,created_at,is_read", archiveMode)
+      fetchBbbRows("bbb_owner_messages", "id,name,phone,email,body,created_at,is_read")
     ]);
     const rows = [
       ...contactRows.map(row => ({ ...row, source: "contact" })),
@@ -292,16 +279,12 @@ function renderBbbMessage() {
   $("bbbMessageContent").innerHTML = `<p><strong>Company:</strong> ${escapeHtml(message.company_name)}</p><p><strong>Name:</strong> ${escapeHtml(message.name)}</p><p><strong>Phone:</strong> ${escapeHtml(message.phone)}</p><p><strong>Email:</strong> ${escapeHtml(message.email)}</p><p><strong>Subject:</strong> ${escapeHtml(message.subject)}</p><p><strong>Message:</strong></p><p class="bbb-message-body">${escapeHtml(message.body)}</p><p>${message.is_read ? "Read" : "Unread"}</p>`;
   $("bbbMarkRead").disabled = message.is_read;
   $("bbbMarkRead").textContent = message.is_read ? "Marked read" : "Mark read";
-  const archived = $("bbbInboxArchiveMode").value === "archived";
-  $("bbbCreateCustomer").classList.toggle("hidden", message.source === "load" || archived);
-  $("bbbMessageArchive").classList.toggle("hidden", !bbbInboxArchiveAuthorized);
-  $("bbbMessageArchive").textContent = archived ? "Restore" : "Archive";
+  $("bbbCreateCustomer").classList.toggle("hidden", message.source === "load");
   $("bbbMessageStatus").textContent = "";
 }
 
 $("bbbOpenInbox").addEventListener("click", showBbbInbox);
 $("bbbInboxRefresh").addEventListener("click", loadBbbInbox);
-$("bbbInboxArchiveMode").addEventListener("change", loadBbbInbox);
 $("bbbInboxBack").addEventListener("click", () => showScreen("bbbOwnerScreen"));
 $("bbbMessageBack").addEventListener("click", showBbbInbox);
 $("bbbInboxList").addEventListener("click", event => {
@@ -331,27 +314,6 @@ $("bbbMarkRead").addEventListener("click", async () => {
       $("bbbMessageStatus").textContent = "Could not mark this message read. Please try again.";
       $("bbbMarkRead").disabled = false;
     }
-  }
-});
-$("bbbMessageArchive").addEventListener("click", async () => {
-  if (!bbbOwnerSignedIn || !bbbOwnerClient || !bbbInboxArchiveAuthorized || !bbbSelectedMessage || $("bbbMessageArchive").disabled) return;
-  const archived = $("bbbInboxArchiveMode").value === "archived";
-  if (!window.confirm(archived ? "Restore this message to the inbox?" : "Move this message to the owner-only archive?")) return;
-  const message = bbbSelectedMessage;
-  const epoch = bbbContactViewEpoch;
-  $("bbbMessageArchive").disabled = true;
-  $("bbbMessageStatus").textContent = "";
-  try {
-    const { error } = await bbbOwnerClient.rpc("bbb_set_message_archived", {
-      p_source: message.source, p_id: message.id, p_archived: !archived
-    });
-    if (error) throw error;
-    if (bbbViewIsCurrent(epoch, "bbbMessageScreen")) showBbbInbox();
-  } catch (error) {
-    console.error("Could not update message archive.", error);
-    if (bbbViewIsCurrent(epoch, "bbbMessageScreen")) $("bbbMessageStatus").textContent = "Could not update the archive. Check the connection and try again.";
-  } finally {
-    $("bbbMessageArchive").disabled = false;
   }
 });
 
