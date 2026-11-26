@@ -349,6 +349,10 @@
     <section id="bbbInboxScreen" class="screen hidden">
       <div class="section-heading"><h2>Messages</h2><button id="bbbInboxBack" class="button button-secondary" type="button">Back to owner area</button></div>
       <div class="panel">
+        <div id="bbbInboxArchiveFilter" class="hidden">
+          <label for="bbbInboxArchiveMode">Messages</label>
+          <select id="bbbInboxArchiveMode"><option value="active">Current messages</option><option value="archived">Owner archive</option></select>
+        </div>
         <button id="bbbInboxRefresh" class="button button-secondary" type="button">Refresh</button>
         <p id="bbbInboxStatus" class="helper" role="status" aria-live="polite"></p>
         <div id="bbbInboxList"></div>
@@ -362,6 +366,7 @@
         <div class="bbb-inbox-actions">
           <button id="bbbMarkRead" class="button button-secondary" type="button">Mark read</button>
           <button id="bbbCreateCustomer" class="button button-primary" type="button">Create Customer</button>
+          <button id="bbbMessageArchive" class="button button-secondary hidden" type="button">Archive</button>
         </div>
       </div>
     </section>
@@ -1427,7 +1432,7 @@
   <script src="bbb-load-portal.js?v=20261126-load-integration"></script>
   <script src="bbb-load-records.js?v=20261126-history-archive"></script>
   <script src="bbb-contact-config.js"></script>
-  <script src="bbb-contact.js?v=20261126-load-inbox"></script>
+  <script src="bbb-contact.js?v=20261126-message-archive"></script>
   <script src="bbb-customers-config.js"></script>
   <script src="bbb-owner-customers.js"></script>
   <script src="ground-breakers.js"></script>

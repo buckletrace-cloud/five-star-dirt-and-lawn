@@ -312,7 +312,9 @@ Log Load accepts an independently entered PID of up to 10 characters, pickup, dr
 
 The Load Log history archive requires `supabase/bbb_load_history_archive.sql` after `bbb_load_workflow.sql` and before publishing the archive UI. Reapply the archive migration if `bbb_load_workflow.sql` is rerun, since that script replaces the load-history policy. An administrator must designate the one authorized owner by inserting that owner's existing `bbb_owners.user_id` into `bbb_load_archive_owner` in the SQL Editor. Until configured, no one can archive or view archived loads. Only that designated owner can archive, view, or restore them; archive and restore operations retain the load and record an owner-only audit event.
 
-This migration covers Load Log history only. It does not archive companies, users, messages, financial records, or records in the other portals, and does not revoke account access.
+The BBB Messages archive additionally requires `supabase/bbb_message_archive.sql` after the Load Log archive migration, `bbb_owner_messages.sql`, and, if used, `bbb_contact_inbox.sql`. Reapply the message archive migration if contact inbox setup is installed later or message policies are replaced, including when `bbb_owner_messages.sql` is rerun. The designated owner can archive and restore messages from both BBB inbox sources; other owners cannot access archived messages.
+
+These migrations do not archive companies, users, financial records, or records in the other portals, and do not revoke account access.
 
 In each connected company, an administrator must populate `public.bbb_owner_accounts` with the central owner UUID and the corresponding local Auth user UUID, and explicitly grant that local user company management access. Five Star uses `five_star_admins`; Dirtworks requires both `dirtworks_foremen` and `dirtworks_property_admins`. Dirtworks can use a dedicated local account with a random, private password; the owner never needs that password.
 
