@@ -77,6 +77,7 @@ Deno.serve(async request => {
         if (accountError || !account) throw new Error("Could not reconcile the Ground Breakers owner account.");
       }
     }
+    if (!account) throw new Error("Could not resolve the Ground Breakers owner account.");
     const { data: staff, error: staffError } = await admin.from("ground_breakers_staff_access")
       .select("user_id").eq("user_id", account.user_id).eq("role", "owner").eq("active", true)
       .eq("must_change_password", false).maybeSingle();
