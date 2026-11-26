@@ -63,8 +63,9 @@ Deno.serve(async request => {
     const email = `${encodedUsername}@login.bbblog.invalid`;
     const { data: created, error: createError } = await admin.auth.admin.createUser({ email, password, email_confirm: true });
     if (createError || !created.user) return reply({ error: "Could not create this login. The username may already be in use." }, 409);
-    const { error: saveError } = await admin.from("bbb_load_members").insert({
-      user_id: created.user.id, company_id: companyId, role, crew_id: role === "driver" ? crewId : null,
+    const { error: saveError } = await admin.rpc("bbb_load_provision_member", {
+      p_actor: identity.user.id, p_user: created.user.id, p_company: companyId,
+      p_role: role, p_crew: role === "driver" ? crewId : null,
     });
     if (saveError) {
       const { error: cleanupError } = await admin.auth.admin.deleteUser(created.user.id);
