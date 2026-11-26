@@ -65,10 +65,10 @@ begin
   end if;
   if old_driver is not null and old_driver is distinct from p_driver then
     delete from public.ground_breakers_driver_assignments where user_id = old_driver and crew_id = saved;
-    update public.ground_breakers_login_names set crew_id = null
-      where user_id = old_driver and crew_id = saved;
   end if;
   if p_driver is not null then
+    update public.ground_breakers_login_names set crew_id = null
+      where user_id = old_driver and old_driver is distinct from p_driver and crew_id = saved;
     update public.ground_breakers_login_names set crew_id = saved where user_id = p_driver;
     insert into public.ground_breakers_driver_assignments(user_id,driver_name,truck,crew_id)
     values (p_driver, p_first || ' ' || p_last, p_truck, saved)

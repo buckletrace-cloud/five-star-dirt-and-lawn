@@ -129,6 +129,9 @@ test("service-only deletion retains dependencies, audits success, and prevents l
     await db.exec("reset role");
     await db.query("delete from public.ground_breakers_driver_assignments where crew_id = $1", [crew]);
     await db.query("update public.ground_breakers_crew set driver_user_id = null where id = $1", [crew]);
+    // An unlinked profile can still be referenced by its login; deletion must not hit the FK.
+    await db.query("insert into public.ground_breakers_login_names(username,user_id,internal_email,pin_salt,pin_hash,crew_id) values ('fictional.driver',$1,$2,$3,$4,$5)",
+      [other, `gb-${other}@ground-breakers.invalid`, "A".repeat(22), "B".repeat(43), crew]);
     await db.exec("set role service_role");
     assert.equal((await remove("crew", crew, await version("crew", crew))).rows[0].deleted, true);
   } finally { await db.close(); }

@@ -59,6 +59,8 @@ begin
       return false;
     end if;
   elsif p_kind = 'crew' then
+    -- An unlinked profile may still be referenced by its login row; release it atomically with the delete.
+    update public.ground_breakers_login_names set crew_id = null where crew_id = p_id;
     delete from public.ground_breakers_crew where id = p_id and xmin::text = p_version and driver_user_id is null;
     if not found then
       if exists (select 1 from public.ground_breakers_crew where id = p_id) then
