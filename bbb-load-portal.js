@@ -526,13 +526,19 @@ $("bbbLoadAccountForm").addEventListener("submit", async event => {
         username: $("bbbLoadAccountUsername").value.trim(), password: $("bbbLoadAccountPassword").value }
     });
     if (error) {
+      console.error("Could not confirm Load Log login creation.", error);
       if (error.context instanceof Response) {
-        const detail = await error.context.json();
-        throw new Error(detail.error || "Could not create login.");
+        let detail;
+        try {
+          detail = await error.context.json();
+        } catch (parseError) {
+          console.error("Could not read the account creation response.", parseError);
+        }
+        throw new Error(detail?.error || "Could not confirm login creation. Ask an administrator to check before retrying.");
       }
-      throw error;
+      throw new Error("Could not confirm login creation. Ask an administrator to check before retrying.");
     }
-    if (!data?.ok) throw new Error("Account creation was not confirmed.");
+    if (!data?.ok) throw new Error("Could not confirm login creation. Ask an administrator to check before retrying.");
     $("bbbLoadAccountForm").reset();
     $("bbbLoadAccountForm").classList.add("hidden");
     $("bbbLoadCrewStatus").textContent = "Login created. Give the username and password to the user securely.";
