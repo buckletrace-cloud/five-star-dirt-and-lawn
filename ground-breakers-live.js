@@ -305,6 +305,11 @@
   #groundStaffLivePrint .ground-load-grid th { background:#e6e6e6; }
   #groundStaffLivePrint .ground-load-scroll { overflow:visible; }
   @media print {
+    @page { margin:0; }
+    #groundStaffLivePrint { padding:0.5in; box-sizing:border-box; }
+    #groundStaffLivePrint .ground-print-title { font-size:32px; text-align:center; margin:0 0 6px; color:black; }
+    #groundStaffLivePrint .ground-print-pid { font-size:22px; text-align:center; margin:0 0 14px; color:black; }
+    #groundStaffLivePrint .ground-load-grid th:first-child, #groundStaffLivePrint .ground-load-grid td:first-child { width:9%; text-align:center; }
     #groundStaffLivePrint .ground-load-grid { page-break-inside:auto; }
     #groundStaffLivePrint .ground-load-grid tr { page-break-inside:avoid; }
     #groundStaffLivePrint .ground-load-grid thead { display:table-header-group; }
@@ -352,14 +357,18 @@
     const scroll = element("div", null, parent), table = element("table", null, scroll);
     scroll.className = "ground-load-scroll"; table.className = "ground-load-grid";
     const head = element("tr", null, element("thead", null, table));
-    ["Date", "PID", "Driver", "Truck #", "Pickup", "Drop-off", "Material"].forEach(label => element("th", label, head));
+    ["Load #", "Date", "PID", "Driver", "Truck #", "Pickup", "Drop-off", "Material"].forEach(label => element("th", label, head));
     const body = element("tbody", null, table);
-    rows.forEach(row => {
+    rows.forEach((row, index) => {
       const line = element("tr", null, body);
-      [row.load_date, row.pid, row.driver_name, row.truck, timeOnly(row.pickup_local), timeOnly(row.dropoff_local), row.material]
+      [index + 1, row.load_date, row.pid, row.driver_name, row.truck, timeOnly(row.pickup_local), timeOnly(row.dropoff_local), row.material]
         .forEach(value => element("td", value === null || value === undefined ? "" : String(value), line));
     });
     return table;
+  }
+  function printHeader(target, pid) {
+    element("h1", "Ground Breakers Construction LLC", target).className = "ground-print-title";
+    if (pid) element("h2", `PID ${pid}`, target).className = "ground-print-pid";
   }
   function resetView(title) {
     viewRevision++; content.replaceChildren(); status.textContent = ""; get("groundStaffLiveTitle").textContent = title;
@@ -761,7 +770,7 @@
             status.textContent = "Today's loads changed. Choose a group again to print."; return;
           }
           const target = get("groundStaffLivePrint"); target.replaceChildren();
-          element("h2", `Today's Loads - PID ${pid}`, target);
+          printHeader(target, pid);
           loadGrid(target, loads);
           document.body.classList.add("printing-ground-staff");
           try { window.print(); } catch { status.textContent = "Could not open the print dialog."; document.body.classList.remove("printing-ground-staff"); target.replaceChildren(); }
@@ -828,7 +837,7 @@
                 await render(); status.textContent = "Loads changed. Choose drivers again to print."; return;
               }
               const target = get("groundStaffLivePrint"); target.replaceChildren();
-              element("h2", `Load History - ${selectedDate}`, target);
+              printHeader(target);
               loadGrid(target, selected);
               document.body.classList.add("printing-ground-staff");
               try { window.print(); } catch { status.textContent = "Could not open the print dialog."; document.body.classList.remove("printing-ground-staff"); target.replaceChildren(); }
@@ -864,7 +873,7 @@
                 await render(); status.textContent = "Loads changed. Choose a group again to print."; return;
               }
               const target = get("groundStaffLivePrint"); target.replaceChildren();
-              element("h2", heading, target); if (selectedDate) element("p", `Load date: ${selectedDate}`, target);
+              printHeader(target, first.pid);
               loadGrid(target, groupRows);
               document.body.classList.add("printing-ground-staff");
               try { window.print(); } catch { status.textContent = "Could not open the print dialog."; document.body.classList.remove("printing-ground-staff"); target.replaceChildren(); }
