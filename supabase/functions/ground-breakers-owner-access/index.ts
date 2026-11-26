@@ -1,11 +1,13 @@
 import { createClient } from "npm:@supabase/supabase-js@2";
 
-function projectKey(legacy: string, modern: string) {
-  const key = Deno.env.get(legacy);
+function projectKey(legacy: string, modern: string, manual: string) {
+  const key = Deno.env.get(legacy) || Deno.env.get(manual);
   if (key) return key;
-  const keys: unknown = JSON.parse(Deno.env.get(modern) || "{}");
-  return keys && typeof keys === "object" && "default" in keys && typeof keys.default === "string"
-    ? keys.default : "";
+  try {
+    const keys: unknown = JSON.parse(Deno.env.get(modern) || "{}");
+    return keys && typeof keys === "object" && "default" in keys && typeof keys.default === "string"
+      ? keys.default : "";
+  } catch { return ""; }
 }
 
 const headers = {
@@ -29,10 +31,13 @@ Deno.serve(async request => {
     const ownerUrl = Deno.env.get("BBB_OWNER_AUTH_URL") || "";
     const ownerKey = Deno.env.get("BBB_OWNER_AUTH_PUBLIC_KEY") || "";
     const url = Deno.env.get("SUPABASE_URL") || "";
-    const anonKey = projectKey("SUPABASE_ANON_KEY", "SUPABASE_PUBLISHABLE_KEYS");
-    const serviceKey = projectKey("SUPABASE_SERVICE_ROLE_KEY", "SUPABASE_SECRET_KEYS");
-    if (!ownerUrl || !ownerKey || !url || !anonKey || !serviceKey) {
-      return reply({ error: "Ground Breakers owner access is not configured." }, 503);
+    const anonKey = projectKey("SUPABASE_ANON_KEY", "SUPABASE_PUBLISHABLE_KEYS", "GB_ANON_KEY");
+    const serviceKey = projectKey("SUPABASE_SERVICE_ROLE_KEY", "SUPABASE_SECRET_KEYS", "GB_SERVICE_KEY");
+    const missing = Object.entries({ BBB_OWNER_AUTH_URL: ownerUrl, BBB_OWNER_AUTH_PUBLIC_KEY: ownerKey, SUPABASE_URL: url,
+      "SUPABASE_ANON_KEY or GB_ANON_KEY": anonKey, "SUPABASE_SERVICE_ROLE_KEY or GB_SERVICE_KEY": serviceKey })
+      .filter(([, value]) => !value).map(([name]) => name);
+    if (missing.length) {
+      return reply({ error: `Ground Breakers owner access is not configured. Missing: ${missing.join(", ")}.` }, 503);
     }
     const owner = createClient(ownerUrl, ownerKey, {
       auth: { persistSession: false, autoRefreshToken: false },
