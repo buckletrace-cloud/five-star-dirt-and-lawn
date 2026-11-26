@@ -84,6 +84,14 @@ h3 { margin: 0 0 14px; font-size: 17px; }
   background: radial-gradient(circle at 50% 35%, #17324b, #030810 72%);
   box-shadow: 0 0 0 5px #253746, 0 0 0 7px #9ca8b1, 0 18px 42px #0008;
 }
+.brand-mark.has-logo, .portal-logo-bubble.has-logo {
+  aspect-ratio: 790 / 720; overflow: hidden; border: 0; background: transparent; box-shadow: none;
+}
+/* Crop to the logo's existing ring in the original JPEG. */
+.brand-mark.has-logo img, .portal-logo-bubble.has-logo img {
+  inset: auto; top: -3.33%; left: -39.24%; width: 178.23%; height: 106.67%;
+  max-width: none; border-radius: 0; object-fit: fill;
+}
 .portal-logo-fallback { color: #e8eef4; font: 900 clamp(34px, 7vw, 58px)/.95 Arial, sans-serif; letter-spacing: .04em; text-align: center; }
 .portal-logo-fallback small { color: #9dc9e7; font-size: .34em; letter-spacing: .22em; }
 .portal-feature-grid {
