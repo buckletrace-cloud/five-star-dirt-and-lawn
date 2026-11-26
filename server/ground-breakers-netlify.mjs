@@ -1,0 +1,108 @@
+import { createClient } from "@supabase/supabase-js";
+import { handleGroundRoute } from "./ground-breakers-routes.mjs";
+import { groundInboxDependencies } from "./ground-breakers-inbox-adapter.mjs";
+import { groundStaffDependencies } from "./ground-breakers-staff.mjs";
+import { groundLoginDependencies } from "./ground-breakers-login.mjs";
+import { createBbbOwnerVerifier, groundOwnerAccountDependencies } from "./ground-breakers-owner-accounts.mjs";
+
+const supabaseUrlPattern = /^https:\/\/[a-z0-9-]+\.supabase\.co$/i;
+const reply = (statusCode, body, contentType = "application/json; charset=utf-8") => ({
+  statusCode,
+  headers: { "Cache-Control": "no-store", "X-Content-Type-Options": "nosniff", "Content-Type": contentType },
+  body
+});
+
+function routeUrl(event) {
+  const source = new URL(event.rawUrl || event.path || "/", "https://netlify.invalid");
+  let pathname = source.pathname;
+  for (const prefix of ["/api/ground-breakers", "/.netlify/functions/ground-breakers"]) {
+    if (pathname === prefix) pathname = "/";
+    else if (pathname.startsWith(`${prefix}/`)) pathname = pathname.slice(prefix.length);
+  }
+  return new URL(`${pathname}${source.search}`, "https://netlify.invalid");
+}
+
+function requestFromEvent(event) {
+  const url = routeUrl(event);
+  const method = String(event.httpMethod || event.method || "GET").toUpperCase();
+  const headers = new Headers();
+  for (const [name, value] of Object.entries(event.headers || {})) {
+    if (typeof value === "string" && name.toLowerCase() !== "host") headers.set(name, value);
+  }
+  let body;
+  if (!["GET", "HEAD"].includes(method) && typeof event.body === "string") {
+    body = Buffer.from(event.body, event.isBase64Encoded === true ? "base64" : "utf8");
+    if (body.byteLength > 65536) throw new RangeError("Request body exceeds the function limit.");
+  }
+  return new Request(url, { method, headers, ...(body ? { body } : {}) });
+}
+
+function dependencies(env, gateway, event) {
+  const projectUrl = (env.GB_SUPABASE_URL || "").replace(/\/+$/, "");
+  const anonKey = env.GB_SUPABASE_ANON_KEY || "";
+  const serviceKey = env.GB_SERVICE_ROLE_KEY || "";
+  const pinPepper = env.GB_PIN_PEPPER || "";
+  const privateBucket = env.GB_PRIVATE_BUCKET || "ground-breakers-quote-photos";
+  const ready = supabaseUrlPattern.test(projectUrl) && !!anonKey.trim() && !!serviceKey.trim();
+  if (!ready) return { enabled: false };
+
+  const settings = { enabled: true, projectUrl, anonKey, serviceKey, privateBucket, createClient };
+  const staffEnabled = env.GB_STAFF_ENABLED === "true" && pinPepper.length >= 32;
+  const inboxEnabled = staffEnabled && env.GB_INBOX_ENABLED === "true";
+  const staffAccess = groundStaffDependencies({ ...settings, enabled: staffEnabled,
+    pinPepper, timeZone: env.GB_TIME_ZONE });
+  const inbox = groundInboxDependencies({ ...settings, enabled: inboxEnabled });
+  const ownerVerifier = createBbbOwnerVerifier({
+    ownerAuthUrl: env.BBB_OWNER_AUTH_URL,
+    ownerAuthPublicKey: env.BBB_OWNER_AUTH_PUBLIC_KEY,
+    createClient
+  });
+  const ownerAccounts = groundOwnerAccountDependencies({ ...settings, enabled: false,
+    verifyBbbOwner: ownerVerifier });
+
+  return {
+    enabled: true,
+    ...inbox,
+    contact: { enabled: false },
+    login: groundLoginDependencies({ ...settings, enabled: staffEnabled && env.GB_LOGIN_ENABLED === "true",
+      pinPepper, createClient, reserveAttempt: typeof gateway.reserveSignInAttempt === "function"
+        ? request => gateway.reserveSignInAttempt(request, event) : undefined }),
+    staffAccess,
+    ownerAccounts
+  };
+}
+
+export async function handleGroundNetlifyEvent(event, { env = process.env, gateway } = {}) {
+  if (typeof gateway?.authorizeIncoming !== "function") {
+    return reply(503, JSON.stringify({ error: "Ground Breakers gateway is not configured." }));
+  }
+  let request;
+  try { request = requestFromEvent(event || {}); }
+  catch { return reply(413, JSON.stringify({ error: "Request is invalid or too large." })); }
+  try {
+    if (await gateway.authorizeIncoming(request, event) !== true) {
+      return reply(403, JSON.stringify({ error: "Access denied." }));
+    }
+  } catch {
+    console.error("Ground Breakers gateway verification unavailable.");
+    return reply(503, JSON.stringify({ error: "Ground Breakers gateway is unavailable." }));
+  }
+  try {
+    const result = await handleGroundRoute(request, dependencies(env, gateway, event));
+    const headers = Object.fromEntries(result.headers);
+    headers["X-Content-Type-Options"] = "nosniff";
+    headers["Cache-Control"] ||= "no-store";
+    if (!result.body) return { statusCode: result.status, headers, body: "" };
+    const bytes = Buffer.from(await result.arrayBuffer());
+    const type = headers["content-type"] || headers["Content-Type"] || "";
+    return {
+      statusCode: result.status,
+      headers,
+      body: /^image\/(?:jpeg|png|webp)$/i.test(type) ? bytes.toString("base64") : bytes.toString("utf8"),
+      ...( /^image\/(?:jpeg|png|webp)$/i.test(type) ? { isBase64Encoded: true } : {})
+    };
+  } catch (error) {
+    console.error("Ground Breakers Netlify function failed.", error);
+    return reply(500, JSON.stringify({ error: "Ground Breakers service is unavailable." }));
+  }
+}

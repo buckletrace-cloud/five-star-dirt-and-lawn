@@ -1,0 +1,20 @@
+# Review-only example, not active Netlify site configuration. See SUPABASE_SETUP.md.
+[build]
+  command = "npm --prefix server ci --omit=dev"
+  functions = "server/netlify-functions"
+
+[functions]
+  node_bundler = "esbuild"
+  external_node_modules = ["sharp"]
+
+[[redirects]]
+  from = "/api/ground-breakers/*"
+  to = "/.netlify/functions/ground-breakers/:splat"
+  status = 200
+  force = true
+
+[[redirects]]
+  from = "/__ground-breakers-config.js"
+  to = "/.netlify/functions/ground-breakers-config"
+  status = 200
+  force = true
