@@ -2,6 +2,12 @@
 -- matching bbb-load-accounts function deployment, after security review.
 begin;
 
+do $$ begin
+  if pg_catalog.to_regclass('public.bbb_load_item_archive_events') is not null then
+    raise exception 'Do not reapply account provisioning after the item archive migration';
+  end if;
+end $$;
+
 create or replace function public.bbb_load_provision_member(
   p_actor uuid, p_user uuid, p_company uuid, p_role text, p_crew uuid
 ) returns void language plpgsql security definer set search_path = '' as $$

@@ -12,6 +12,7 @@ let bbbLoadCompanyRequestId = "";
 let bbbLoadCrewRequestId = "";
 let bbbLoadCompaniesSequence = 0;
 let bbbLoadCrewSequence = 0;
+let bbbLoadMembersSequence = 0;
 let bbbLoadSaving = false;
 let bbbLoadAuthPending = false;
 
@@ -39,12 +40,14 @@ function canLeaveBbbLoadForm() {
 function clearBbbLoadData() {
   bbbLoadCompaniesSequence++;
   bbbLoadCrewSequence++;
+  bbbLoadMembersSequence++;
   bbbLoadCompanies = [];
   bbbLoadCompanyId = "";
   bbbLoadEditingCompanyId = "";
   $("bbbLoadCompaniesList").replaceChildren();
   $("bbbLoadCompanyDetails").replaceChildren();
   $("bbbLoadCrewList").replaceChildren();
+  $("bbbLoadMembersList").replaceChildren();
   $("bbbHistoryList").replaceChildren();
   $("bbbHistoryPrint").replaceChildren();
 }
@@ -62,6 +65,9 @@ function updateBbbLoadMenu() {
   $("openBbbLoadCompanies").classList.toggle("hidden", !bbbLoadCanManage());
   $("openBbbLoadHistory").classList.toggle("hidden", !bbbLoadCanManage());
   $("bbbLoadSignOut").classList.toggle("hidden", !bbbLoadMembership);
+  $("bbbLoadCompanyArchiveFilter").classList.toggle("hidden", !bbbOwnerSignedIn);
+  $("bbbLoadCompanyArchiveMode").classList.toggle("hidden", !bbbOwnerSignedIn);
+  if (!bbbOwnerSignedIn) $("bbbLoadCompanyArchiveMode").value = "active";
 }
 
 function bbbLoadError(error, action) {
@@ -172,14 +178,16 @@ async function refreshBbbLoadCompanies() {
   if (!client || !bbbLoadCanManage()) return;
   const sequence = ++bbbLoadCompaniesSequence;
   const current = () => bbbLoadActiveClient() === client && sequence === bbbLoadCompaniesSequence;
+  const archived = bbbOwnerSignedIn && $("bbbLoadCompanyArchiveMode").value === "archived";
   $("bbbLoadRefreshCompanies").disabled = true;
   $("bbbLoadAddCompany").disabled = true;
   $("bbbLoadCompaniesStatus").textContent = "Loading companies...";
   try {
     const rows = [];
     for (let offset = 0; ; offset += 500) {
-      const { data, error } = await client.from("bbb_load_companies")
-        .select("id,name,contact_person,phone,email,address,notes").order("name").order("id").range(offset, offset + 499);
+      let query = client.from("bbb_load_companies").select("id,name,contact_person,phone,email,address,notes");
+      query = archived ? query.not("archived_at", "is", null) : query.is("archived_at", null);
+      const { data, error } = await query.order("name").order("id").range(offset, offset + 499);
       if (error) throw error;
       if (!Array.isArray(data)) throw new Error("Company records were not returned.");
       rows.push(...data);
@@ -195,8 +203,9 @@ async function refreshBbbLoadCompanies() {
           ["Email", company.email], ["Address", company.address], ["Notes", company.notes]
         ].map(([label, value]) => `<div><dt>${escapeHtml(label)}</dt><dd>${escapeHtml(value || "Not provided")}</dd></div>`).join("")}</dl>
         <div class="crew-edit-actions">
-          <button class="button button-secondary" type="button" data-bbb-company-view="${escapeHtml(company.id)}">View</button>
-          ${bbbOwnerSignedIn ? `<button class="button button-secondary" type="button" data-bbb-company-edit="${escapeHtml(company.id)}">Edit</button>` : ""}
+          ${!archived ? `<button class="button button-secondary" type="button" data-bbb-company-view="${escapeHtml(company.id)}">View</button>` : ""}
+          ${bbbOwnerSignedIn && !archived ? `<button class="button button-secondary" type="button" data-bbb-company-edit="${escapeHtml(company.id)}">Edit</button>` : ""}
+          ${bbbOwnerSignedIn ? `<button class="button button-secondary" type="button" data-bbb-item-type="company" data-bbb-item-id="${escapeHtml(company.id)}" data-bbb-archived="${archived}">${archived ? "Restore" : "Archive"}</button>` : ""}
         </div>
       </article>`).join("") : '<p class="helper">No companies added yet.</p>';
     $("bbbLoadCompaniesStatus").textContent = `${rows.length} compan${rows.length === 1 ? "y" : "ies"}.`;
@@ -248,8 +257,9 @@ async function openBbbLoadCompany(company) {
     openBbbLoadCompanyForm(company);
   });
   $("bbbLoadAdminAccountArea").classList.toggle("hidden", !bbbOwnerSignedIn);
+  $("bbbLoadCrewArchiveMode").value = "active";
   showScreen("bbbLoadCompanyViewScreen");
-  await refreshBbbLoadCrew();
+  await Promise.all([refreshBbbLoadCrew(), refreshBbbLoadMembers()]);
 }
 
 async function refreshBbbLoadCrew() {
@@ -258,15 +268,17 @@ async function refreshBbbLoadCrew() {
   const companyId = bbbLoadCompanyId;
   const sequence = ++bbbLoadCrewSequence;
   const current = () => bbbLoadActiveClient() === client && bbbLoadCompanyId === companyId && sequence === bbbLoadCrewSequence;
+  const archived = $("bbbLoadCrewArchiveMode").value === "archived";
   $("bbbLoadAddCrew").disabled = true;
   $("bbbLoadCrewStatus").textContent = "Loading crew...";
   $("bbbLoadCrewList").replaceChildren();
   try {
     const rows = [];
     for (let offset = 0; ; offset += 500) {
-      const { data, error } = await client.from("bbb_load_crew")
-        .select("id,first_name,last_name,truck_number,dot_number,phone")
-        .eq("company_id", companyId).order("last_name").order("first_name").order("id").range(offset, offset + 499);
+      let query = client.from("bbb_load_crew")
+        .select("id,first_name,last_name,truck_number,dot_number,phone").eq("company_id", companyId);
+      query = archived ? query.not("archived_at", "is", null) : query.is("archived_at", null);
+      const { data, error } = await query.order("last_name").order("first_name").order("id").range(offset, offset + 499);
       if (error) throw error;
       if (!Array.isArray(data)) throw new Error("Crew records were not returned.");
       rows.push(...data);
@@ -279,14 +291,75 @@ async function refreshBbbLoadCrew() {
         <p class="helper">Truck: ${escapeHtml(member.truck_number || "Not provided")} &middot;
           DOT: ${escapeHtml(member.dot_number || "Not provided")} &middot;
           Phone: ${escapeHtml(member.phone || "Not provided")}</p>
-        <button class="button button-secondary" type="button" data-bbb-create-driver="${escapeHtml(member.id)}"
-          data-driver-name="${escapeHtml(`${member.first_name} ${member.last_name}`)}">Create Login</button>
+        ${!archived ? `<button class="button button-secondary" type="button" data-bbb-create-driver="${escapeHtml(member.id)}"
+          data-driver-name="${escapeHtml(`${member.first_name} ${member.last_name}`)}">Create Login</button>` : ""}
+        <button class="button button-secondary" type="button" data-bbb-item-type="crew" data-bbb-item-id="${escapeHtml(member.id)}" data-bbb-archived="${archived}">${archived ? "Restore" : "Archive"}</button>
       </article>`).join("") : '<p class="helper">No crew profiles added yet.</p>';
     $("bbbLoadCrewStatus").textContent = `${rows.length} crew profile${rows.length === 1 ? "" : "s"}.`;
     $("bbbLoadAddCrew").disabled = false;
   } catch (error) {
     if (current()) $("bbbLoadCrewStatus").textContent = bbbLoadError(error, "load crew");
     else console.error("Could not load crew.", error);
+  }
+}
+
+async function refreshBbbLoadMembers() {
+  const client = bbbLoadActiveClient();
+  const companyId = bbbLoadCompanyId;
+  if (!client || !bbbLoadCanManage() || !companyId) return;
+  const sequence = ++bbbLoadMembersSequence;
+  const current = () => bbbLoadActiveClient() === client && bbbLoadCompanyId === companyId && sequence === bbbLoadMembersSequence;
+  $("bbbLoadMembersList").replaceChildren();
+  $("bbbLoadMembersStatus").textContent = "Loading logins...";
+  try {
+    const data = [];
+    for (let offset = 0; ; offset += 500) {
+      const { data: page, error } = await client.rpc("bbb_load_list_members", { p_company: companyId }).range(offset, offset + 499);
+      if (error) throw error;
+      if (!Array.isArray(page)) throw new Error("Logins were not returned.");
+      data.push(...page);
+      if (page.length < 500) break;
+    }
+    if (!current()) return;
+    $("bbbLoadMembersList").innerHTML = data.length ? data.map(member => `
+      <article class="bbb-load-crew-card">
+        <strong>${escapeHtml(member.username)}</strong>
+        <p class="helper">${escapeHtml(member.role)} &middot; ${member.archived_at ? "Archived" : member.effective_active ? "Active" : "Unavailable: company or crew archived"}</p>
+        ${member.owner_account ? '<p class="helper">BBB owner accounts cannot be archived here.</p>' : `<button class="button button-secondary" type="button" data-bbb-item-type="user" data-bbb-item-id="${escapeHtml(member.user_id)}" data-bbb-archived="${Boolean(member.archived_at)}">${member.archived_at ? "Restore" : "Archive"}</button>`}
+      </article>`).join("") : '<p class="helper">No logins found.</p>';
+    $("bbbLoadMembersStatus").textContent = `${data.length} login${data.length === 1 ? "" : "s"}.`;
+  } catch (error) {
+    if (current()) $("bbbLoadMembersStatus").textContent = bbbLoadError(error, "load logins");
+    else console.error("Could not load logins.", error);
+  }
+}
+
+async function setBbbLoadItemArchived(button) {
+  const client = bbbLoadActiveClient();
+  if (!client || !bbbLoadCanManage() || bbbLoadSaving || !canLeaveBbbLoadForm()) return;
+  const type = button.dataset.bbbItemType;
+  const archived = button.dataset.bbbArchived === "true";
+  const prompt = archived
+    ? `Restore this ${type}? Restore its parent first. Eligible logins may regain access.`
+    : `Archive this ${type}? Linked history is retained; affected logins lose Load Log access.`;
+  if (!window.confirm(prompt)) return;
+  const companyId = bbbLoadCompanyId;
+  bbbLoadSaving = true;
+  button.disabled = true;
+  try {
+    const { error } = await client.rpc("bbb_load_set_item_archived", {
+      p_type: type, p_id: button.dataset.bbbItemId, p_archived: !archived
+    });
+    if (error) throw error;
+    if (client !== bbbLoadActiveClient()) return;
+    if (type === "company") await refreshBbbLoadCompanies();
+    else if (companyId === bbbLoadCompanyId) await Promise.all([refreshBbbLoadCrew(), refreshBbbLoadMembers()]);
+  } catch (error) {
+    console.error("Could not update item archive.", error);
+    showToast("Could not update the archive. Refresh and check permissions before retrying.");
+    button.disabled = false;
+  } finally {
+    bbbLoadSaving = false;
   }
 }
 
@@ -310,6 +383,14 @@ $("bbbLoadBackToCompanies").addEventListener("click", () => {
 $("bbbLoadRefreshCompanies").addEventListener("click", () => {
   if (canLeaveBbbLoadForm()) refreshBbbLoadCompanies();
 });
+$("bbbLoadCompanyArchiveMode").addEventListener("change", () => {
+  if (canLeaveBbbLoadForm()) refreshBbbLoadCompanies();
+  else $("bbbLoadCompanyArchiveMode").value = $("bbbLoadCompanyArchiveMode").value === "active" ? "archived" : "active";
+});
+$("bbbLoadCrewArchiveMode").addEventListener("change", () => {
+  if (canLeaveBbbLoadForm()) refreshBbbLoadCrew();
+  else $("bbbLoadCrewArchiveMode").value = $("bbbLoadCrewArchiveMode").value === "active" ? "archived" : "active";
+});
 $("bbbLoadAddCompany").addEventListener("click", () => openBbbLoadCompanyForm(null));
 $("bbbLoadCancelCompany").addEventListener("click", () => {
   if (!canLeaveBbbLoadForm()) return;
@@ -317,6 +398,8 @@ $("bbbLoadCancelCompany").addEventListener("click", () => {
 });
 $("bbbLoadCompaniesList").addEventListener("click", event => {
   if (!(event.target instanceof Element)) return;
+  const archive = event.target.closest("[data-bbb-item-type]");
+  if (archive) { setBbbLoadItemArchived(archive); return; }
   const button = event.target.closest("[data-bbb-company-view], [data-bbb-company-edit]");
   if (!button) return;
   const company = bbbLoadCompanies.find(row => row.id === (button.dataset.bbbCompanyView || button.dataset.bbbCompanyEdit));
@@ -419,8 +502,15 @@ $("bbbLoadCreateAdmin").addEventListener("click", () => {
 });
 $("bbbLoadCrewList").addEventListener("click", event => {
   if (!(event.target instanceof Element)) return;
+  const archive = event.target.closest("[data-bbb-item-type]");
+  if (archive) { setBbbLoadItemArchived(archive); return; }
   const button = event.target.closest("[data-bbb-create-driver]");
   if (button) openBbbLoadAccount("driver", button.dataset.bbbCreateDriver, `Create Login for ${button.dataset.driverName}`);
+});
+$("bbbLoadMembersList").addEventListener("click", event => {
+  if (!(event.target instanceof Element)) return;
+  const button = event.target.closest("[data-bbb-item-type]");
+  if (button) setBbbLoadItemArchived(button);
 });
 $("bbbLoadAccountCancel").addEventListener("click", canLeaveBbbLoadForm);
 $("bbbLoadAccountForm").addEventListener("submit", async event => {
@@ -446,6 +536,7 @@ $("bbbLoadAccountForm").addEventListener("submit", async event => {
     $("bbbLoadAccountForm").reset();
     $("bbbLoadAccountForm").classList.add("hidden");
     $("bbbLoadCrewStatus").textContent = "Login created. Give the username and password to the user securely.";
+    await refreshBbbLoadMembers();
   } catch (error) {
     console.error("Could not create Load Log login.", error);
     $("bbbLoadAccountStatus").textContent = error.message || "Could not create login. Check the connection and setup.";

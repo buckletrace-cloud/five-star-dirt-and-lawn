@@ -209,6 +209,8 @@
         <button id="bbbLoadAddCompany" class="button button-primary bbb-load-action" type="button">Add Company</button>
         <button id="bbbLoadRefreshCompanies" class="button button-secondary" type="button">Refresh</button>
       </div>
+      <label id="bbbLoadCompanyArchiveFilter" class="hidden" for="bbbLoadCompanyArchiveMode">Companies</label>
+      <select id="bbbLoadCompanyArchiveMode" class="hidden"><option value="active">Current companies</option><option value="archived">Archived companies</option></select>
       <p id="bbbLoadCompaniesStatus" class="helper" role="status" aria-live="polite"></p>
       <div id="bbbLoadCompaniesList" class="bbb-load-company-grid"></div>
       <form id="bbbLoadCompanyForm" class="panel hidden">
@@ -238,6 +240,8 @@
       <div id="bbbLoadAdminAccountArea" class="crew-edit-actions hidden"><button id="bbbLoadCreateAdmin" class="button button-secondary" type="button">Create Company Admin Login</button></div>
       <section class="panel">
         <h3>Crew</h3>
+        <label for="bbbLoadCrewArchiveMode">Crew profiles</label>
+        <select id="bbbLoadCrewArchiveMode"><option value="active">Current crew</option><option value="archived">Archived crew</option></select>
         <p id="bbbLoadCrewStatus" class="helper" role="status" aria-live="polite"></p>
         <div id="bbbLoadCrewList" class="bbb-load-crew-list"></div>
         <div class="crew-edit-actions"><button id="bbbLoadAddCrew" class="button button-secondary" type="button">Add Crew</button></div>
@@ -256,6 +260,11 @@
             <button id="bbbLoadCancelCrew" class="button button-secondary" type="button">Cancel</button>
           </div>
         </form>
+      </section>
+      <section class="panel">
+        <h3>Logins</h3>
+        <p id="bbbLoadMembersStatus" class="helper" role="status" aria-live="polite"></p>
+        <div id="bbbLoadMembersList" class="bbb-load-crew-list"></div>
       </section>
       <form id="bbbLoadAccountForm" class="panel hidden">
         <h3 id="bbbLoadAccountTitle"></h3>
@@ -1429,8 +1438,8 @@
   <script src="https://cdn.jsdelivr.net/npm/qrcode-generator@1.4.4/qrcode.js"></script>
   <script src="app.js?v=20261126-load-integration"></script>
   <script src="owner-dashboard.js?v=20261126-load-workflow"></script>
-  <script src="bbb-load-portal.js?v=20261126-load-integration"></script>
-  <script src="bbb-load-records.js?v=20261126-history-archive"></script>
+  <script src="bbb-load-portal.js?v=20261126-item-archive-draft"></script>
+  <script src="bbb-load-records.js?v=20261126-item-archive-draft"></script>
   <script src="bbb-contact-config.js"></script>
   <script src="bbb-contact.js?v=20261126-message-archive"></script>
   <script src="bbb-customers-config.js"></script>

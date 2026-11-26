@@ -12,7 +12,7 @@ function bbbOptions(rows, label) {
     `<option value="${escapeHtml(row.id)}">${escapeHtml(row.name)}</option>`).join("");
 }
 
-async function bbbLoadFetchRows(client, table, columns, filters = {}) {
+async function bbbLoadFetchRows(client, table, columns, filters = {}, activeItems = false) {
   const rows = [];
   for (let offset = 0; ; offset += 500) {
     let query = client.from(table).select(columns);
@@ -20,6 +20,7 @@ async function bbbLoadFetchRows(client, table, columns, filters = {}) {
       query = bbbHistoryArchiveAuthorized && $("bbbHistoryArchiveMode").value === "archived"
         ? query.not("archived_at", "is", null) : query.is("archived_at", null);
     }
+    if (activeItems) query = query.is("archived_at", null);
     for (const [key, value] of Object.entries(filters)) query = query.eq(key, value);
     const { data, error } = await query.order("id").range(offset, offset + 499);
     if (error) throw error;
@@ -38,7 +39,7 @@ async function bbbEntryLoadDrivers() {
   if (!client || !companyId) return;
   $("bbbEntryStatus").textContent = "Loading drivers...";
   try {
-    const rows = await bbbLoadFetchRows(client, "bbb_load_crew", "id,first_name,last_name,truck_number", { company_id: companyId });
+    const rows = await bbbLoadFetchRows(client, "bbb_load_crew", "id,first_name,last_name,truck_number", { company_id: companyId }, true);
     if (sequence !== bbbEntrySequence || client !== bbbLoadActiveClient() || companyId !== $("bbbEntryCompany").value) return;
     $("bbbEntryDriver").innerHTML = bbbOptions(rows.map(row => ({
       id: row.id, name: `${row.first_name} ${row.last_name}${row.truck_number ? ` · Truck ${row.truck_number}` : ""}`
@@ -69,7 +70,7 @@ async function bbbEntryOpen() {
   showScreen("bbbLoadEntryScreen");
   const sequence = ++bbbEntrySequence;
   try {
-    const companies = await bbbLoadFetchRows(client, "bbb_load_companies", "id,name");
+    const companies = await bbbLoadFetchRows(client, "bbb_load_companies", "id,name", {}, true);
     if (sequence !== bbbEntrySequence || client !== bbbLoadActiveClient()) return;
     $("bbbEntryCompany").innerHTML = bbbOptions(companies, "Choose company");
     if (bbbLoadMembership) {
@@ -159,7 +160,8 @@ async function bbbHistoryOpen() {
       bbbHistoryArchiveAuthorized = authorized;
       $("bbbHistoryArchiveFilter").classList.toggle("hidden", !authorized);
     }
-    const companies = await bbbLoadFetchRows(client, "bbb_load_companies", "id,name");
+    const companies = await bbbLoadFetchRows(client, "bbb_load_companies", "id,name,archived_at");
+    companies.forEach(company => { if (company.archived_at) company.name += " (archived)"; });
     if (sequence !== bbbHistorySequence || client !== bbbLoadActiveClient()) return;
     $("bbbHistoryCompany").innerHTML = bbbOptions(companies, "Choose company");
     if (bbbLoadMembership) {

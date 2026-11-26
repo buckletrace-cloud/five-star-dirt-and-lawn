@@ -2,6 +2,12 @@
 begin;
 
 do $$ begin
+  if pg_catalog.to_regclass('public.bbb_load_item_archive_events') is not null then
+    raise exception 'Do not reapply bbb_load_workflow.sql after the item archive migration';
+  end if;
+end $$;
+
+do $$ begin
   if not exists (select 1 from pg_catalog.pg_constraint
     where conrelid = 'public.bbb_load_crew'::regclass and conname = 'bbb_load_crew_id_company_unique') then
     alter table public.bbb_load_crew add constraint bbb_load_crew_id_company_unique unique (id, company_id);

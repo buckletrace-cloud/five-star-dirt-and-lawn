@@ -44,18 +44,18 @@ Deno.serve(async request => {
       .select("user_id").eq("user_id", identity.user.id).maybeSingle();
     if (ownerError) throw ownerError;
     const { data: member, error: memberError } = await admin.from("bbb_load_members")
-      .select("role,company_id").eq("user_id", identity.user.id).maybeSingle();
+      .select("role,company_id").eq("user_id", identity.user.id).is("archived_at", null).maybeSingle();
     if (memberError) throw memberError;
     if (!owner && (role !== "driver" || member?.role !== "admin" || member.company_id !== companyId)) {
       return reply({ error: "You cannot create this account." }, 403);
     }
     const { data: company, error: companyError } = await admin.from("bbb_load_companies")
-      .select("id").eq("id", companyId).maybeSingle();
+      .select("id").eq("id", companyId).is("archived_at", null).maybeSingle();
     if (companyError) throw companyError;
     if (!company) return reply({ error: "Company not found." }, 404);
     if (role === "driver") {
       const { data: crew, error: crewError } = await admin.from("bbb_load_crew")
-        .select("id").eq("id", crewId).eq("company_id", companyId).maybeSingle();
+        .select("id").eq("id", crewId).eq("company_id", companyId).is("archived_at", null).maybeSingle();
       if (crewError) throw crewError;
       if (!crew) return reply({ error: "Crew profile not found for this company." }, 404);
     }
