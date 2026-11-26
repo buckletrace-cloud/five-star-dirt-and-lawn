@@ -59,7 +59,8 @@ async function bbbEntryOpen() {
   const client = bbbLoadActiveClient();
   if (!client) return;
   bbbEntrySequence++;
-  bbbEntryRequestId = makeId();
+  bbbEntryRequestId = bbbLoadNewId();
+  if (!bbbEntryRequestId) return;
   bbbEntryPending = "";
   $("bbbLoadEntryForm").reset();
   $("bbbEntryDate").value = todayLocal();
@@ -123,9 +124,11 @@ $("bbbLoadEntryForm").addEventListener("submit", async event => {
     }
     if (!Number.isInteger(data) || data < 1) throw new Error("The load number was not returned.");
     for (const id of ["bbbEntryPid", "bbbEntryPickup", "bbbEntryDropoff", "bbbEntryPickupTime", "bbbEntryDropoffTime", "bbbEntryMaterial"]) $(id).value = "";
-    bbbEntryRequestId = makeId();
+    bbbEntryRequestId = bbbLoadNewId();
     bbbEntryPending = "";
-    $("bbbEntryStatus").textContent = `Load ${data} saved for this driver and date.`;
+    $("bbbEntryStatus").textContent = bbbEntryRequestId
+      ? `Load ${data} saved for this driver and date.`
+      : `Load ${data} saved. Reload before submitting another load.`;
   } catch (error) {
     console.error("Could not confirm the load submission.", error);
     $("bbbEntryStatus").textContent = bbbEntryPending
@@ -133,7 +136,7 @@ $("bbbLoadEntryForm").addEventListener("submit", async event => {
       : bbbLoadError(error, "save the load");
   } finally {
     bbbLoadSaving = false;
-    $("bbbEntrySave").disabled = false;
+    $("bbbEntrySave").disabled = !bbbEntryRequestId;
   }
 });
 

@@ -16,6 +16,19 @@ let bbbLoadMembersSequence = 0;
 let bbbLoadSaving = false;
 let bbbLoadAuthPending = false;
 
+function bbbLoadNewId() {
+  if (typeof crypto !== "undefined" && crypto.randomUUID) return crypto.randomUUID();
+  if (typeof crypto !== "undefined" && crypto.getRandomValues) {
+    const bytes = crypto.getRandomValues(new Uint8Array(16));
+    bytes[6] = (bytes[6] & 15) | 64;
+    bytes[8] = (bytes[8] & 63) | 128;
+    const hex = [...bytes].map(byte => byte.toString(16).padStart(2, "0")).join("");
+    return `${hex.slice(0, 8)}-${hex.slice(8, 12)}-${hex.slice(12, 16)}-${hex.slice(16, 20)}-${hex.slice(20)}`;
+  }
+  showToast("Secure ID generation is unavailable. Use a current browser over HTTPS.");
+  return "";
+}
+
 function canLeaveBbbLoadForm() {
   if (bbbLoadSaving) {
     showToast("Wait for the current save to finish.");
@@ -226,7 +239,8 @@ function openBbbLoadCompanyForm(company) {
   if (!bbbOwnerSignedIn) return;
   if (!canLeaveBbbLoadForm()) return;
   bbbLoadEditingCompanyId = company?.id || "";
-  bbbLoadCompanyRequestId = company?.id || makeId();
+  bbbLoadCompanyRequestId = company?.id || bbbLoadNewId();
+  if (!bbbLoadCompanyRequestId) return;
   $("bbbLoadCompanyForm").reset();
   $("bbbLoadCompanyFormTitle").textContent = company ? "Edit Company" : "Add Company";
   $("bbbLoadCompanyName").value = company?.name || "";
@@ -445,7 +459,8 @@ $("bbbLoadCompanyForm").addEventListener("submit", async event => {
 });
 $("bbbLoadAddCrew").addEventListener("click", () => {
   if (!canLeaveBbbLoadForm()) return;
-  bbbLoadCrewRequestId = makeId();
+  bbbLoadCrewRequestId = bbbLoadNewId();
+  if (!bbbLoadCrewRequestId) return;
   $("bbbLoadCrewForm").reset();
   $("bbbLoadCrewFormStatus").textContent = "";
   $("bbbLoadCrewForm").classList.remove("hidden");
