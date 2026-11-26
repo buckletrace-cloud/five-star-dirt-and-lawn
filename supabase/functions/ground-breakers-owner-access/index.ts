@@ -69,6 +69,7 @@ Deno.serve(async request => {
         const { error: mappingError } = await admin.from("ground_breakers_bbb_owner_accounts")
           .insert({ owner_user_id: identity.user.id, user_id: userId });
         if (mappingError) throw mappingError;
+        account = { user_id: userId };
       } catch (error) {
         const { error: accessCleanupError } = await admin.from("ground_breakers_staff_access").delete().eq("user_id", userId);
         const { error: mappingCleanupError } = await admin.from("ground_breakers_bbb_owner_accounts")
