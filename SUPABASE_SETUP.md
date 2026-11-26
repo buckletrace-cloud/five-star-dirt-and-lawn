@@ -300,6 +300,8 @@ Run `supabase/five_star_crew.sql` in the Five Star project's SQL Editor after th
 
 Before changing an existing project, identify the project and inspect its current schema, functions, grants, policies, deployed function versions, and data. Back up and verify recovery first. The setup scripts below describe a new installation; do not blindly reapply them to an existing project or assume they preserve later security changes.
 
+`supabase/bbb_load_release_preflight.sql` is a read-only database inspection for a verified target project. It reports relevant table and column privileges, policies, function security and hashes, archive columns, triggers, and owner counts without printing owner identities. It cannot verify the designated person's identity, deployed Edge Function version, Auth settings, or backup and recovery; verify those separately. Treat its output as sensitive operational information.
+
 For a new installation, `supabase\five_star_owner_foremen.sql` and `supabase\dirtworks_owner_foremen.sql` follow their respective crew sign-in migrations. Existing installations require schema and data review before any migration; earlier setup scripts can replace later permissions.
 
 BBB Sign In uses email/password authentication in the Five Star project as the owner identity provider. An email address alone does not grant access: an administrator must explicitly add the verified Auth user UUID to `public.bbb_owners`. Do not allow public sign-up or browser writes to this table. The existing account password is unchanged.

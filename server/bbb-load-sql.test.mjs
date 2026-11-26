@@ -52,3 +52,17 @@ test("Load Log archives preserve history and enforce scoped access", async () =>
     await db.close();
   }
 });
+
+test("release preflight runs read-only with missing and installed Load Log objects", async () => {
+  const db = await setup();
+  try {
+    await run(db, "bbb_load_release_preflight.sql");
+    for (const file of ["bbb_load_companies.sql", "bbb_load_workflow.sql",
+      "bbb_load_account_provisioning.sql", "bbb_load_history_archive.sql", "bbb_load_item_archive.sql"]) {
+      await run(db, file);
+    }
+    await run(db, "bbb_load_release_preflight.sql");
+  } finally {
+    await db.close();
+  }
+});
