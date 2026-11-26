@@ -380,7 +380,7 @@ This requires a server-side Edge Function; running SQL alone is not enough. Keep
 5. Apply `supabase/five_star_work_order_updates.sql` as described above before using work orders or crew to-dos.
 
 PINs are salted and hashed with a server-only pepper, and sign-in attempts are rate-limited. Four-digit PINs have limited entropy; protect the pepper, restrict access to the project, and avoid reusing PINs. Redeploy the crew authentication function after changing its code.
-Resetting a PIN prevents new sign-ins with the old PIN, but does not immediately sign out an existing crew session. To immediately remove a crew member's data access, remove that member's row from `five_star_crew_accounts` in the Five Star SQL Editor; their login will need to be provisioned again.
+Resetting a PIN prevents new sign-ins with the old PIN, but does not immediately sign out an existing crew session. Removing a row from `five_star_crew_accounts` removes access based on that crew account; it is not a complete revocation if the same identity has independent admin, owner, or other privileges. Do not treat this as an archive or complete session-revocation procedure.
 
 ### BBB owner password recovery
 
@@ -389,6 +389,18 @@ The main BBB Sign In screen includes **Forgot Password?**. The central Five Star
 ### BBB company management dashboard
 
 BBB owners open each connected company from their company bubbles. Each company has one management page with list/grid boxes and inline Add/Edit controls for crew/Foremen, properties/customers, trucks, equipment, materials and loads. Five Star also includes work orders, recorded financials, invoices and customer requests. Ordinary company sign-ins retain their existing screens; Ground Breakers is unchanged. Dirtworks work orders, financials and invoices are explicitly marked as not configured.
+
+#### Five Star and Dirtworks archive request: blocked
+
+The requested company archive and restore functionality is **not implemented**. The BBB load and message archive drafts do not cover the separate Five Star and Dirtworks records. Do not apply those drafts as a substitute, expose archive controls, or deploy an incomplete implementation. The intended policy is: only the specifically designated owner may archive or restore recorded history, including loads, messages and financial records; admins and foremen may archive other addable items only in their own company. Archiving a user must immediately deny existing sessions as well as future sign-ins, enforced server-side. No designated owner or project identity mapping has been established here; missing configuration must deny archive operations.
+
+Important blockers for a safe implementation:
+
+* The BBB owner bridge maps a central `owner_user_id` to a separate company `user_id` in each project's `bbb_owner_accounts`. A row in that table or membership in `bbb_owners` does not identify the one designated archive owner. Five Star foremen can also be added to `five_star_admins`; Dirtworks uses `dirtworks_foremen` and `dirtworks_property_admins`. Verify the designated central identity and both company mappings independently before authorizing history operations.
+* Crew sessions and privileges do not have a single common revocation check. Five Star uses `five_star_crew_accounts`, section checks and `five_star_admins`; Dirtworks uses crew account and credential tables plus foreman/property-admin grants. Removing an account link can cascade-delete Dirtworks PIN credentials and does not necessarily remove independently granted privileges. The provisioning and linking paths can recreate access. A reversible archive needs a protected active-state check across every role, existing-session data path and sign-in/provisioning path, including races and independently privileged accounts.
+* Ordinary RLS alone is insufficient: company load-management RPCs, Five Star load/history and financial RPCs, invoice lookup, Dirtworks property and resource RPCs and other `security definer` functions read or write underlying records directly. Each applicable path must enforce archive state and authorization, including access by record ID and linked records. For example, Five Star invoices reference work orders that also contain financial data, and customer invoice lookup bypasses table RLS. Define consistent history/reporting and restore behavior without losing those links.
+* Existing table-level update grants, including Dirtworks crew/resources and Five Star work orders, would allow direct updates to newly added archive columns unless privileges and policies are narrowed. Audit inherited grants, permissive policies, triggers, service-role functions and all direct/RPC paths in each actual project before preparing a deployable migration; do not assume the repository scripts exactly match either database.
+* Restore conflicts, historical snapshots, unique identifiers, concurrent writes, active assignments, and whether restored users regain prior privileges or require reprovisioning need a safe design. Verify it in isolated environments with adversarial role, existing-token, sign-in, cross-company, direct-table, RPC and concurrency coverage before any deployment. No tests or live-system operations were performed for this assessment.
 
 Reports, Financials and Messages shortcuts sit beside Back to Companies with matching button styling. Five Star Financials opens the existing summary/QR screen inline, and Messages opens the message inbox inline. Reports and unavailable Dirtworks sections display an explicit not-configured notice.
 
