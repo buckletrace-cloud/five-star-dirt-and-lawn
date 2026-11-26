@@ -1915,7 +1915,7 @@ document.querySelectorAll("[data-bbb-company]").forEach(button => {
           body: "{}"
         });
         const result = await response.json();
-        if (!response.ok) throw new Error(result.error || "Could not open Ground Breakers management.");
+        if (!response.ok) throw new Error(`${result.error || "Could not open Ground Breakers management."} [function HTTP ${response.status}]`);
         if (typeof result.access_token !== "string" || !result.access_token ||
             !Number.isSafeInteger(result.expires_at) || result.expires_at * 1000 <= Date.now()) {
           throw new Error("Ground Breakers owner access returned an incomplete session.");
