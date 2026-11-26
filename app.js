@@ -1898,7 +1898,15 @@ document.querySelectorAll("[data-bbb-company]").forEach(button => {
             typeof groundConfig.anonKey !== "string" || !groundConfig.anonKey.trim() ||
             typeof groundConfig.setSession !== "function" || typeof groundConfig.clearSession !== "function" ||
             typeof window.groundBreakersLiveStaff?.start !== "function") {
-          throw new Error("Ground Breakers owner access is not configured.");
+          const missing = !groundConfig ? ["settings"] : [
+            ["ownerAccess", groundConfig.ownerAccess === true], ["login", groundConfig.login === true],
+            ["staff", groundConfig.staff === true],
+            ["projectUrl", /^https:\/\/[a-z0-9-]+\.supabase\.co$/i.test(groundConfig.projectUrl || "")],
+            ["anonKey", typeof groundConfig.anonKey === "string" && !!groundConfig.anonKey.trim()],
+            ["session hooks", typeof groundConfig.setSession === "function" && typeof groundConfig.clearSession === "function"],
+            ["staff screens", typeof window.groundBreakersLiveStaff?.start === "function"]
+          ].filter(([, ok]) => !ok).map(([name]) => name);
+          throw new Error(`Ground Breakers owner access is not configured (missing: ${missing.join(", ")}).`);
         }
         const response = await fetch(`${groundConfig.projectUrl.replace(/\/+$/, "")}/functions/v1/ground-breakers-owner-access`, {
           method: "POST", cache: "no-store",
