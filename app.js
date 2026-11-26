@@ -317,6 +317,9 @@ let fiveStarInboxType = "message";
 let fiveStarInboxSequence = 0;
 let fiveStarInboxEntries = [];
 let fiveStarInboxReturnToForeman = false;
+let fiveStarInboxArchiveEnabled = false;
+let fiveStarInboxArchivedView = false;
+let fiveStarInboxArchiveBusy = false;
 let fiveStarAlertSequence = 0;
 let fiveStarAlertTimer = null;
 
@@ -466,13 +469,14 @@ function renderFiveStarInbox() {
   $("fiveStarInboxList").innerHTML = entries.length ? `<table class="report-table five-star-inbox-table">
     <thead><tr><th scope="col">Read</th><th scope="col">Name</th><th scope="col">Received</th><th scope="col">Actions</th></tr></thead>
     <tbody>${entries.map(entry => `<tr>
-      <td><input type="checkbox" data-five-star-read="${escapeHtml(entry.id)}" aria-label="Mark ${escapeHtml(entry.name)} request as read" ${entry.is_read ? "checked" : ""}></td>
+      <td>${fiveStarInboxArchivedView ? (entry.is_read ? "Yes" : "No") : `<input type="checkbox" data-five-star-read="${escapeHtml(entry.id)}" aria-label="Mark ${escapeHtml(entry.name)} request as read" ${entry.is_read ? "checked" : ""}>`}</td>
       <td>${escapeHtml(entry.name)}</td>
       <td>${escapeHtml(new Date(entry.created_at).toLocaleString())}</td>
       <td><div class="lawn-profile-actions"><button class="button button-secondary" type="button" data-five-star-view-request="${escapeHtml(entry.id)}">View</button>
-      <button class="button button-secondary" type="button" data-five-star-create-customer="${escapeHtml(entry.id)}">Create Customer</button></div></td>
+      ${fiveStarInboxArchivedView ? "" : `<button class="button button-secondary" type="button" data-five-star-create-customer="${escapeHtml(entry.id)}">Create Customer</button>`}
+      ${fiveStarInboxArchiveEnabled ? `<button class="button button-secondary" type="button" data-five-star-archive-request="${escapeHtml(entry.id)}">${fiveStarInboxArchivedView ? "Restore" : "Archive"}</button>` : ""}</div></td>
     </tr>`).join("")}</tbody>
-  </table>` : '<div class="empty-state">No requests yet.</div>';
+  </table>` : `<div class="empty-state">${fiveStarInboxArchivedView ? "No archived requests." : "No requests yet."}</div>`;
 }
 
 function showFiveStarInboxDetail(entry) {
@@ -494,13 +498,45 @@ async function refreshFiveStarInbox() {
   $("fiveStarInboxList").innerHTML = "";
   $("fiveStarInboxDetail").innerHTML = "";
   fiveStarInboxEntries = [];
+  fiveStarInboxArchiveEnabled = false;
+  $("fiveStarInboxArchiveToggle").classList.add("hidden");
   try {
-    const { data: entries, error } = await fiveStarClient.from("five_star_customer_requests")
-      .select("id,name,phone,email,address,body,photos,is_read,created_at").eq("kind", type).order("created_at", { ascending: false });
-    if (error) throw error;
+    let archiveStatus = "";
+    if (window.FIVE_STAR_REQUEST_ARCHIVE_CONFIG?.enabled === true) {
+      try {
+        const { data: available, error } = await fiveStarClient.rpc("five_star_history_archive_owner");
+        if (error) throw error;
+        if (!fiveStarSignedIn || sequence !== fiveStarInboxSequence || $("fiveStarInboxScreen").classList.contains("hidden")) return;
+        fiveStarInboxArchiveEnabled = available === true;
+        if (!fiveStarInboxArchiveEnabled) fiveStarInboxArchivedView = false;
+      } catch (error) {
+        console.error("Could not check Five Star request archive access.", error);
+        if (!fiveStarSignedIn || sequence !== fiveStarInboxSequence || $("fiveStarInboxScreen").classList.contains("hidden")) return;
+        archiveStatus = " Archive access is unavailable; check the connection and database setup.";
+        fiveStarInboxArchivedView = false;
+      }
+    } else {
+      fiveStarInboxArchivedView = false;
+    }
+    const entries = [];
+    for (let offset = 0; ; offset += 1000) {
+      const query = fiveStarInboxArchivedView
+        ? fiveStarClient.rpc("five_star_archived_requests", { p_kind: type })
+        : fiveStarClient.from("five_star_customer_requests")
+          .select("id,name,phone,email,address,body,photos,is_read,created_at").eq("kind", type);
+      const { data: page, error } = await query.order("created_at", { ascending: false })
+        .order("id").range(offset, offset + 999);
+      if (error) throw error;
+      if (!Array.isArray(page)) throw new Error("The request list was not returned.");
+      entries.push(...page);
+      if (!fiveStarSignedIn || sequence !== fiveStarInboxSequence || $("fiveStarInboxScreen").classList.contains("hidden")) return;
+      if (page.length < 1000) break;
+    }
     if (!fiveStarSignedIn || sequence !== fiveStarInboxSequence || $("fiveStarInboxScreen").classList.contains("hidden")) return;
     fiveStarInboxEntries = entries.sort((a, b) => a.name.localeCompare(b.name) || String(b.created_at).localeCompare(String(a.created_at)));
-    $("fiveStarInboxStatus").textContent = `${entries.length} ${type === "quote" ? "quote request" : "message"}${entries.length === 1 ? "" : "s"}.`;
+    $("fiveStarInboxArchiveToggle").classList.toggle("hidden", !fiveStarInboxArchiveEnabled);
+    $("fiveStarInboxArchiveToggle").textContent = fiveStarInboxArchivedView ? "Show Active" : "Show Archived";
+    $("fiveStarInboxStatus").textContent = `${entries.length} ${fiveStarInboxArchivedView ? "archived " : ""}${type === "quote" ? "quote request" : "message"}${entries.length === 1 ? "" : "s"}.${archiveStatus}`;
     renderFiveStarInbox();
   } catch (error) {
     console.error("Could not load Five Star customer requests.", error);
@@ -537,6 +573,7 @@ function openFiveStarInbox(type) {
            !$("fiveStarFinancialScreen").classList.contains("hidden")) fiveStarInboxReturnToForeman = true;
   else if ($("fiveStarInboxScreen").classList.contains("hidden")) fiveStarInboxReturnToForeman = false;
   fiveStarInboxType = type;
+  fiveStarInboxArchivedView = false;
   $("fiveStarInboxTitle").textContent = type === "quote" ? "Quotes" : "Messages for Mark";
   showScreen("fiveStarInboxScreen");
   refreshFiveStarInbox();
@@ -3233,6 +3270,11 @@ $("backFromFiveStarInbox").addEventListener("click", () => {
   else showFiveStarMenu();
 });
 $("refreshFiveStarInbox").addEventListener("click", refreshFiveStarInbox);
+$("fiveStarInboxArchiveToggle").addEventListener("click", () => {
+  if (!fiveStarInboxArchiveEnabled || fiveStarInboxArchiveBusy) return;
+  fiveStarInboxArchivedView = !fiveStarInboxArchivedView;
+  refreshFiveStarInbox();
+});
 $("fiveStarInboxList").addEventListener("change", async event => {
   const checkbox = event.target.closest("[data-five-star-read]");
   if (!checkbox || !fiveStarSignedIn || !fiveStarClient) return;
@@ -3261,8 +3303,31 @@ $("fiveStarInboxList").addEventListener("change", async event => {
     checkbox.disabled = false;
   }
 });
-$("fiveStarInboxList").addEventListener("click", event => {
-  if (!fiveStarSignedIn) return;
+$("fiveStarInboxList").addEventListener("click", async event => {
+  if (!fiveStarSignedIn || fiveStarInboxArchiveBusy) return;
+  const archive = event.target.closest("[data-five-star-archive-request]");
+  if (archive) {
+    const entry = fiveStarInboxEntries.find(item => item.id === archive.dataset.fiveStarArchiveRequest);
+    if (!fiveStarInboxArchiveEnabled || !entry) return;
+    const archived = !fiveStarInboxArchivedView;
+    if (!window.confirm(`${archived ? "Archive" : "Restore"} this ${fiveStarInboxType === "quote" ? "quote request" : "message"}?`)) return;
+    fiveStarInboxArchiveBusy = true;
+    archive.disabled = true;
+    try {
+      const { error } = await fiveStarClient.rpc("five_star_set_request_archived", { p_id: entry.id, p_archived: archived });
+      if (error) throw error;
+      await refreshFiveStarInbox();
+      refreshFiveStarAlerts();
+      showToast(archived ? "Request archived." : "Request restored.");
+    } catch (error) {
+      console.error("Could not change Five Star request archive status.", error);
+      showToast("Could not confirm the archive change. Refresh the inbox before retrying.");
+      archive.disabled = false;
+    } finally {
+      fiveStarInboxArchiveBusy = false;
+    }
+    return;
+  }
   const view = event.target.closest("[data-five-star-view-request]");
   const create = event.target.closest("[data-five-star-create-customer]");
   const id = view?.dataset.fiveStarViewRequest || create?.dataset.fiveStarCreateCustomer;

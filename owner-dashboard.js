@@ -257,6 +257,7 @@ async function openBbbNativeEditor(panelKey, row, add = false, summary = false, 
       await refreshFiveStarFinancials();
     } else if (fs && panelKey === "requests") {
       fiveStarInboxType = row?.kind || inboxType;
+      fiveStarInboxArchivedView = false;
       $("fiveStarInboxTitle").textContent = fiveStarInboxType === "message" ? "Messages" : "Quote Requests";
       showScreen("fiveStarInboxScreen");
       await refreshFiveStarInbox();
