@@ -59,7 +59,7 @@ Deno.serve(async request => {
       const { data: created, error: createError } = await admin.auth.admin.createUser({
         email, password: randomPassword(), email_confirm: true,
       });
-      if (createError || !created.user) throw new Error("Could not create the Ground Breakers owner account.");
+      if (createError || !created.user) throw new Error(`Could not create the Ground Breakers owner account: ${createError?.message} (${createError?.status})`); // TEMP detail
       const userId = created.user.id;
       try {
         const { error: accessError } = await admin.from("ground_breakers_staff_access")
@@ -86,21 +86,21 @@ Deno.serve(async request => {
     const { data: staff, error: staffError } = await admin.from("ground_breakers_staff_access")
       .select("user_id").eq("user_id", account.user_id).eq("role", "owner").eq("active", true)
       .eq("must_change_password", false).maybeSingle();
-    if (staffError || !staff) throw new Error("Ground Breakers owner membership is unavailable.");
+    if (staffError || !staff) throw new Error(`Ground Breakers owner membership is unavailable: ${staffError?.message}`); // TEMP detail
     const { data: user, error: userError } = await admin.auth.admin.getUserById(account.user_id);
-    if (userError || !user.user?.email) throw new Error("Could not find the Ground Breakers owner identity.");
+    if (userError || !user.user?.email) throw new Error(`Could not find the Ground Breakers owner identity: ${userError?.message}`); // TEMP detail
     const { data: link, error: linkError } = await admin.auth.admin.generateLink({ type: "magiclink", email: user.user.email });
-    if (linkError || !link?.properties?.hashed_token) throw new Error("Could not create the Ground Breakers owner session.");
+    if (linkError || !link?.properties?.hashed_token) throw new Error(`Could not create the Ground Breakers owner session: ${linkError?.message}`); // TEMP detail
     const anon = createClient(url, anonKey, { auth: { persistSession: false, autoRefreshToken: false } });
     const { data: session, error: sessionError } = await anon.auth.verifyOtp({
       token_hash: link.properties.hashed_token, type: "magiclink",
     });
     if (sessionError || !session.session || session.user?.id !== account.user_id) {
-      throw new Error("Could not establish the Ground Breakers owner session.");
+      throw new Error(`Could not establish the Ground Breakers owner session: ${sessionError?.message}`); // TEMP detail
     }
     const { error: auditError } = await admin.from("ground_breakers_bbb_owner_access_log")
       .insert({ owner_user_id: identity.user.id, user_id: account.user_id });
-    if (auditError) throw new Error("Could not record Ground Breakers owner access.");
+    if (auditError) throw new Error(`Could not record Ground Breakers owner access: ${auditError.message}`); // TEMP detail
     return reply({ access_token: session.session.access_token, expires_at: session.session.expires_at });
   } catch (error) {
     console.error("Ground Breakers BBB owner access failed.", error);
