@@ -72,6 +72,7 @@ export async function startGroundBreakersDev(env = process.env, { createClient =
         const upstream = await fetch(`http://127.0.0.1:${api.port}${url.pathname.slice("/ground-api".length)}${url.search}`,
           { method: req.method, headers, body });
         res.writeHead(upstream.status, Object.fromEntries(upstream.headers));
+        if (upstream.status >= 400) log(`${req.method} ${url.pathname} -> ${upstream.status}`);
         return res.end(Buffer.from(await upstream.arrayBuffer()));
       }
       if (req.method !== "GET") { res.writeHead(405); return res.end(); }
