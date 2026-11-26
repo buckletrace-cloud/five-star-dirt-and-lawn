@@ -13,6 +13,7 @@ let bbbLoadCrewRequestId = "";
 let bbbLoadCompaniesSequence = 0;
 let bbbLoadCrewSequence = 0;
 let bbbLoadSaving = false;
+let bbbLoadAuthPending = false;
 
 function canLeaveBbbLoadForm() {
   if (bbbLoadSaving) {
@@ -73,13 +74,38 @@ function bbbLoadError(error, action) {
 $("bbbLoadAuthBack").addEventListener("click", () => showScreen("portalHomeScreen"));
 $("bbbLoadAuthForm").addEventListener("submit", async event => {
   event.preventDefault();
-  const username = $("bbbLoadUsername").value.trim().toLowerCase();
+  if (bbbLoadAuthPending) return;
+  const identifier = $("bbbLoadUsername").value.trim();
+  const username = identifier.toLowerCase();
   const password = $("bbbLoadPassword").value;
+  if (identifier.includes("@")) {
+    bbbLoadAuthPending = true;
+    $("bbbLoadAuthSubmit").disabled = true;
+    $("bbbLoadAuthStatus").textContent = "Signing in...";
+    try {
+      const signedIn = await signInBbbOwner(identifier, password, message => {
+        $("bbbLoadAuthStatus").textContent = message;
+      });
+      if (signedIn) {
+        $("bbbLoadAuthForm").reset();
+        $("bbbLoadAuthStatus").textContent = "";
+      }
+    } finally {
+      $("bbbLoadPassword").value = "";
+      $("bbbLoadAuthSubmit").disabled = bbbOwnerCleanupFailed;
+      bbbLoadAuthPending = false;
+    }
+    return;
+  }
   if (!bbbLoadClient || !/^[a-z0-9._-]{3,32}$/.test(username)) {
     $("bbbLoadAuthStatus").textContent = "Enter a valid username and check that sign-in is configured.";
     return;
   }
+  bbbLoadAuthPending = true;
   $("bbbLoadAuthSubmit").disabled = true;
+  $("bbbLoadAuthBack").disabled = true;
+  $("bbbLoadOwnerRecovery").disabled = true;
+  $("homeButton").disabled = true;
   $("bbbLoadAuthStatus").textContent = "Signing in...";
   let hasSession = false;
   let cleanupFailed = false;
@@ -95,6 +121,7 @@ $("bbbLoadAuthForm").addEventListener("submit", async event => {
     if (roleError || !membership || !["admin", "driver"].includes(membership.role)) {
       throw new Error("This account is not linked to a Load Log company.");
     }
+    if ($("bbbLoadAuthScreen").classList.contains("hidden")) throw new Error("Sign-in was canceled.");
     bbbLoadMembership = membership;
     $("bbbLoadAuthForm").reset();
     $("bbbLoadAuthStatus").textContent = "";
@@ -116,6 +143,10 @@ $("bbbLoadAuthForm").addEventListener("submit", async event => {
   } finally {
     $("bbbLoadPassword").value = "";
     $("bbbLoadAuthSubmit").disabled = cleanupFailed;
+    $("bbbLoadAuthBack").disabled = false;
+    $("bbbLoadOwnerRecovery").disabled = false;
+    $("homeButton").disabled = false;
+    bbbLoadAuthPending = false;
   }
 });
 $("bbbLoadSignOut").addEventListener("click", async () => {

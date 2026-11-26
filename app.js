@@ -210,7 +210,6 @@ function showScreen(screenId) {
   if (bbbOwnerCompany) $("bbbCompanyDashboardScreen").classList.remove("hidden");
   document.querySelector(".app-shell").classList.toggle("bbb-management-shell", Boolean(bbbOwnerCompany));
   $("bbbOwnerSignIn").classList.toggle("hidden", !["portalHomeScreen", "companyScreen"].includes(screenId) || bbbOwnerSignedIn);
-  $("bbbCustomerSignIn").classList.toggle("hidden", !["portalHomeScreen", "companyScreen"].includes(screenId) || bbbOwnerSignedIn);
   $("bbbOwnerSignOut").classList.toggle("hidden", !bbbOwnerSignedIn);
   $("fiveStarSignIn").classList.toggle("hidden", screenId !== "fiveStarScreen");
   $("fiveStarAlerts").classList.toggle("hidden", !fiveStarSignedIn ||
@@ -1736,7 +1735,7 @@ async function callFiveStarCrewAuth(body) {
 
 function setBbbOwnerBusy(busy) {
   bbbOwnerBusy = busy;
-  ["homeButton", "bbbOwnerSignOut", "bbbOwnerAuthSubmit", "backFromBbbOwnerAuth", "bbbOwnerForgotPassword", "bbbOwnerResetBack"].forEach(id => $(id).disabled = busy);
+  ["homeButton", "bbbOwnerSignOut", "bbbOwnerAuthSubmit", "backFromBbbOwnerAuth", "bbbOwnerForgotPassword", "bbbOwnerResetBack", "bbbLoadAuthBack", "bbbLoadOwnerRecovery"].forEach(id => $(id).disabled = busy);
   document.querySelectorAll("[data-bbb-company]").forEach(button => button.disabled = busy);
 }
 
@@ -1756,14 +1755,21 @@ async function verifyBbbOwner() {
 }
 
 $("bbbOwnerSignIn").addEventListener("click", () => {
+  $("bbbLoadAuthForm").reset();
+  $("bbbLoadAuthStatus").textContent = "";
+  showScreen("bbbLoadAuthScreen");
+  $("bbbLoadUsername").focus();
+});
+$("bbbLoadOwnerRecovery").addEventListener("click", () => {
+  const identifier = $("bbbLoadUsername").value.trim();
   $("bbbOwnerAuthForm").reset();
+  $("bbbOwnerEmail").value = identifier.includes("@") ? identifier : "";
   $("bbbOwnerAuthError").classList.add("hidden");
   $("bbbOwnerResetStatus").textContent = "";
+  $("bbbLoadPassword").value = "";
   showScreen("bbbOwnerAuthScreen");
   $("bbbOwnerEmail").focus();
 });
-$("portalOpenSignIn").addEventListener("click", () => $("bbbOwnerSignIn").click());
-$("openCompanyWorkspaces").addEventListener("click", () => showScreen("companyScreen"));
 $("portalContactForm").addEventListener("submit", async event => {
   event.preventDefault();
   const status = $("portalContactStatus");
@@ -1937,31 +1943,33 @@ $("backFromBbbOwnerAuth").addEventListener("click", () => {
   $("bbbOwnerPassword").value = "";
   showScreen("portalHomeScreen");
 });
-$("bbbOwnerAuthForm").addEventListener("submit", async event => {
-  event.preventDefault();
-  if (bbbOwnerBusy || bbbOwnerCleanupFailed) return;
+async function signInBbbOwner(email, password, reportError) {
+  if (bbbOwnerBusy || bbbOwnerCleanupFailed) {
+    reportError("Owner sign-in is unavailable. Reload the page before trying again.");
+    return false;
+  }
   const epoch = bbbOwnerAuthEpoch;
   let hasSession = false;
-  $("bbbOwnerAuthError").classList.add("hidden");
+  let signedIn = false;
   setBbbOwnerBusy(true);
   try {
     if (!bbbOwnerClient) throw new Error("BBB owner sign-in is not configured.");
     const { data, error } = await bbbOwnerClient.auth.signInWithPassword({
-      email: $("bbbOwnerEmail").value.trim(), password: $("bbbOwnerPassword").value
+      email, password
     });
     if (error || !data.session) throw new Error("Sign-in failed. Check your email, password, and connection.");
     hasSession = true;
     await verifyBbbOwner();
     if (epoch !== bbbOwnerAuthEpoch) return;
     bbbOwnerSignedIn = true;
+    signedIn = true;
     $("bbbOwnerStatus").textContent = "";
     updateBbbLoadMenu();
     showScreen("bbbLoadMenuScreen");
   } catch (error) {
     console.error("BBB owner sign-in failed.", error);
     if (epoch === bbbOwnerAuthEpoch) {
-      $("bbbOwnerAuthError").textContent = error.message || "BBB owner sign-in failed.";
-      $("bbbOwnerAuthError").classList.remove("hidden");
+      reportError(error.message || "BBB owner sign-in failed.");
     }
   } finally {
     $("bbbOwnerPassword").value = "";
@@ -1976,6 +1984,15 @@ $("bbbOwnerAuthForm").addEventListener("submit", async event => {
     setBbbOwnerBusy(false);
     $("bbbOwnerAuthSubmit").disabled = bbbOwnerCleanupFailed;
   }
+  return signedIn;
+}
+$("bbbOwnerAuthForm").addEventListener("submit", async event => {
+  event.preventDefault();
+  $("bbbOwnerAuthError").classList.add("hidden");
+  await signInBbbOwner($("bbbOwnerEmail").value.trim(), $("bbbOwnerPassword").value, message => {
+    $("bbbOwnerAuthError").textContent = message;
+    $("bbbOwnerAuthError").classList.remove("hidden");
+  });
 });
 document.querySelectorAll("[data-bbb-company]").forEach(button => {
   button.addEventListener("click", async () => {

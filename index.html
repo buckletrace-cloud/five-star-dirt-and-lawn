@@ -5,7 +5,7 @@
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
   <meta name="theme-color" content="#111820">
   <title>BBB Load Log | BBB Logistics</title>
-  <link rel="stylesheet" href="styles.css?v=20261126-logo-crop">
+  <link rel="stylesheet" href="styles.css?v=20261126-unified-sign-in">
 </head>
 <body>
   <header class="topbar">
@@ -14,12 +14,11 @@
         <span class="brand-mark-fallback">BBB</span>
         <img id="portalLogo" src="assets/bbb-load-logo.jpg" alt="">
       </div>
-      <h1 class="brand-title">BBB Load Log</h1>
+      <h1 class="brand-title">BBB Logistics</h1>
     </div>
     <div class="topbar-actions">
       <button id="homeButton" class="button button-quiet" type="button">Home</button>
-      <button id="bbbOwnerSignIn" class="button button-quiet" type="button">Owner Sign In</button>
-      <a id="bbbCustomerSignIn" class="button button-secondary portal-sign-in-link" href="?page=load-sign-in">Customer Sign In</a>
+      <button id="bbbOwnerSignIn" class="button button-quiet" type="button">Sign In</button>
       <button id="bbbOwnerSignOut" class="button button-secondary hidden" type="button">BBB Sign Out</button>
       <button id="bbbLoadSignOut" class="button button-secondary hidden" type="button">Sign Out</button>
       <button id="fiveStarSignIn" class="button five-star-sign-in hidden" type="button">Sign In</button>
@@ -43,6 +42,7 @@
             <h2>Load records made simple</h2>
             <p>Log dump-truck loads, keep records organized, and review or print load history when you need it.</p>
             <a href="#portalContact">Questions about the portal?</a>
+            <a href="?page=workspaces">Visit company workspaces</a>
           </div>
         </details>
         <a href="#portalContact">Contact</a>
@@ -52,39 +52,15 @@
           <p class="eyebrow">BBB LOAD LOGGING</p>
           <h2 id="portalHeroTitle">Every load, clearly accounted for.</h2>
           <p>One place to record dump-truck loads, keep them stored, and quickly view or print your records.</p>
-          <div class="portal-hero-actions">
-            <button id="portalOpenSignIn" class="button button-primary portal-primary-action" type="button">Owner Sign In</button>
-            <a class="button button-secondary portal-sign-in-link" href="?page=load-sign-in">Customer Sign In</a>
-            <button id="openCompanyWorkspaces" class="button button-secondary" type="button">Company Workspaces</button>
-          </div>
         </div>
         <div class="portal-logo-bubble" aria-label="BBB Load Log logo">
           <span class="portal-logo-fallback">BBB<br><small>LOAD LOG</small></span>
           <img id="portalHeroLogo" src="assets/bbb-load-logo.jpg" alt="BBB Load Log dump truck logo">
         </div>
       </section>
-      <div class="portal-feature-grid" aria-label="Portal features">
-        <article class="portal-feature">
-          <span class="portal-feature-number" aria-hidden="true">01</span>
-          <h3>Log each load</h3>
-          <p>Keep the details of each dump-truck load together in one place.</p>
-        </article>
-        <article class="portal-feature">
-          <span class="portal-feature-number" aria-hidden="true">02</span>
-          <h3>Review records</h3>
-          <p>Find and review stored load records when your team needs them.</p>
-        </article>
-        <article class="portal-feature">
-          <span class="portal-feature-number" aria-hidden="true">03</span>
-          <h3>Print when needed</h3>
-          <p>Open your load history and print a clear copy for your records.</p>
-        </article>
-      </div>
       <section id="portalContact" class="portal-contact panel">
         <div>
-          <p class="eyebrow">CONTACT BBB LOGISTICS</p>
           <h2>How can we help?</h2>
-          <p class="helper">Send a question or request portal access. Submissions go to the BBB Admin Inbox, separate from load records.</p>
         </div>
         <form id="portalContactForm" class="portal-contact-form">
           <div class="two-column">
@@ -137,12 +113,13 @@
       </form>
     </section>
 
-    <section id="bbbLoadAuthScreen" class="screen hidden">
-      <div class="intro"><h2>Load Log Sign In</h2><p>Sign in using the username and password provided by your administrator. You can bookmark this page.</p></div>
+    <section id="bbbLoadAuthScreen" class="screen bbb-load-surface hidden">
+      <div class="intro"><h2>Load Log Sign In</h2><p>Owners use their email; company staff use their username.</p></div>
       <form id="bbbLoadAuthForm" class="panel auth-panel">
-        <label for="bbbLoadUsername">Username</label><input id="bbbLoadUsername" autocomplete="username" maxlength="32" required>
+        <label for="bbbLoadUsername">Email or username</label><input id="bbbLoadUsername" autocomplete="username" maxlength="254" required>
         <label for="bbbLoadPassword">Password</label><input id="bbbLoadPassword" type="password" autocomplete="current-password" maxlength="128" required>
         <p id="bbbLoadAuthStatus" class="helper" role="status" aria-live="polite"></p>
+        <button id="bbbLoadOwnerRecovery" class="button button-secondary" type="button">Forgot owner password?</button>
         <div class="auth-actions">
           <button id="bbbLoadAuthBack" class="button button-secondary" type="button">Back</button>
           <button id="bbbLoadAuthSubmit" class="button button-primary" type="submit">Sign In</button>
@@ -166,7 +143,7 @@
       </form>
     </section>
 
-    <section id="bbbLoadMenuScreen" class="screen hidden">
+    <section id="bbbLoadMenuScreen" class="screen bbb-load-surface hidden">
       <div class="section-heading">
         <div><div class="eyebrow">BBB LOAD LOG</div><h2>Load Log</h2></div>
         <button id="openBbbAdmin" class="button button-secondary" type="button">BBB Admin</button>
@@ -178,7 +155,7 @@
       </div>
     </section>
 
-    <section id="bbbLoadEntryScreen" class="screen hidden">
+    <section id="bbbLoadEntryScreen" class="screen bbb-load-surface hidden">
       <div class="section-heading">
         <div><div class="eyebrow">BBB LOAD LOG</div><h2>Log Load</h2></div>
         <button class="button button-secondary" type="button" data-bbb-load-back>Back</button>
@@ -202,7 +179,7 @@
       </form>
     </section>
 
-    <section id="bbbLoadHistoryScreen" class="screen hidden">
+    <section id="bbbLoadHistoryScreen" class="screen bbb-load-surface hidden">
       <div class="section-heading">
         <div><div class="eyebrow">BBB LOAD LOG</div><h2>Load History</h2></div>
         <button class="button button-secondary" type="button" data-bbb-load-back>Back</button>
@@ -217,7 +194,7 @@
       <div id="bbbHistoryPrint" class="hidden"></div>
     </section>
 
-    <section id="bbbLoadCompaniesScreen" class="screen hidden">
+    <section id="bbbLoadCompaniesScreen" class="screen bbb-load-surface hidden">
       <div class="section-heading">
         <div><div class="eyebrow">BBB LOAD LOG</div><h2>Companies</h2></div>
         <button class="button button-secondary" type="button" data-bbb-load-back>Back</button>
@@ -246,7 +223,7 @@
       </form>
     </section>
 
-    <section id="bbbLoadCompanyViewScreen" class="screen hidden">
+    <section id="bbbLoadCompanyViewScreen" class="screen bbb-load-surface hidden">
       <div class="section-heading">
         <div><div class="eyebrow">BBB LOAD LOG COMPANY</div><h2 id="bbbLoadCompanyViewTitle"></h2></div>
         <button id="bbbLoadBackToCompanies" class="button button-secondary" type="button">Back to Companies</button>
@@ -1209,9 +1186,9 @@
   <script src="five-star-config.js"></script>
   <script src="dirtworks-config.js"></script>
   <script src="https://cdn.jsdelivr.net/npm/qrcode-generator@1.4.4/qrcode.js"></script>
-  <script src="app.js?v=20261126-load-workflow"></script>
+  <script src="app.js?v=20261126-unified-sign-in"></script>
   <script src="owner-dashboard.js?v=20261126-load-workflow"></script>
-  <script src="bbb-load-portal.js?v=20261126-workflow"></script>
+  <script src="bbb-load-portal.js?v=20261126-unified-sign-in"></script>
   <script src="bbb-load-records.js?v=20261126-workflow"></script>
 </body>
 </html>
