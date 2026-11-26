@@ -347,6 +347,7 @@
     input.type = type; input.name = name; input.required = required; return input;
   };
   // Date, PID, driver, truck, pickup, drop-off, material; the same grid is used on screen and in print.
+  const timeOnly = value => String(value ?? "").replace(/^.*[T ](\d{2}:\d{2}).*$/, "$1");
   function loadGrid(parent, rows) {
     const scroll = element("div", null, parent), table = element("table", null, scroll);
     scroll.className = "ground-load-scroll"; table.className = "ground-load-grid";
@@ -355,7 +356,7 @@
     const body = element("tbody", null, table);
     rows.forEach(row => {
       const line = element("tr", null, body);
-      [row.load_date, row.pid, row.driver_name, row.truck, row.pickup_local, row.dropoff_local, row.material]
+      [row.load_date, row.pid, row.driver_name, row.truck, timeOnly(row.pickup_local), timeOnly(row.dropoff_local), row.material]
         .forEach(value => element("td", value === null || value === undefined ? "" : String(value), line));
     });
     return table;
