@@ -3532,7 +3532,9 @@ $("fiveStarAddLoadForm").addEventListener("submit", async event => {
       showToast(error.message);
       return;
     }
-    const message = ["PGRST202", "42883", "42P01"].includes(error.code)
+    const message = error.code === "P0002" && error.message === "Load unavailable. Ask a manager before retrying."
+      ? "This load is unavailable. Ask a manager to check it before retrying or starting another load."
+      : ["PGRST202", "42883", "42P01"].includes(error.code)
       ? "Load saving needs database setup. Run supabase\\five_star_fleet.sql in the Five Star project, then retry."
       : "Could not confirm the save. Retry this load, or check the Load Log before starting another load.";
     if (!$("fiveStarAddLoadScreen").classList.contains("hidden")) {

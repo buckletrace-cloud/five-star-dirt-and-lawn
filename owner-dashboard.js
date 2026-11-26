@@ -5,6 +5,8 @@ let bbbDashboardRows = new Map();
 let bbbDashboardBusy = false;
 let bbbLoadEditing = null;
 let bbbLoadSaveBusy = false;
+let fiveStarLoadArchiveEnabled = false;
+let fiveStarLoadArchivedView = false;
 const bbbEditorAnchors = new Map();
 const bbbEditorForms = ["fiveStarCrewForm", "lawnPropertyForm", "lawnWorkForm", "fiveStarResourceForm",
   "dirtworksPropertyForm", "dirtworksCrewForm", "dirtworksTruckForm", "dirtworksItemForm", "dirtworksMaterialForm"];
@@ -32,6 +34,8 @@ function restoreBbbDashboardEditors() {
   bbbOwnerCompany = "";
   bbbDashboardPanel = "";
   bbbDashboardRows.clear();
+  fiveStarLoadArchiveEnabled = false;
+  fiveStarLoadArchivedView = false;
   $("bbbCompanyPanels").replaceChildren();
 }
 
@@ -76,10 +80,11 @@ async function bbbDashboardQuery(client, table, columns = "*", order = "id") {
   }
 }
 
-async function bbbDashboardLoads(client) {
+async function bbbDashboardLoads(client, archived = false) {
   const rows = [];
   for (let offset = 0; ; offset += 1000) {
-    const { data, error } = await client.rpc("bbb_owner_load_records").range(offset, offset + 999);
+    const { data, error } = await client.rpc(archived ? "five_star_archived_loads" : "bbb_owner_load_records")
+      .range(offset, offset + 999);
     if (error) throw error;
     if (!Array.isArray(data)) throw new Error("The load list was not returned.");
     rows.push(...data);
@@ -142,6 +147,8 @@ function bbbCompanyPanelDefinitions(company) {
 
 async function openBbbCompanyDashboard(company) {
   bbbOwnerCompany = company;
+  fiveStarLoadArchiveEnabled = false;
+  fiveStarLoadArchivedView = false;
   bbbDashboardPanel = "";
   bbbDashboardPanels = bbbCompanyPanelDefinitions(company);
   $("bbbCompanyDashboardTitle").textContent = company === "five-star" ? "Five Star Management" : "Dirtworks Management";
@@ -150,6 +157,7 @@ async function openBbbCompanyDashboard(company) {
       ${panel.add ? `<button class="button button-primary" type="button" data-bbb-action="add" data-bbb-panel="${panel.key}" disabled>Add</button>` : ""}
       ${!panel.unavailable ? `<button class="button button-secondary" type="button" data-bbb-action="manage" data-bbb-panel="${panel.key}" disabled>${panel.view ? "View" : "Edit"}</button>` : ""}
       ${panel.summary ? `<button class="button button-secondary" type="button" data-bbb-action="summary" data-bbb-panel="${panel.key}">Summary / QR</button>` : ""}
+      ${company === "five-star" && panel.key === "loads" ? `<button id="fiveStarLoadArchiveToggle" class="button button-secondary hidden" type="button" data-bbb-action="load-archive-toggle" data-bbb-panel="loads">Show Archived</button>` : ""}
       <button id="bbb-close-${panel.key}" class="button button-secondary hidden" type="button" data-bbb-action="close" data-bbb-panel="${panel.key}">Close Editor</button>
     </div></div>
     ${panel.note ? `<p class="helper bbb-panel-note">${escapeHtml(panel.note)}</p>` : ""}
@@ -174,12 +182,32 @@ async function refreshBbbCompanyPanels() {
   };
   const propsTable = company === "five-star" ? "five_star_lawn_properties" : "dirtworks_properties";
   const crewTable = company === "five-star" ? "five_star_crew" : "dirtworks_crew";
+  if (company === "five-star") {
+    fiveStarLoadArchiveEnabled = false;
+    $("fiveStarLoadArchiveToggle").classList.add("hidden");
+  }
   await Promise.all(bbbDashboardPanels.filter(panel => !panel.unavailable).map(async panel => {
     $(`bbb-status-${panel.key}`).textContent = "Loading...";
     document.querySelectorAll(`[data-bbb-panel="${panel.key}"][data-bbb-action="add"], [data-bbb-panel="${panel.key}"][data-bbb-action="manage"]`)
       .forEach(button => button.disabled = true);
     try {
-      let rows = panel.key === "loads" ? await bbbDashboardLoads(client) : await source(panel.table, panel.order);
+      let archiveStatus = "";
+      if (panel.key === "loads" && company === "five-star") {
+        if (window.FIVE_STAR_LOAD_ARCHIVE_CONFIG?.enabled === true) {
+          try {
+            const { data, error } = await client.rpc("five_star_history_archive_owner");
+            if (error) throw error;
+            if (!current()) return;
+            fiveStarLoadArchiveEnabled = data === true;
+          } catch (error) {
+            console.error("Could not check Five Star load archive access.", error);
+            if (!current()) return;
+            archiveStatus = " Archive access is unavailable; check access and setup.";
+          }
+        }
+        if (!fiveStarLoadArchiveEnabled) fiveStarLoadArchivedView = false;
+      }
+      let rows = panel.key === "loads" ? await bbbDashboardLoads(client, company === "five-star" && fiveStarLoadArchivedView) : await source(panel.table, panel.order);
       if (panel.key === "loads") {
         const crew = await source(crewTable);
         const names = new Map(crew.map(member => [member.id, `${member.first_name} ${member.last_name}`]));
@@ -200,12 +228,17 @@ async function refreshBbbCompanyPanels() {
       }
       if (!current()) return;
       bbbDashboardRows.set(panel.key, rows);
+      if (panel.key === "loads" && company === "five-star") {
+        $("fiveStarLoadArchiveToggle").classList.toggle("hidden", !fiveStarLoadArchiveEnabled);
+        $("fiveStarLoadArchiveToggle").textContent = fiveStarLoadArchivedView ? "Show Active" : "Show Archived";
+      }
       $(`bbb-summary-${panel.key}`).innerHTML = rows.length ? `<table class="report-table"><thead><tr>
         ${panel.columns.map(([label]) => `<th scope="col">${escapeHtml(label)}</th>`).join("")}<th scope="col">Actions</th></tr></thead><tbody>
         ${rows.map((row, index) => `<tr>${panel.columns.map(([, field]) => `<td>${escapeHtml((typeof field === "function" ? field(row) : row[field]) ?? "Not set")}</td>`).join("")}
-          <td><button class="button button-secondary" type="button" data-bbb-action="row" data-bbb-panel="${panel.key}" data-bbb-row="${index}">${panel.view ? "View" : "Edit"}</button></td></tr>`).join("")}</tbody></table>`
+          <td>${panel.key === "loads" && company === "five-star" && fiveStarLoadArchivedView ? "" : `<button class="button button-secondary" type="button" data-bbb-action="row" data-bbb-panel="${panel.key}" data-bbb-row="${index}">${panel.view ? "View" : "Edit"}</button>`}
+          ${panel.key === "loads" && company === "five-star" && fiveStarLoadArchiveEnabled ? `<button class="button button-secondary" type="button" data-bbb-action="load-archive" data-bbb-panel="loads" data-bbb-row="${index}">${fiveStarLoadArchivedView ? "Restore" : "Archive"}</button>` : ""}</td></tr>`).join("")}</tbody></table>`
         : '<p class="helper">No records yet.</p>';
-      $(`bbb-status-${panel.key}`).textContent = `${rows.length} record${rows.length === 1 ? "" : "s"}.`;
+      $(`bbb-status-${panel.key}`).textContent = `${rows.length} ${panel.key === "loads" && company === "five-star" && fiveStarLoadArchivedView ? "archived " : ""}record${rows.length === 1 ? "" : "s"}.${archiveStatus}`;
       document.querySelectorAll(`[data-bbb-panel="${panel.key}"][data-bbb-action="add"], [data-bbb-panel="${panel.key}"][data-bbb-action="manage"]`)
         .forEach(button => button.disabled = false);
     } catch (error) {
@@ -435,6 +468,40 @@ $("bbbCompanyPanels").addEventListener("click", async event => {
   const button = event.target.closest("[data-bbb-action]");
   if (!button || bbbDashboardBusy || !bbbOwnerCompany) return;
   const panelKey = button.dataset.bbbPanel;
+  if (button.dataset.bbbAction === "load-archive-toggle") {
+    if (bbbOwnerCompany !== "five-star" || !fiveStarLoadArchiveEnabled || !canLeaveBbbDashboardEditor()) return;
+    fiveStarLoadArchivedView = !fiveStarLoadArchivedView;
+    bbbDashboardPanel = "";
+    showScreen("bbbCompanyDashboardScreen");
+    await refreshBbbCompanyPanels();
+    return;
+  }
+  if (button.dataset.bbbAction === "load-archive") {
+    if (bbbOwnerCompany !== "five-star" || !fiveStarLoadArchiveEnabled || !canLeaveBbbDashboardEditor()) return;
+    const row = bbbDashboardRows.get("loads")?.[Number(button.dataset.bbbRow)];
+    if (!row?.id || !row.edit_version) return showToast("Refresh the load list before continuing.");
+    const archived = !fiveStarLoadArchivedView;
+    if (!window.confirm(`${archived ? "Archive" : "Restore"} this load?`)) return;
+    bbbDashboardBusy = true;
+    button.disabled = true;
+    try {
+      const { error } = await fiveStarClient.rpc("five_star_set_load_archived", {
+        p_id: row.id, p_version: row.edit_version, p_archived: archived
+      });
+      if (error) throw error;
+      if (bbbOwnerCompany === "five-star" && bbbOwnerSignedIn) {
+        await refreshBbbCompanyPanels();
+        showToast(archived ? "Load archived." : "Load restored.");
+      }
+    } catch (error) {
+      console.error("Could not change Five Star load archive status.", error);
+      showToast("Could not confirm the archive change. Refresh All before retrying.");
+      button.disabled = false;
+    } finally {
+      bbbDashboardBusy = false;
+    }
+    return;
+  }
   if (button.dataset.bbbAction === "close") {
     if (!canLeaveBbbDashboardEditor()) return;
     bbbDashboardPanel = "";
