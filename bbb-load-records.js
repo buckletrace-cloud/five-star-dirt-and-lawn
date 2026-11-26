@@ -4,6 +4,8 @@ let bbbEntryRequestId = "";
 let bbbEntryPending = "";
 let bbbHistoryRows = [];
 let bbbHistoryCompanyName = "";
+let bbbHistoryArchiveBusy = false;
+let bbbHistoryArchiveAuthorized = false;
 
 function bbbOptions(rows, label) {
   return `<option value="">${escapeHtml(label)}</option>` + rows.map(row =>
@@ -14,6 +16,10 @@ async function bbbLoadFetchRows(client, table, columns, filters = {}) {
   const rows = [];
   for (let offset = 0; ; offset += 500) {
     let query = client.from(table).select(columns);
+    if (table === "bbb_load_records") {
+      query = bbbHistoryArchiveAuthorized && $("bbbHistoryArchiveMode").value === "archived"
+        ? query.not("archived_at", "is", null) : query.is("archived_at", null);
+    }
     for (const [key, value] of Object.entries(filters)) query = query.eq(key, value);
     const { data, error } = await query.order("id").range(offset, offset + 499);
     if (error) throw error;
@@ -138,10 +144,21 @@ async function bbbHistoryOpen() {
   $("bbbHistoryList").replaceChildren();
   $("bbbHistoryDate").value = todayLocal();
   $("bbbHistoryCompany").disabled = false;
+  $("bbbHistoryArchiveMode").value = "active";
+  bbbHistoryArchiveAuthorized = false;
+  $("bbbHistoryArchiveFilter").classList.add("hidden");
   $("bbbHistoryStatus").textContent = "Loading companies...";
   showScreen("bbbLoadHistoryScreen");
   const sequence = ++bbbHistorySequence;
   try {
+    if (bbbOwnerSignedIn) {
+      const { data: authorized, error } = await client.rpc("bbb_load_is_archive_owner");
+      if (error) throw error;
+      if (typeof authorized !== "boolean") throw new Error("Archive permissions were not returned.");
+      if (sequence !== bbbHistorySequence || client !== bbbLoadActiveClient()) return;
+      bbbHistoryArchiveAuthorized = authorized;
+      $("bbbHistoryArchiveFilter").classList.toggle("hidden", !authorized);
+    }
     const companies = await bbbLoadFetchRows(client, "bbb_load_companies", "id,name");
     if (sequence !== bbbHistorySequence || client !== bbbLoadActiveClient()) return;
     $("bbbHistoryCompany").innerHTML = bbbOptions(companies, "Choose company");
@@ -159,13 +176,15 @@ async function bbbHistoryOpen() {
 }
 
 function bbbHistoryTable(rows, showDestinations = false) {
+  const canArchive = showDestinations && bbbOwnerSignedIn && bbbHistoryArchiveAuthorized;
+  const archived = $("bbbHistoryArchiveMode").value === "archived";
   return `<div class="lawn-table-wrap"><table class="report-table bbb-history-table">
-    <thead><tr><th>Load #</th><th>Date</th><th>Driver</th><th>Truck #</th>${showDestinations ? "<th>Pickup destination</th>" : ""}<th>Picked up</th>${showDestinations ? "<th>Drop-off destination</th>" : ""}<th>Dropped off</th><th>Material hauled</th></tr></thead>
+    <thead><tr><th>Load #</th><th>Date</th><th>Driver</th><th>Truck #</th>${showDestinations ? "<th>Pickup destination</th>" : ""}<th>Picked up</th>${showDestinations ? "<th>Drop-off destination</th>" : ""}<th>Dropped off</th><th>Material hauled</th>${canArchive ? "<th>Action</th>" : ""}</tr></thead>
     <tbody>${rows.map(row => `<tr><td>${escapeHtml(row.load_number)}</td><td>${escapeHtml(formatDisplayDate(row.load_date))}</td>
       <td>${escapeHtml(row.driver_name)}</td><td>${escapeHtml(row.truck_number || "Not recorded")}</td>
       ${showDestinations ? `<td>${escapeHtml(row.pickup_destination)}</td>` : ""}<td>${escapeHtml(row.pickup_time.slice(0, 5))}</td>
       ${showDestinations ? `<td>${escapeHtml(row.dropoff_destination)}</td>` : ""}<td>${escapeHtml(row.dropoff_time.slice(0, 5))}</td>
-      <td>${escapeHtml(row.material)}</td></tr>`).join("")}</tbody></table></div>`;
+      <td>${escapeHtml(row.material)}</td>${canArchive ? `<td><button class="button button-secondary" type="button" data-bbb-history-archive="${escapeHtml(row.id)}">${archived ? "Restore" : "Archive"}</button></td>` : ""}</tr>`).join("")}</tbody></table></div>`;
 }
 
 function bbbHistoryGroups(rows) {
@@ -227,15 +246,43 @@ async function bbbHistoryRefresh() {
 
 $("openBbbLoadHistory").addEventListener("click", bbbHistoryOpen);
 $("bbbHistoryRefresh").addEventListener("click", bbbHistoryRefresh);
-for (const id of ["bbbHistoryCompany", "bbbHistoryDate"]) $(id).addEventListener("change", () => {
+for (const id of ["bbbHistoryCompany", "bbbHistoryDate", "bbbHistoryArchiveMode"]) $(id).addEventListener("change", () => {
   bbbHistorySequence++;
   bbbHistoryRows = [];
   $("bbbHistoryList").replaceChildren();
   $("bbbHistoryRefresh").disabled = false;
   $("bbbHistoryStatus").textContent = "Select View Loads to refresh.";
 });
-$("bbbHistoryList").addEventListener("click", event => {
+$("bbbHistoryList").addEventListener("click", async event => {
   if (!(event.target instanceof Element)) return;
+  const archiveButton = event.target.closest("[data-bbb-history-archive]");
+  if (archiveButton) {
+    if (!bbbOwnerSignedIn || !bbbOwnerClient || !bbbHistoryArchiveAuthorized || bbbHistoryArchiveBusy) return;
+    const archived = $("bbbHistoryArchiveMode").value === "archived";
+    if (!window.confirm(archived ? "Restore this load to current history?" : "Move this load to the owner-only archive?")) return;
+    const client = bbbOwnerClient;
+    const sequence = bbbHistorySequence;
+    bbbHistoryArchiveBusy = true;
+    archiveButton.disabled = true;
+    try {
+      const { error } = await client.rpc("bbb_load_set_history_archived", {
+        p_load_id: archiveButton.dataset.bbbHistoryArchive, p_archived: !archived
+      });
+      if (error) throw error;
+      if (bbbOwnerSignedIn && sequence === bbbHistorySequence && !$("bbbLoadHistoryScreen").classList.contains("hidden")) {
+        await bbbHistoryRefresh();
+      }
+    } catch (error) {
+      console.error("Could not update load archive.", error);
+      if (bbbOwnerSignedIn && sequence === bbbHistorySequence && !$("bbbLoadHistoryScreen").classList.contains("hidden")) {
+        $("bbbHistoryStatus").textContent = "Could not update the archive. Check the connection and try again.";
+        archiveButton.disabled = false;
+      }
+    } finally {
+      bbbHistoryArchiveBusy = false;
+    }
+    return;
+  }
   const button = event.target.closest("[data-bbb-print-driver]");
   if (!button) return;
   const driver = bbbHistoryGroups(bbbHistoryRows).get(button.dataset.bbbPrintDriver);
