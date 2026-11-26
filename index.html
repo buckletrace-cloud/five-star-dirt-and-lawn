@@ -4,18 +4,24 @@
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
   <meta name="theme-color" content="#111820">
-  <title>BBB Logistics</title>
-  <link rel="stylesheet" href="styles.css?v=20261124-company-management">
+  <title>BBB Load Log | BBB Logistics</title>
+  <link rel="stylesheet" href="styles.css?v=20261126-load-workflow">
 </head>
 <body>
   <header class="topbar">
-    <div>
-      <h1 class="brand-title">BBB Logistics</h1>
+    <div class="brand-lockup">
+      <div class="brand-mark" aria-hidden="true">
+        <span class="brand-mark-fallback">BBB</span>
+        <img id="portalLogo" src="assets/bbb-load-logo.jpg" alt="">
+      </div>
+      <h1 class="brand-title">BBB Load Log</h1>
     </div>
     <div class="topbar-actions">
       <button id="homeButton" class="button button-quiet" type="button">Home</button>
-      <button id="bbbOwnerSignIn" class="button button-quiet" type="button">Sign In</button>
+      <button id="bbbOwnerSignIn" class="button button-quiet" type="button">Owner Sign In</button>
+      <a id="bbbCustomerSignIn" class="button button-secondary portal-sign-in-link" href="?page=load-sign-in">Customer Sign In</a>
       <button id="bbbOwnerSignOut" class="button button-secondary hidden" type="button">BBB Sign Out</button>
+      <button id="bbbLoadSignOut" class="button button-secondary hidden" type="button">Sign Out</button>
       <button id="fiveStarSignIn" class="button five-star-sign-in hidden" type="button">Sign In</button>
     </div>
   </header>
@@ -29,10 +35,76 @@
       </nav>
       <p id="fiveStarAlertsStatus" class="five-star-alert-status" role="status" aria-live="polite"></p>
     </div>
+    <section id="portalHomeScreen" class="screen">
+      <nav class="portal-navigation" aria-label="Main navigation">
+        <details class="portal-what-we-do">
+          <summary>What We Do</summary>
+          <div class="portal-dropdown">
+            <h2>Load records made simple</h2>
+            <p>Log dump-truck loads, keep records organized, and review or print load history when you need it.</p>
+            <a href="#portalContact">Questions about the portal?</a>
+          </div>
+        </details>
+        <a href="#portalContact">Contact</a>
+      </nav>
+      <section class="portal-hero" aria-labelledby="portalHeroTitle">
+        <div class="portal-hero-copy">
+          <p class="eyebrow">BBB LOAD LOGGING</p>
+          <h2 id="portalHeroTitle">Every load, clearly accounted for.</h2>
+          <p>One place to record dump-truck loads, keep them stored, and quickly view or print your records.</p>
+          <div class="portal-hero-actions">
+            <button id="portalOpenSignIn" class="button button-primary portal-primary-action" type="button">Owner Sign In</button>
+            <a class="button button-secondary portal-sign-in-link" href="?page=load-sign-in">Customer Sign In</a>
+            <button id="openCompanyWorkspaces" class="button button-secondary" type="button">Company Workspaces</button>
+          </div>
+        </div>
+        <div class="portal-logo-bubble" aria-label="BBB Load Log logo">
+          <span class="portal-logo-fallback">BBB<br><small>LOAD LOG</small></span>
+          <img id="portalHeroLogo" src="assets/bbb-load-logo.jpg" alt="BBB Load Log dump truck logo">
+        </div>
+      </section>
+      <div class="portal-feature-grid" aria-label="Portal features">
+        <article class="portal-feature">
+          <span class="portal-feature-number" aria-hidden="true">01</span>
+          <h3>Log each load</h3>
+          <p>Keep the details of each dump-truck load together in one place.</p>
+        </article>
+        <article class="portal-feature">
+          <span class="portal-feature-number" aria-hidden="true">02</span>
+          <h3>Review records</h3>
+          <p>Find and review stored load records when your team needs them.</p>
+        </article>
+        <article class="portal-feature">
+          <span class="portal-feature-number" aria-hidden="true">03</span>
+          <h3>Print when needed</h3>
+          <p>Open your load history and print a clear copy for your records.</p>
+        </article>
+      </div>
+      <section id="portalContact" class="portal-contact panel">
+        <div>
+          <p class="eyebrow">CONTACT BBB LOGISTICS</p>
+          <h2>How can we help?</h2>
+          <p class="helper">Send a question or request portal access. Submissions go to the BBB Admin Inbox, separate from load records.</p>
+        </div>
+        <form id="portalContactForm" class="portal-contact-form">
+          <div class="two-column">
+            <div><label for="portalContactName">Name</label><input id="portalContactName" maxlength="200" autocomplete="name" required></div>
+            <div><label for="portalContactEmail">Email</label><input id="portalContactEmail" type="email" maxlength="254" autocomplete="email" required></div>
+          </div>
+          <label for="portalContactPhone">Phone (optional)</label>
+          <input id="portalContactPhone" type="tel" maxlength="100" autocomplete="tel">
+          <label for="portalContactBody">Message</label>
+          <textarea id="portalContactBody" rows="4" maxlength="4000" required></textarea>
+          <p id="portalContactStatus" class="helper" role="status" aria-live="polite"></p>
+          <button id="portalContactSubmit" class="button button-primary portal-contact-submit" type="submit">Send Message</button>
+        </form>
+      </section>
+    </section>
+
     <section id="companyScreen" class="screen">
       <div class="intro">
-        <h2>Welcome to BBB Logistics</h2>
-        <p>Choose your company to continue.</p>
+        <h2>Company Workspaces</h2>
+        <p>Choose a workspace to continue.</p>
       </div>
       <div class="company-grid">
         <button class="company-bubble company-five-star" type="button" data-company="Five Star Lawn Care" aria-label="Five Star Lawn Care">
@@ -65,6 +137,19 @@
       </form>
     </section>
 
+    <section id="bbbLoadAuthScreen" class="screen hidden">
+      <div class="intro"><h2>Load Log Sign In</h2><p>Sign in using the username and password provided by your administrator. You can bookmark this page.</p></div>
+      <form id="bbbLoadAuthForm" class="panel auth-panel">
+        <label for="bbbLoadUsername">Username</label><input id="bbbLoadUsername" autocomplete="username" maxlength="32" required>
+        <label for="bbbLoadPassword">Password</label><input id="bbbLoadPassword" type="password" autocomplete="current-password" maxlength="128" required>
+        <p id="bbbLoadAuthStatus" class="helper" role="status" aria-live="polite"></p>
+        <div class="auth-actions">
+          <button id="bbbLoadAuthBack" class="button button-secondary" type="button">Back</button>
+          <button id="bbbLoadAuthSubmit" class="button button-primary" type="submit">Sign In</button>
+        </div>
+      </form>
+    </section>
+
     <section id="bbbOwnerResetScreen" class="screen hidden">
       <div class="intro"><h2>Reset BBB Owner Password</h2><p>Choose a new password for your main BBB Sign In. Keep it private.</p></div>
       <form id="bbbOwnerResetForm" class="panel auth-panel">
@@ -81,8 +166,132 @@
       </form>
     </section>
 
+    <section id="bbbLoadMenuScreen" class="screen hidden">
+      <div class="section-heading">
+        <div><div class="eyebrow">BBB LOAD LOG</div><h2>Load Log</h2></div>
+        <button id="openBbbAdmin" class="button button-secondary" type="button">BBB Admin</button>
+      </div>
+      <div class="home-role-grid bbb-load-menu">
+        <button id="openBbbLogLoad" class="home-role-button company-role-bubble dirtworks-load-history" type="button">Log Load</button>
+        <button id="openBbbLoadCompanies" class="home-role-button company-role-bubble dirtworks-crew-management" type="button">Companies</button>
+        <button id="openBbbLoadHistory" class="home-role-button company-role-bubble dirtworks-equipment bbb-load-centered" type="button">Load History</button>
+      </div>
+    </section>
+
+    <section id="bbbLoadEntryScreen" class="screen hidden">
+      <div class="section-heading">
+        <div><div class="eyebrow">BBB LOAD LOG</div><h2>Log Load</h2></div>
+        <button class="button button-secondary" type="button" data-bbb-load-back>Back</button>
+      </div>
+      <form id="bbbLoadEntryForm" class="panel">
+        <label for="bbbEntryCompany">Company</label><select id="bbbEntryCompany" required><option value="">Choose company</option></select>
+        <label for="bbbEntryDriver">Driver</label><select id="bbbEntryDriver" required><option value="">Choose driver</option></select>
+        <label for="bbbEntryDate">Load date</label>
+        <div class="stamp-row"><input id="bbbEntryDate" type="date" required><button id="bbbEntryToday" class="button button-secondary" type="button">Today</button></div>
+        <label for="bbbEntryPid">PID (up to 10 characters)</label><input id="bbbEntryPid" maxlength="10" required>
+        <label for="bbbEntryPickup">Pickup destination</label><input id="bbbEntryPickup" maxlength="500" required>
+        <label for="bbbEntryPickupTime">Pickup time</label>
+        <div class="stamp-row"><input id="bbbEntryPickupTime" type="time" required><button id="bbbEntryStampPickup" class="button button-secondary" type="button">Set to Now</button></div>
+        <label for="bbbEntryDropoff">Drop-off destination</label><input id="bbbEntryDropoff" maxlength="500" required>
+        <label for="bbbEntryDropoffTime">Drop-off time</label>
+        <div class="stamp-row"><input id="bbbEntryDropoffTime" type="time" required><button id="bbbEntryStampDropoff" class="button button-secondary" type="button">Set to Now</button></div>
+        <label for="bbbEntryMaterial">Material hauled</label><input id="bbbEntryMaterial" maxlength="200" required>
+        <p class="helper">The load number is assigned automatically for this driver and date.</p>
+        <p id="bbbEntryStatus" class="helper" role="status" aria-live="polite"></p>
+        <button id="bbbEntrySave" class="button button-primary" type="submit" disabled>Submit Load</button>
+      </form>
+    </section>
+
+    <section id="bbbLoadHistoryScreen" class="screen hidden">
+      <div class="section-heading">
+        <div><div class="eyebrow">BBB LOAD LOG</div><h2>Load History</h2></div>
+        <button class="button button-secondary" type="button" data-bbb-load-back>Back</button>
+      </div>
+      <div class="panel">
+        <label for="bbbHistoryCompany">Company</label><select id="bbbHistoryCompany" required><option value="">Choose company</option></select>
+        <label for="bbbHistoryDate">Load date</label><input id="bbbHistoryDate" type="date" required>
+        <div class="crew-edit-actions"><button id="bbbHistoryRefresh" class="button button-secondary" type="button">View Loads</button></div>
+        <p id="bbbHistoryStatus" class="helper" role="status" aria-live="polite"></p>
+      </div>
+      <div id="bbbHistoryList"></div>
+      <div id="bbbHistoryPrint" class="hidden"></div>
+    </section>
+
+    <section id="bbbLoadCompaniesScreen" class="screen hidden">
+      <div class="section-heading">
+        <div><div class="eyebrow">BBB LOAD LOG</div><h2>Companies</h2></div>
+        <button class="button button-secondary" type="button" data-bbb-load-back>Back</button>
+      </div>
+      <div class="crew-edit-actions">
+        <button id="bbbLoadAddCompany" class="button button-primary bbb-load-action" type="button">Add Company</button>
+        <button id="bbbLoadRefreshCompanies" class="button button-secondary" type="button">Refresh</button>
+      </div>
+      <p id="bbbLoadCompaniesStatus" class="helper" role="status" aria-live="polite"></p>
+      <div id="bbbLoadCompaniesList" class="bbb-load-company-grid"></div>
+      <form id="bbbLoadCompanyForm" class="panel hidden">
+        <h3 id="bbbLoadCompanyFormTitle">Add Company</h3>
+        <label for="bbbLoadCompanyName">Company name</label><input id="bbbLoadCompanyName" maxlength="200" required>
+        <label for="bbbLoadCompanyContact">Contact person</label><input id="bbbLoadCompanyContact" maxlength="200">
+        <div class="two-column">
+          <div><label for="bbbLoadCompanyPhone">Phone</label><input id="bbbLoadCompanyPhone" type="tel" maxlength="100"></div>
+          <div><label for="bbbLoadCompanyEmail">Email</label><input id="bbbLoadCompanyEmail" type="email" maxlength="254"></div>
+        </div>
+        <label for="bbbLoadCompanyAddress">Address</label><textarea id="bbbLoadCompanyAddress" rows="2" maxlength="500"></textarea>
+        <label for="bbbLoadCompanyNotes">Notes</label><textarea id="bbbLoadCompanyNotes" rows="4" maxlength="4000"></textarea>
+        <p id="bbbLoadCompanyFormStatus" class="helper" role="status" aria-live="polite"></p>
+        <div class="crew-edit-actions">
+          <button id="bbbLoadSaveCompany" class="button button-primary bbb-load-action" type="submit">Save Company</button>
+          <button id="bbbLoadCancelCompany" class="button button-secondary" type="button">Cancel</button>
+        </div>
+      </form>
+    </section>
+
+    <section id="bbbLoadCompanyViewScreen" class="screen hidden">
+      <div class="section-heading">
+        <div><div class="eyebrow">BBB LOAD LOG COMPANY</div><h2 id="bbbLoadCompanyViewTitle"></h2></div>
+        <button id="bbbLoadBackToCompanies" class="button button-secondary" type="button">Back to Companies</button>
+      </div>
+      <div id="bbbLoadCompanyDetails" class="panel"></div>
+      <div id="bbbLoadAdminAccountArea" class="crew-edit-actions hidden"><button id="bbbLoadCreateAdmin" class="button button-secondary" type="button">Create Company Admin Login</button></div>
+      <section class="panel">
+        <h3>Crew</h3>
+        <p id="bbbLoadCrewStatus" class="helper" role="status" aria-live="polite"></p>
+        <div id="bbbLoadCrewList" class="bbb-load-crew-list"></div>
+        <div class="crew-edit-actions"><button id="bbbLoadAddCrew" class="button button-secondary" type="button">Add Crew</button></div>
+        <form id="bbbLoadCrewForm" class="hidden">
+          <h4>New crew profile</h4>
+          <div class="two-column">
+            <div><label for="bbbLoadCrewFirst">First name</label><input id="bbbLoadCrewFirst" maxlength="100" required></div>
+            <div><label for="bbbLoadCrewLast">Last name</label><input id="bbbLoadCrewLast" maxlength="100" required></div>
+            <div><label for="bbbLoadCrewTruck">Truck #</label><input id="bbbLoadCrewTruck" maxlength="60"></div>
+            <div><label for="bbbLoadCrewDot">DOT #</label><input id="bbbLoadCrewDot" maxlength="60"></div>
+          </div>
+          <label for="bbbLoadCrewPhone">Phone</label><input id="bbbLoadCrewPhone" type="tel" maxlength="100">
+          <p id="bbbLoadCrewFormStatus" class="helper" role="status" aria-live="polite"></p>
+          <div class="crew-edit-actions">
+            <button id="bbbLoadSaveCrew" class="button button-primary bbb-load-action" type="submit">Save Crew Profile</button>
+            <button id="bbbLoadCancelCrew" class="button button-secondary" type="button">Cancel</button>
+          </div>
+        </form>
+      </section>
+      <form id="bbbLoadAccountForm" class="panel hidden">
+        <h3 id="bbbLoadAccountTitle"></h3>
+        <label for="bbbLoadAccountUsername">Username (3–32 letters, numbers, dots, underscores or hyphens)</label>
+        <input id="bbbLoadAccountUsername" minlength="3" maxlength="32" pattern="[A-Za-z0-9._-]{3,32}" autocomplete="off" required>
+        <label for="bbbLoadAccountPassword">Password (12–128 characters)</label>
+        <input id="bbbLoadAccountPassword" type="password" minlength="12" maxlength="128" autocomplete="new-password" required>
+        <p id="bbbLoadAccountStatus" class="helper" role="status" aria-live="polite"></p>
+        <div class="crew-edit-actions"><button id="bbbLoadAccountSave" class="button button-primary bbb-load-action" type="submit">Create Login</button>
+          <button id="bbbLoadAccountCancel" class="button button-secondary" type="button">Cancel</button></div>
+      </form>
+    </section>
+
     <section id="bbbOwnerScreen" class="screen hidden">
-      <div class="intro"><h2>BBB Logistics Management</h2><p>Choose a company to manage. Your owner account has full access to each connected company.</p></div>
+      <div class="section-heading">
+        <div><div class="eyebrow">BBB LOGISTICS</div><h2>BBB Administration</h2></div>
+        <button class="button button-secondary" type="button" data-bbb-load-back>Back to Load Log</button>
+      </div>
+      <div class="intro"><p>Choose a connected company to manage. Your owner account has full access to each connected company.</p></div>
       <div class="company-grid">
         <button class="company-bubble company-five-star" type="button" data-bbb-company="five-star" aria-label="Manage Five Star Lawn Care">
           <span>Five <span class="company-star" aria-hidden="true">★</span></span><span>Lawn Care</span>
@@ -92,6 +301,15 @@
           <span>Ground Breakers</span><span>Construction</span><span>LLC</span>
         </button>
       </div>
+      <section class="panel bbb-owner-inbox">
+        <div class="section-heading">
+          <div><div class="eyebrow">BBB LOGISTICS</div><h3>BBB Admin Inbox</h3></div>
+          <button id="refreshBbbOwnerMessages" class="button button-secondary" type="button">Refresh</button>
+        </div>
+        <p class="helper">Messages from the public Contact form are stored here, not in load-log records.</p>
+        <p id="bbbOwnerMessagesStatus" class="helper" role="status" aria-live="polite"></p>
+        <div id="bbbOwnerMessageList" class="bbb-owner-message-list"></div>
+      </section>
       <p class="helper">Ground Breakers remains a preview and is not connected to owner management.</p>
       <p id="bbbOwnerStatus" class="helper" role="status" aria-live="polite"></p>
     </section>
@@ -991,7 +1209,9 @@
   <script src="five-star-config.js"></script>
   <script src="dirtworks-config.js"></script>
   <script src="https://cdn.jsdelivr.net/npm/qrcode-generator@1.4.4/qrcode.js"></script>
-  <script src="app.js?v=20261124-owner-password-recovery"></script>
-  <script src="owner-dashboard.js?v=20261124-management-shortcuts"></script>
+  <script src="app.js?v=20261126-load-workflow"></script>
+  <script src="owner-dashboard.js?v=20261126-load-workflow"></script>
+  <script src="bbb-load-portal.js?v=20261126-workflow"></script>
+  <script src="bbb-load-records.js?v=20261126-workflow"></script>
 </body>
 </html>

@@ -20,6 +20,7 @@ let bbbOwnerBusy = false;
 let bbbOwnerCleanupFailed = false;
 let bbbOwnerAuthEpoch = 0;
 let bbbOwnerRecoveryReady = false;
+let bbbOwnerMessagesSequence = 0;
 const dirtworksConfig = window.DIRTWORKS_SUPABASE_CONFIG || {};
 const dirtworksUrl = String(dirtworksConfig.url || "").replace(/\/+$/, "").toLowerCase();
 const dirtworksSharesProject = Boolean(dirtworksUrl && [fiveStarConfig.url]
@@ -125,7 +126,18 @@ let fiveStarCrewViewEpoch = 0;
 let fiveStarCrewLoadSequence = 0;
 
 const $ = (id) => document.getElementById(id);
-const screens = ["companyScreen", "bbbOwnerAuthScreen", "bbbOwnerResetScreen", "bbbOwnerScreen", "bbbCompanyDashboardScreen", "groundBreakersScreen", "groundBreakersCrewScreen", "groundBreakersCrewSectionScreen", "groundBreakersForemanScreen", "groundBreakersCrewManagementScreen", "groundBreakersWorkScreen", "groundBreakersSectionScreen", "dirtworksScreen", "dirtworksSignInScreen", "dirtworksCrewHomeScreen", "dirtworksCrewLogScreen", "dirtworksForemanScreen", "dirtworksForemanSectionScreen", "dirtworksLoadHistoryScreen", "dirtworksPropertiesScreen", "dirtworksEquipmentScreen", "dirtworksCrewScreen", "dirtworksResourcesScreen", "fiveStarScreen", "fiveStarContactScreen", "fiveStarInvoiceScreen", "fiveStarLoginScreen", "fiveStarAdminAuthScreen", "fiveStarCrewAuthScreen", "fiveStarAdminScreen", "fiveStarForemanScreen", "fiveStarResourcesScreen", "fiveStarInvoiceListScreen", "fiveStarInboxScreen", "fiveStarCrewScreen", "fiveStarLawnScreen", "fiveStarLoadScreen", "fiveStarLoadHistoryScreen", "fiveStarAddLoadScreen", "fiveStarTodayLoadsScreen", "fiveStarFinancialScreen"];
+const screens = ["portalHomeScreen", "companyScreen", "bbbOwnerAuthScreen", "bbbOwnerResetScreen", "bbbLoadAuthScreen", "bbbLoadMenuScreen", "bbbLoadEntryScreen", "bbbLoadHistoryScreen", "bbbLoadCompaniesScreen", "bbbLoadCompanyViewScreen", "bbbOwnerScreen", "bbbCompanyDashboardScreen", "groundBreakersScreen", "groundBreakersCrewScreen", "groundBreakersCrewSectionScreen", "groundBreakersForemanScreen", "groundBreakersCrewManagementScreen", "groundBreakersWorkScreen", "groundBreakersSectionScreen", "dirtworksScreen", "dirtworksSignInScreen", "dirtworksCrewHomeScreen", "dirtworksCrewLogScreen", "dirtworksForemanScreen", "dirtworksForemanSectionScreen", "dirtworksLoadHistoryScreen", "dirtworksPropertiesScreen", "dirtworksEquipmentScreen", "dirtworksCrewScreen", "dirtworksResourcesScreen", "fiveStarScreen", "fiveStarContactScreen", "fiveStarInvoiceScreen", "fiveStarLoginScreen", "fiveStarAdminAuthScreen", "fiveStarCrewAuthScreen", "fiveStarAdminScreen", "fiveStarForemanScreen", "fiveStarResourcesScreen", "fiveStarInvoiceListScreen", "fiveStarInboxScreen", "fiveStarCrewScreen", "fiveStarLawnScreen", "fiveStarLoadScreen", "fiveStarLoadHistoryScreen", "fiveStarAddLoadScreen", "fiveStarTodayLoadsScreen", "fiveStarFinancialScreen"];
+
+for (const imageId of ["portalLogo", "portalHeroLogo"]) {
+  const image = $(imageId);
+  const bubble = image.parentElement;
+  const showImage = () => bubble.classList.add("has-logo");
+  if (image.complete && image.naturalWidth) showImage();
+  else {
+    image.addEventListener("load", showImage, { once: true });
+    image.addEventListener("error", () => image.remove(), { once: true });
+  }
+}
 
 function makeId() {
   return typeof crypto !== "undefined" && crypto.randomUUID
@@ -136,7 +148,9 @@ function makeId() {
 function showScreen(screenId) {
   if (typeof prepareBbbDashboardScreen === "function") screenId = prepareBbbDashboardScreen(screenId);
   if (screenId !== "bbbOwnerAuthScreen") bbbOwnerAuthEpoch++;
-  const page = screenId === "fiveStarScreen" ? "five-star"
+  const page = screenId === "bbbLoadAuthScreen" ? "load-sign-in"
+    : screenId === "companyScreen" ? "workspaces"
+    : screenId === "fiveStarScreen" ? "five-star"
     : screenId === "fiveStarCrewAuthScreen" ? "five-star-crew"
     : screenId === "dirtworksSignInScreen" ? `dirtworks-${dirtworksSignInRole.toLowerCase()}`
     : screenId === "bbbOwnerAuthScreen" ? "bbb-owner"
@@ -195,7 +209,8 @@ function showScreen(screenId) {
   screens.forEach(id => $(id).classList.toggle("hidden", id !== screenId));
   if (bbbOwnerCompany) $("bbbCompanyDashboardScreen").classList.remove("hidden");
   document.querySelector(".app-shell").classList.toggle("bbb-management-shell", Boolean(bbbOwnerCompany));
-  $("bbbOwnerSignIn").classList.toggle("hidden", screenId !== "companyScreen" || bbbOwnerSignedIn);
+  $("bbbOwnerSignIn").classList.toggle("hidden", !["portalHomeScreen", "companyScreen"].includes(screenId) || bbbOwnerSignedIn);
+  $("bbbCustomerSignIn").classList.toggle("hidden", !["portalHomeScreen", "companyScreen"].includes(screenId) || bbbOwnerSignedIn);
   $("bbbOwnerSignOut").classList.toggle("hidden", !bbbOwnerSignedIn);
   $("fiveStarSignIn").classList.toggle("hidden", screenId !== "fiveStarScreen");
   $("fiveStarAlerts").classList.toggle("hidden", !fiveStarSignedIn ||
@@ -262,6 +277,51 @@ function escapeHtml(value) {
   return String(value ?? "").replace(/[&<>"']/g, ch => ({
     "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;"
   })[ch]);
+}
+
+function clearBbbOwnerMessages() {
+  bbbOwnerMessagesSequence++;
+  $("bbbOwnerMessageList").replaceChildren();
+  $("bbbOwnerMessagesStatus").textContent = "";
+}
+
+async function refreshBbbOwnerMessages() {
+  if (!bbbOwnerSignedIn || !bbbOwnerClient) return;
+  const sequence = ++bbbOwnerMessagesSequence;
+  const current = () => bbbOwnerSignedIn && sequence === bbbOwnerMessagesSequence;
+  $("refreshBbbOwnerMessages").disabled = true;
+  $("bbbOwnerMessagesStatus").textContent = "Loading contact messages...";
+  try {
+    const { data, error } = await bbbOwnerClient.from("bbb_owner_messages")
+      .select("id,name,email,phone,body,is_read,created_at")
+      .order("created_at", { ascending: false }).order("id", { ascending: false }).limit(100);
+    if (error) throw error;
+    if (!Array.isArray(data)) throw new Error("The contact message list was not returned.");
+    if (!current()) return;
+    $("bbbOwnerMessageList").innerHTML = data.length ? data.map(message => `
+      <article class="bbb-owner-message${message.is_read ? "" : " unread"}">
+        <h4>${escapeHtml(message.name)}</h4>
+        <div class="bbb-owner-message-meta">
+          <span>${escapeHtml(message.email)}</span>
+          ${message.phone ? `<span>${escapeHtml(message.phone)}</span>` : ""}
+          <span>${escapeHtml(formatDisplayTimestamp(message.created_at))}</span>
+        </div>
+        <p class="bbb-owner-message-body">${escapeHtml(message.body)}</p>
+        <button class="button button-secondary" type="button" data-bbb-owner-message-id="${escapeHtml(message.id)}"
+          data-read="${message.is_read ? "true" : "false"}">${message.is_read ? "Mark Unread" : "Mark Read"}</button>
+      </article>`).join("") : '<p class="helper">No contact messages yet.</p>';
+    $("bbbOwnerMessagesStatus").textContent = `${data.length} message${data.length === 1 ? "" : "s"} loaded${data.length === 100 ? " (showing the 100 most recent)" : ""}.`;
+  } catch (error) {
+    console.error("Could not load BBB owner contact messages.", error);
+    if (current()) {
+      $("bbbOwnerMessageList").replaceChildren();
+      $("bbbOwnerMessagesStatus").textContent = ["42P01", "PGRST205"].includes(error.code)
+        ? "Contact messages need database setup. Apply supabase/bbb_owner_messages.sql to the Five Star project, then refresh."
+        : "Could not load contact messages. Check owner access and the connection, then refresh.";
+    }
+  } finally {
+    if (current()) $("refreshBbbOwnerMessages").disabled = false;
+  }
 }
 
 function lawnViewIsCurrent(epoch) {
@@ -1702,6 +1762,55 @@ $("bbbOwnerSignIn").addEventListener("click", () => {
   showScreen("bbbOwnerAuthScreen");
   $("bbbOwnerEmail").focus();
 });
+$("portalOpenSignIn").addEventListener("click", () => $("bbbOwnerSignIn").click());
+$("openCompanyWorkspaces").addEventListener("click", () => showScreen("companyScreen"));
+$("portalContactForm").addEventListener("submit", async event => {
+  event.preventDefault();
+  const status = $("portalContactStatus");
+  const submit = $("portalContactSubmit");
+  status.textContent = "";
+  submit.disabled = true;
+  status.textContent = "Sending your message...";
+  try {
+    if (!fiveStarClient) throw new Error("Contact messages are not connected.");
+    const { error } = await fiveStarClient.from("bbb_owner_messages").insert({
+      name: $("portalContactName").value.trim(),
+      email: $("portalContactEmail").value.trim(),
+      phone: $("portalContactPhone").value.trim(),
+      body: $("portalContactBody").value.trim()
+    });
+    if (error) throw error;
+    $("portalContactForm").reset();
+    status.textContent = "Your message was sent to the BBB admin inbox.";
+  } catch (error) {
+    console.error("Could not send a BBB contact message.", error);
+    status.textContent = ["42P01", "PGRST205"].includes(error.code)
+      ? "Contact messages need database setup. Apply supabase/bbb_owner_messages.sql to the Five Star project, then try again."
+      : "Could not send your message. Check the connection and try again.";
+  } finally {
+    submit.disabled = false;
+  }
+});
+$("refreshBbbOwnerMessages").addEventListener("click", refreshBbbOwnerMessages);
+$("bbbOwnerMessageList").addEventListener("click", async event => {
+  if (!(event.target instanceof Element)) return;
+  const button = event.target.closest("[data-bbb-owner-message-id]");
+  if (!button || !bbbOwnerSignedIn || !bbbOwnerClient || button.disabled) return;
+  button.disabled = true;
+  $("bbbOwnerMessagesStatus").textContent = "Updating message...";
+  try {
+    const { data, error } = await bbbOwnerClient.from("bbb_owner_messages")
+      .update({ is_read: button.dataset.read !== "true" })
+      .eq("id", button.dataset.bbbOwnerMessageId).select("id").maybeSingle();
+    if (error) throw error;
+    if (!data) throw new Error("The contact message was not updated.");
+    await refreshBbbOwnerMessages();
+  } catch (error) {
+    console.error("Could not update BBB owner contact message.", error);
+    $("bbbOwnerMessagesStatus").textContent = "Could not update the message. Check owner access and try again.";
+    button.disabled = false;
+  }
+});
 $("bbbOwnerForgotPassword").addEventListener("click", async () => {
   if (bbbOwnerBusy || bbbOwnerCleanupFailed) return;
   if (!$("bbbOwnerEmail").reportValidity()) return;
@@ -1826,7 +1935,7 @@ $("bbbOwnerResetForm").addEventListener("submit", async event => {
 $("backFromBbbOwnerAuth").addEventListener("click", () => {
   if (bbbOwnerBusy) return;
   $("bbbOwnerPassword").value = "";
-  showScreen("companyScreen");
+  showScreen("portalHomeScreen");
 });
 $("bbbOwnerAuthForm").addEventListener("submit", async event => {
   event.preventDefault();
@@ -1846,7 +1955,8 @@ $("bbbOwnerAuthForm").addEventListener("submit", async event => {
     if (epoch !== bbbOwnerAuthEpoch) return;
     bbbOwnerSignedIn = true;
     $("bbbOwnerStatus").textContent = "";
-    showScreen("bbbOwnerScreen");
+    updateBbbLoadMenu();
+    showScreen("bbbLoadMenuScreen");
   } catch (error) {
     console.error("BBB owner sign-in failed.", error);
     if (epoch === bbbOwnerAuthEpoch) {
@@ -1937,7 +2047,9 @@ $("bbbOwnerSignOut").addEventListener("click", async () => {
     const { error } = await bbbOwnerClient.auth.signOut({ scope: "local" });
     if (error) throw error;
     bbbOwnerSignedIn = false;
-    showScreen("companyScreen");
+    clearBbbOwnerMessages();
+    clearBbbLoadData();
+    showScreen("portalHomeScreen");
   } catch (error) {
     console.error("Could not sign out of BBB Logistics.", error);
     showToast("Could not sign out of BBB Logistics. Check your connection and try again.");
@@ -3755,6 +3867,7 @@ $("lawnWorkForm").addEventListener("submit", async event => {
 async function returnToCompanyHome() {
   try {
     if (bbbOwnerBusy) return false;
+    if (!canLeaveBbbLoadForm()) return false;
     if (bbbOwnerRecoveryReady) {
       const { error } = await bbbOwnerClient.auth.signOut({ scope: "local" });
       if (error) throw error;
@@ -3784,7 +3897,7 @@ async function returnToCompanyHome() {
     }
     if ((fiveStarSignedIn || fiveStarWorkerSignedIn) && !await signOutFiveStar()) return false;
     if (!await signOutDirtworks()) return false;
-    showScreen(bbbOwnerSignedIn ? "bbbOwnerScreen" : "companyScreen");
+    showScreen(bbbOwnerSignedIn || bbbLoadMembership ? "bbbLoadMenuScreen" : "portalHomeScreen");
     return true;
   } catch (error) {
     console.error("Could not return home.", error);
@@ -4790,8 +4903,10 @@ window.addEventListener("hashchange", () => {
 });
 if (initialPage === "bbb-reset" || new URLSearchParams(window.location.hash.slice(1)).get("type") === "recovery") openBbbOwnerRecovery();
 else if (initialPage === "bbb-owner") showScreen("bbbOwnerAuthScreen");
+else if (initialPage === "load-sign-in") showScreen("bbbLoadAuthScreen");
+else if (initialPage === "workspaces") showScreen("companyScreen");
 else if (initialPage === "five-star") showScreen("fiveStarScreen");
 else if (initialPage === "five-star-crew") $("fiveStarOpenCrewLogin").click();
 else if (initialPage === "dirtworks-crew" || initialPage === "dirtworks-foreman") {
   document.querySelector(`[data-dirtworks-role="${initialPage === "dirtworks-crew" ? "Crew" : "Foreman"}"]`).click();
-} else showScreen("companyScreen");
+} else showScreen("portalHomeScreen");

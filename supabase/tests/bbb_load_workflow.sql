@@ -1,0 +1,90 @@
+-- Run with database administration access after bbb_load_workflow.sql. Fixtures are rolled back.
+begin;
+do $$
+declare
+  owner_user uuid := gen_random_uuid();
+  admin_a uuid := gen_random_uuid();
+  admin_b uuid := gen_random_uuid();
+  driver_a uuid := gen_random_uuid();
+  company_a uuid := gen_random_uuid();
+  company_b uuid := gen_random_uuid();
+  crew_a uuid := gen_random_uuid();
+  crew_b uuid := gen_random_uuid();
+  first_request uuid := gen_random_uuid();
+  request_id uuid;
+  n integer;
+  rejected boolean;
+begin
+  insert into auth.users (id, email) values
+    (owner_user, owner_user::text || '@test.invalid'),
+    (admin_a, admin_a::text || '@test.invalid'),
+    (admin_b, admin_b::text || '@test.invalid'),
+    (driver_a, driver_a::text || '@test.invalid');
+  insert into public.bbb_owners (user_id) values (owner_user);
+  insert into public.bbb_load_companies (id, name) values (company_a, 'Company A'), (company_b, 'Company B');
+  insert into public.bbb_load_crew (id, company_id, first_name, last_name) values
+    (crew_a, company_a, 'Driver', 'A'), (crew_b, company_b, 'Driver', 'B');
+  insert into public.bbb_load_members (user_id, company_id, role, crew_id) values
+    (admin_a, company_a, 'admin', null), (admin_b, company_b, 'admin', null),
+    (driver_a, company_a, 'driver', crew_a);
+
+  perform set_config('request.jwt.claim.sub', driver_a::text, true);
+  execute 'set local role authenticated';
+  for i in 1..11 loop
+    request_id := case when i = 1 then first_request else gen_random_uuid() end;
+    n := public.bbb_load_submit(request_id, company_a, crew_a, '2026-01-01', 'Ab!2345678',
+      'Pickup', 'Drop-off', '08:00', '09:00', 'Gravel');
+    if n <> i then raise exception 'Expected load %, got %', i, n; end if;
+  end loop;
+  n := public.bbb_load_submit(first_request, company_a, crew_a, '2026-01-01', 'Ab!2345678',
+    'Pickup', 'Drop-off', '08:00', '09:00', 'Gravel');
+  if n <> 1 then raise exception 'Retry did not return original load number'; end if;
+  n := public.bbb_load_submit(gen_random_uuid(), company_a, crew_a, '2026-01-02', 'x',
+    'Pickup', 'Drop-off', '08:00', '09:00', 'Gravel');
+  if n <> 1 then raise exception 'Next day did not start at load 1'; end if;
+  if exists (select 1 from public.bbb_load_records) then raise exception 'Driver can read load history'; end if;
+  rejected := false;
+  begin
+    perform public.bbb_load_submit(gen_random_uuid(), company_b, crew_b, '2026-01-01', 'x',
+      'Pickup', 'Drop-off', '08:00', '09:00', 'Gravel');
+  exception when insufficient_privilege then rejected := true; end;
+  if not rejected then raise exception 'Driver could submit for another company'; end if;
+  rejected := false;
+  begin
+    perform public.bbb_load_submit(gen_random_uuid(), company_a, crew_a, '2026-01-01', '12345678901',
+      'Pickup', 'Drop-off', '08:00', '09:00', 'Gravel');
+  exception when invalid_parameter_value then rejected := true; end;
+  if not rejected then raise exception 'PID longer than 10 characters accepted'; end if;
+  rejected := false;
+  begin
+    perform public.bbb_load_submit(first_request, company_a, crew_a, '2026-01-01', 'different',
+      'Pickup', 'Drop-off', '08:00', '09:00', 'Gravel');
+  exception when invalid_parameter_value then rejected := true; end;
+  if not rejected then raise exception 'Modified retry accepted'; end if;
+  execute 'reset role';
+
+  perform set_config('request.jwt.claim.sub', admin_a::text, true);
+  execute 'set local role authenticated';
+  if (select count(*) from public.bbb_load_records) <> 12 then raise exception 'Company admin cannot read own history'; end if;
+  if exists (select 1 from public.bbb_load_companies where id = company_b)
+     or exists (select 1 from public.bbb_load_crew where id = crew_b) then
+    raise exception 'Company admin can see another company';
+  end if;
+  execute 'reset role';
+
+  perform set_config('request.jwt.claim.sub', admin_b::text, true);
+  execute 'set local role authenticated';
+  if exists (select 1 from public.bbb_load_records) then raise exception 'Company admin can see another company history'; end if;
+  execute 'reset role';
+
+  perform set_config('request.jwt.claim.sub', owner_user::text, true);
+  execute 'set local role authenticated';
+  n := public.bbb_load_submit(gen_random_uuid(), company_b, crew_b, '2026-01-01', 'x',
+    'Pickup', 'Drop-off', '08:00', '09:00', 'Gravel');
+  if n <> 1 or (select count(*) from public.bbb_load_records) <> 13 then
+    raise exception 'Owner cannot manage both companies';
+  end if;
+  execute 'reset role';
+end;
+$$;
+rollback;

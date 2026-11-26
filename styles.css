@@ -33,6 +33,132 @@ h2 { margin: 0; font-size: 25px; }
 h3 { margin: 0 0 14px; font-size: 17px; }
 .eyebrow { color: #9aabba; font-size: 10px; font-weight: 800; letter-spacing: 1.5px; }
 .app-shell { max-width: 920px; padding: 28px 18px 60px; margin: auto; }
+.brand-lockup { display: flex; align-items: center; gap: 12px; min-width: 0; }
+.brand-mark {
+  position: relative; flex: 0 0 52px; width: 52px; aspect-ratio: 1; overflow: hidden;
+  display: grid; place-items: center; border: 2px solid #9aa8b4; border-radius: 50%;
+  background: radial-gradient(circle at 50% 35%, #1b3853, #050b12 72%);
+  box-shadow: 0 0 0 3px #253747, 0 0 14px #4d86ad55;
+}
+.brand-mark-fallback { color: #e8eef4; font: 800 17px Arial, sans-serif; letter-spacing: 1px; }
+.brand-mark img, .portal-logo-bubble img {
+  position: absolute; inset: 0; display: none; width: 100%; height: 100%;
+  border-radius: 50%; object-fit: cover; object-position: center;
+}
+.brand-mark.has-logo img, .portal-logo-bubble.has-logo img { display: block; }
+.brand-mark.has-logo .brand-mark-fallback, .portal-logo-bubble.has-logo .portal-logo-fallback { display: none; }
+.portal-navigation {
+  display: flex; align-items: center; justify-content: flex-end; gap: 26px;
+  margin: 0 auto 20px; max-width: 1100px; color: #d7e3ec;
+}
+.portal-navigation > a, .portal-what-we-do > summary {
+  color: #d7e3ec; font-size: 15px; font-weight: 700; text-decoration: none; cursor: pointer;
+}
+.portal-navigation > a:hover, .portal-what-we-do > summary:hover { color: #8cc9ff; }
+.portal-what-we-do { position: relative; }
+.portal-dropdown {
+  position: absolute; z-index: 3; top: calc(100% + 12px); right: 0; width: min(340px, calc(100vw - 40px));
+  padding: 18px; border: 1px solid #3b5365; border-radius: 12px;
+  background: #17232e; box-shadow: 0 14px 35px #0009;
+}
+.portal-dropdown h2 { font-size: 18px; }
+.portal-dropdown p { margin: 8px 0 12px; color: #b6c4cf; line-height: 1.5; }
+.portal-dropdown a { color: #8cc9ff; font-weight: 700; }
+.portal-hero {
+  display: grid; grid-template-columns: minmax(0, 1.15fr) minmax(230px, .85fr);
+  align-items: center; gap: clamp(24px, 5vw, 58px); max-width: 1100px; margin: 0 auto;
+  padding: clamp(24px, 5vw, 58px); border: 1px solid #344757; border-radius: 20px;
+  background: radial-gradient(ellipse at 82% 25%, #1c3c57 0, transparent 38%), linear-gradient(135deg, #18232d, #0b1118 72%);
+  box-shadow: 0 18px 48px #0005;
+}
+.portal-hero-copy { min-width: 0; }
+.portal-hero-copy .eyebrow, .portal-contact .eyebrow { margin: 0 0 12px; color: #8cc9ff; }
+.portal-hero-copy h2 { max-width: 650px; font-size: clamp(34px, 6vw, 58px); line-height: 1.04; letter-spacing: -.03em; }
+.portal-hero-copy > p:not(.eyebrow) { max-width: 580px; color: #bdc9d3; font-size: clamp(16px, 2vw, 19px); line-height: 1.6; }
+.portal-hero-actions { display: flex; flex-wrap: wrap; gap: 12px; margin-top: 24px; }
+.portal-primary-action { width: auto; margin: 0; }
+.portal-hero-actions .button-secondary { min-height: 48px; }
+.portal-logo-bubble {
+  position: relative; width: min(100%, 340px); aspect-ratio: 1; justify-self: center;
+  display: grid; place-items: center; border: 5px solid #8e9da8; border-radius: 50%;
+  background: radial-gradient(circle at 50% 35%, #17324b, #030810 72%);
+  box-shadow: 0 0 0 5px #253746, 0 0 0 7px #9ca8b1, 0 18px 42px #0008;
+}
+.portal-logo-fallback { color: #e8eef4; font: 900 clamp(34px, 7vw, 58px)/.95 Arial, sans-serif; letter-spacing: .04em; text-align: center; }
+.portal-logo-fallback small { color: #9dc9e7; font-size: .34em; letter-spacing: .22em; }
+.portal-feature-grid {
+  display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 16px;
+  max-width: 1100px; margin: 22px auto 0;
+}
+.portal-feature {
+  min-width: 0; padding: 22px; border: 1px solid #2e3e4c; border-radius: 14px;
+  background: linear-gradient(145deg, #1a2631, #121a22);
+}
+.portal-feature-number { color: #75b9ea; font-size: 12px; font-weight: 800; letter-spacing: .12em; }
+.portal-feature h3 { margin: 12px 0 6px; color: #f0f5f8; font-size: 18px; }
+.portal-feature p { margin: 0; color: #aebdc8; font-size: 14px; line-height: 1.55; }
+.portal-contact {
+  display: grid; grid-template-columns: minmax(0, .8fr) minmax(0, 1.2fr); align-items: start; gap: 24px;
+  max-width: 1100px; margin: 22px auto 0; padding: 22px 26px;
+}
+.portal-contact h2 { font-size: clamp(21px, 3vw, 27px); }
+.portal-contact p { max-width: 650px; margin: 8px 0 0; }
+.portal-contact-form { min-width: 0; }
+.portal-contact-form .two-column { gap: 14px; }
+.portal-contact-form label { margin-top: 12px; }
+.portal-contact-form .two-column label { margin-top: 0; }
+.portal-contact-form textarea { min-height: 110px; }
+.portal-contact-submit { width: auto; min-width: 160px; margin: 4px 0 0; }
+.portal-contact-form #portalContactStatus:empty { display: none; }
+.portal-contact-form #portalContactStatus:not(:empty) { margin: 10px 0; }
+.bbb-owner-inbox { margin-top: 24px; }
+.bbb-owner-inbox .section-heading { margin-top: 0; }
+.bbb-owner-message-list { display: grid; gap: 12px; }
+.bbb-owner-message {
+  min-width: 0; padding: 16px; border: 1px solid #354451; border-radius: 10px;
+  background: #202c37;
+}
+.bbb-owner-message.unread { border-left: 4px solid #8cc9ff; }
+.bbb-owner-message h4 { margin: 0; color: #e8eef4; }
+.bbb-owner-message-meta { display: flex; flex-wrap: wrap; gap: 6px 16px; margin: 6px 0; color: #a7b5c2; font-size: 13px; }
+.bbb-owner-message-body { margin: 10px 0 14px; color: #e1e9ef; line-height: 1.5; white-space: pre-wrap; overflow-wrap: anywhere; }
+.bbb-owner-message .button { width: auto; }
+.bbb-load-menu { container-type: inline-size; }
+.bbb-load-centered { grid-column: 1 / -1; justify-self: center; width: calc((100% - 22px) / 2); }
+.bbb-load-action { width: auto; margin: 0; }
+.portal-sign-in-link { display: inline-flex; align-items: center; justify-content: center; text-decoration: none; }
+.bbb-history-pid { border: 1px solid #354451; border-radius: 10px; padding: 14px; margin-top: 16px; }
+.bbb-history-pid .section-heading { flex-wrap: wrap; }
+.bbb-history-pid h4 { margin: 0; overflow-wrap: anywhere; }
+.bbb-history-table { min-width: 700px; }
+.bbb-history-table td { overflow-wrap: anywhere; }
+.bbb-load-company-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 260px), 1fr)); gap: 16px; }
+.bbb-load-company-card { min-width: 0; margin: 0; }
+.bbb-load-company-card h3 { overflow-wrap: anywhere; }
+.bbb-load-company-details { display: grid; gap: 14px; margin: 0 0 20px; }
+.bbb-load-company-details dt { color: #a7b5c2; font-size: 13px; font-weight: 700; }
+.bbb-load-company-details dd { margin: 5px 0 0; white-space: pre-wrap; overflow-wrap: anywhere; }
+.bbb-load-crew-list { display: grid; gap: 10px; }
+.bbb-load-crew-card { padding: 14px; border: 1px solid #354451; border-radius: 10px; background: #202c37; overflow-wrap: anywhere; }
+.bbb-load-crew-card p { margin: 6px 0 0; }
+#bbbLoadCrewForm { margin-top: 20px; border-top: 1px solid #354451; padding-top: 16px; }
+@media (max-width: 650px) {
+  .topbar { flex-wrap: wrap; padding: 12px 16px; }
+  .brand-title { font-size: clamp(18px, 5vw, 23px); }
+  .topbar-actions { margin-left: auto; }
+  .topbar-actions #homeButton, .topbar-actions #bbbOwnerSignIn { width: auto; padding: 10px 12px; }
+  .portal-hero { grid-template-columns: 1fr; text-align: center; padding: 26px 20px; }
+  .portal-hero-copy > p:not(.eyebrow) { margin-left: auto; margin-right: auto; }
+  .portal-hero-actions { justify-content: center; }
+  .portal-logo-bubble { width: min(68vw, 280px); grid-row: 1; }
+  .portal-feature-grid { grid-template-columns: 1fr; }
+  .portal-feature { padding: 18px; }
+  .portal-contact { grid-template-columns: 1fr; gap: 16px; padding: 20px; }
+  .portal-contact-form .two-column { grid-template-columns: 1fr; gap: 0; }
+  .portal-contact-submit { width: 100%; }
+  .bbb-owner-inbox .section-heading { align-items: center; }
+  .bbb-owner-inbox .section-heading .button { width: auto; }
+}
 .connection-status { margin: 0 0 20px; padding: 12px 16px; border: 1px solid #ffc766; border-radius: 8px; background: #422f0d; color: #fff1d2; line-height: 1.4; }
 .connection-status.online { border-color: #58d88a; background: #173c2a; color: #e6ffec; }
 .screen { display: block; }
@@ -500,6 +626,21 @@ input:focus, select:focus, textarea:focus { outline: 2px solid #8cc9ff; outline-
 .dirtworks-history-pid { margin: 16px 0; padding: 14px; border: 1px solid #354451; border-radius: 8px; }
 .dirtworks-load-history-table { min-width: 860px; }
 @media print {
+  body.printing-bbb-load-history #reportPanel,
+  body.printing-bbb-load-history #reportPanel * { visibility: hidden !important; }
+  body.printing-bbb-load-history #bbbHistoryPrint,
+  body.printing-bbb-load-history #bbbHistoryPrint * { visibility: visible !important; }
+  body.printing-bbb-load-history #bbbHistoryPrint { display: block !important; position: absolute; left: 0; top: 0; width: 100%; color: #000; background: #fff; }
+  body.printing-bbb-load-history .bbb-history-print-page + .bbb-history-print-page { break-before: page; page-break-before: always; }
+  body.printing-bbb-load-history .bbb-history-print-heading { display: flex; justify-content: space-between; gap: 12px; align-items: start; color: #000; }
+  body.printing-bbb-load-history .bbb-history-print-heading h2 { font-size: 16px; overflow-wrap: anywhere; }
+  body.printing-bbb-load-history .bbb-history-print-heading strong { text-align: right; overflow-wrap: anywhere; }
+  body.printing-bbb-load-history .lawn-table-wrap { overflow: visible; }
+  body.printing-bbb-load-history .bbb-history-table { min-width: 0; width: 100%; table-layout: fixed; color: #000; background: #fff; }
+  body.printing-bbb-load-history .bbb-history-table th,
+  body.printing-bbb-load-history .bbb-history-table td { border: 1px solid #777; padding: 3px; font-size: 8px; color: #000; overflow-wrap: anywhere; }
+  body.printing-bbb-load-history .bbb-history-table th { background: #ddd; }
+  body.printing-bbb-load-history .bbb-history-table tr { break-inside: avoid; page-break-inside: avoid; }
   @page { size: portrait; }
   body * { visibility: hidden; }
   body.printing-dirtworks-load-history #reportPanel,
