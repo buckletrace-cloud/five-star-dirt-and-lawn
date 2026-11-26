@@ -37,7 +37,7 @@ function restoreBbbDashboardEditors() {
 
 function prepareBbbDashboardScreen(screenId) {
   if (!bbbOwnerCompany) return screenId;
-  if (["companyScreen", "bbbOwnerScreen", "bbbOwnerAuthScreen"].includes(screenId)) {
+  if (["companyScreen", "bbbLoadMenuScreen", "bbbOwnerScreen", "bbbOwnerAuthScreen"].includes(screenId)) {
     restoreBbbDashboardEditors();
     return screenId;
   }

@@ -13,6 +13,9 @@ verify_jwt = false
 [functions.bbb-contact-submit]
 verify_jwt = false
 
+[functions.bbb-load-accounts]
+verify_jwt = false
+
 # Central BBB owner authentication lives in the Five Star project.
 [auth]
 site_url = "https://bbblogistics.org"

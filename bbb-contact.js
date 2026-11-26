@@ -12,8 +12,9 @@ let bbbContactSubmitting = false;
 if (window.BBB_CONTACT_INBOX_ENABLED === true) {
   document.body.classList.add("bbb-contact-enabled");
   $("bbbContactButton").classList.remove("hidden");
-  $("bbbInboxNav").classList.remove("hidden");
 }
+$("bbbInboxNav").classList.remove("hidden");
+$("bbbOpenCustomers").classList.toggle("hidden", window.BBB_CONTACT_INBOX_ENABLED !== true);
 
 function onBbbContactScreenChange(screenId) {
   bbbContactViewEpoch++;
@@ -28,7 +29,7 @@ function onBbbContactScreenChange(screenId) {
     $("bbbCustomerForm").reset();
     $("bbbUnreadCount").classList.add("hidden");
     $("bbbUnreadStatus").textContent = "";
-  } else if (screenId === "bbbOwnerScreen" && window.BBB_CONTACT_INBOX_ENABLED === true) {
+  } else if (screenId === "bbbOwnerScreen") {
     refreshBbbUnread();
   }
 }
@@ -38,12 +39,15 @@ function bbbViewIsCurrent(epoch, screenId) {
 }
 
 async function refreshBbbUnread() {
-  if (window.BBB_CONTACT_INBOX_ENABLED !== true || !bbbOwnerSignedIn || !bbbOwnerClient) return;
+  if (!bbbOwnerSignedIn || !bbbOwnerClient) return;
   const sequence = ++bbbUnreadSequence;
   try {
-    const { count, error } = await bbbOwnerClient.from("bbb_contact_messages")
-      .select("id", { count: "exact", head: true }).eq("is_read", false);
-    if (error || count == null) throw error || new Error("Unread count unavailable.");
+    const tables = window.BBB_CONTACT_INBOX_ENABLED === true
+      ? ["bbb_contact_messages", "bbb_owner_messages"] : ["bbb_owner_messages"];
+    const counts = await Promise.all(tables.map(table => bbbOwnerClient.from(table)
+      .select("id", { count: "exact", head: true }).eq("is_read", false)));
+    if (counts.some(result => result.error || result.count == null)) throw new Error("Unread count unavailable.");
+    const count = counts.reduce((total, result) => total + result.count, 0);
     if (!bbbOwnerSignedIn || sequence !== bbbUnreadSequence) return;
     $("bbbUnreadCount").textContent = count ? `${count} unread` : "";
     $("bbbUnreadCount").classList.toggle("hidden", count === 0);
@@ -240,11 +244,20 @@ async function loadBbbInbox() {
   status.textContent = "Loading messages...";
   $("bbbInboxList").replaceChildren();
   try {
-    const rows = await fetchBbbRows("bbb_contact_messages", "id,company_name,name,phone,email,subject,body,created_at,is_read");
+    const [contactRows, loadRows] = await Promise.all([
+      window.BBB_CONTACT_INBOX_ENABLED === true
+        ? fetchBbbRows("bbb_contact_messages", "id,company_name,name,phone,email,subject,body,created_at,is_read")
+        : Promise.resolve([]),
+      fetchBbbRows("bbb_owner_messages", "id,name,phone,email,body,created_at,is_read")
+    ]);
+    const rows = [
+      ...contactRows.map(row => ({ ...row, source: "contact" })),
+      ...loadRows.map(row => ({ ...row, source: "load", company_name: "", subject: "Load Log" }))
+    ].sort((a, b) => b.created_at.localeCompare(a.created_at));
     if (!bbbViewIsCurrent(epoch, "bbbInboxScreen") || sequence !== bbbInboxSequence) return;
     bbbMessageRows = rows;
     $("bbbInboxList").innerHTML = rows.length
-      ? `<table class="bbb-inbox-grid"><thead><tr><th scope="col">Company</th><th scope="col">Name</th><th scope="col">Subject</th><th scope="col">Action</th></tr></thead><tbody>${rows.map(row => `<tr><td data-label="Company">${escapeHtml(row.company_name)}</td><td data-label="Name">${escapeHtml(row.name)}</td><td data-label="Subject">${escapeHtml(row.subject)}${row.is_read ? "" : " (Unread)"}</td><td><button class="button button-secondary" type="button" data-bbb-message-id="${escapeHtml(row.id)}" aria-label="View ${escapeHtml(row.subject)}">View</button></td></tr>`).join("")}</tbody></table>`
+      ? `<table class="bbb-inbox-grid"><thead><tr><th scope="col">Company</th><th scope="col">Name</th><th scope="col">Subject</th><th scope="col">Action</th></tr></thead><tbody>${rows.map(row => `<tr><td data-label="Company">${escapeHtml(row.company_name || "-")}</td><td data-label="Name">${escapeHtml(row.name)}</td><td data-label="Subject">${escapeHtml(row.subject)}${row.is_read ? "" : " (Unread)"}</td><td><button class="button button-secondary" type="button" data-bbb-message-id="${escapeHtml(row.id)}" data-bbb-message-source="${row.source}" aria-label="View ${escapeHtml(row.subject)}">View</button></td></tr>`).join("")}</tbody></table>`
       : "No messages yet.";
     status.textContent = "";
     refreshBbbUnread();
@@ -266,6 +279,7 @@ function renderBbbMessage() {
   $("bbbMessageContent").innerHTML = `<p><strong>Company:</strong> ${escapeHtml(message.company_name)}</p><p><strong>Name:</strong> ${escapeHtml(message.name)}</p><p><strong>Phone:</strong> ${escapeHtml(message.phone)}</p><p><strong>Email:</strong> ${escapeHtml(message.email)}</p><p><strong>Subject:</strong> ${escapeHtml(message.subject)}</p><p><strong>Message:</strong></p><p class="bbb-message-body">${escapeHtml(message.body)}</p><p>${message.is_read ? "Read" : "Unread"}</p>`;
   $("bbbMarkRead").disabled = message.is_read;
   $("bbbMarkRead").textContent = message.is_read ? "Marked read" : "Mark read";
+  $("bbbCreateCustomer").classList.toggle("hidden", message.source === "load");
   $("bbbMessageStatus").textContent = "";
 }
 
@@ -276,7 +290,7 @@ $("bbbMessageBack").addEventListener("click", showBbbInbox);
 $("bbbInboxList").addEventListener("click", event => {
   const button = event.target.closest("[data-bbb-message-id]");
   if (!button || !bbbOwnerSignedIn) return;
-  bbbSelectedMessage = bbbMessageRows.find(row => row.id === button.dataset.bbbMessageId);
+  bbbSelectedMessage = bbbMessageRows.find(row => row.id === button.dataset.bbbMessageId && row.source === button.dataset.bbbMessageSource);
   if (!bbbSelectedMessage) return;
   renderBbbMessage();
   showScreen("bbbMessageScreen");
@@ -287,7 +301,8 @@ $("bbbMarkRead").addEventListener("click", async () => {
   const epoch = bbbContactViewEpoch;
   $("bbbMarkRead").disabled = true;
   try {
-    const { data, error } = await bbbOwnerClient.from("bbb_contact_messages").update({ is_read: true }).eq("id", message.id).select("id,is_read").maybeSingle();
+    const table = message.source === "load" ? "bbb_owner_messages" : "bbb_contact_messages";
+    const { data, error } = await bbbOwnerClient.from(table).update({ is_read: true }).eq("id", message.id).select("id,is_read").maybeSingle();
     if (error || !data || !data.is_read) throw error || new Error("Read status was not saved.");
     if (!bbbViewIsCurrent(epoch, "bbbMessageScreen")) return;
     message.is_read = true;
