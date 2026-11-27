@@ -1,5 +1,6 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
+import { readFile } from "node:fs/promises";
 import { handleLoadAccount } from "../functions/bbb-load-accounts/handler.ts";
 
 const actor = "11111111-1111-4111-8111-111111111111";
@@ -7,6 +8,16 @@ const company = "22222222-2222-4222-8222-222222222222";
 const crew = "33333333-3333-4333-8333-333333333333";
 const user = "44444444-4444-4444-8444-444444444444";
 const payload = { companyId: company, crewId: crew, role: "driver", username: "Driver-1", password: "example-password" };
+
+test("dashboard test function matches the maintained account function", async () => {
+  const generated = await readFile(new URL("./bbb_load_test_function.ts", import.meta.url), "utf8");
+  const handler = await readFile(new URL("../functions/bbb-load-accounts/handler.ts", import.meta.url), "utf8");
+  const entry = await readFile(new URL("../functions/bbb-load-accounts/index.ts", import.meta.url), "utf8");
+  assert.equal(generated,
+    '// Test project only. Generated from the production function source.\n' +
+    'import { createClient } from "npm:@supabase/supabase-js@2";\n\n' +
+    handler + "\n" + entry.split("\n").slice(2).join("\n"));
+});
 
 function request(body = payload, token = "test-token") {
   return new Request("https://example.invalid", {
