@@ -14,6 +14,21 @@ const reply = (statusCode, body, contentType = "application/json; charset=utf-8"
 
 function routeUrl(event) {
   const source = new URL(event.rawUrl || event.path || "/", "https://netlify.invalid");
+  if (!event.rawUrl && !source.search) {
+    if (typeof event.rawQuery === "string") {
+      source.search = event.rawQuery;
+    } else {
+      const multi = event.multiValueQueryStringParameters || {};
+      for (const [name, values] of Object.entries(multi)) {
+        if (Array.isArray(values)) for (const value of values) {
+          if (typeof value === "string") source.searchParams.append(name, value);
+        }
+      }
+      for (const [name, value] of Object.entries(event.queryStringParameters || {})) {
+        if (!Object.hasOwn(multi, name) && typeof value === "string") source.searchParams.append(name, value);
+      }
+    }
+  }
   let pathname = source.pathname;
   for (const prefix of ["/api/ground-breakers", "/.netlify/functions/ground-breakers"]) {
     if (pathname === prefix) pathname = "/";

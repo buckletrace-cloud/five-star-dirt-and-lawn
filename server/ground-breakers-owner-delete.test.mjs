@@ -11,7 +11,7 @@ test("permanent Ground Breakers deletion is disabled", async () => {
   assert.equal(deps.enabled, false);
   const response = await handleGroundOwnerDelete();
   assert.equal(response.status, 410);
-  assert.match((await response.json()).error, /soft archiving/);
+  assert.match((await response.json()).error, /role-scoped archiving/);
 });
 
 test("the Ground Breakers HTTP host no longer exposes permanent-delete routes or SQL", async () => {
@@ -21,7 +21,8 @@ test("the Ground Breakers HTTP host no longer exposes permanent-delete routes or
     inbox: { list: async () => ({}), setRead: async () => true, photo: async () => null }
   };
   for (const path of ["/owner/records?kind=load", "/owner/records/delete"]) {
-    assert.equal((await handleGroundRoute(new Request(`https://example.invalid${path}`), deps)).status, 404);
+    const request = new Request(`https://example.invalid${path}`, { headers: { authorization: "Bearer test-token" } });
+    assert.equal((await handleGroundRoute(request, deps)).status, 404);
   }
   const sql = await readFile(new URL("../supabase/ground_breakers_owner_delete_preparation.sql", import.meta.url), "utf8");
   assert.match(sql, /DEPRECATED/);
