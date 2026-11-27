@@ -104,3 +104,31 @@ test("isolated test owner setup refuses nonempty projects", async () => {
     }
   }
 });
+
+test("isolated test migrations match their sources and refuse populated projects", async () => {
+  const migrations = await readFile(new URL("../supabase/tests/bbb_load_test_migrations.sql", import.meta.url), "utf8");
+  for (const name of ["bbb_load_companies.sql", "bbb_load_workflow.sql",
+    "bbb_load_account_provisioning.sql", "bbb_load_history_archive.sql", "bbb_load_item_archive.sql"]) {
+    const source = await readFile(new URL(`../supabase/${name}`, import.meta.url), "utf8");
+    const body = source.replace(/^begin;\n|^commit;\n/gm, "");
+    assert.ok(migrations.includes(`-- Source: supabase/${name}\n${body}`), `${name} differs from test setup`);
+  }
+  for (const populated of [false, true]) {
+    const db = await setup();
+    try {
+      await db.exec("create schema storage; create table storage.objects (id integer primary key)");
+      if (populated) {
+        await db.exec("insert into auth.users (id) values ('00000000-0000-4000-8000-000000000001')");
+        await assert.rejects(db.exec(migrations), /Unexpected test project state/);
+        await db.exec("rollback");
+        const result = await db.query("select to_regclass('public.bbb_load_companies') as companies");
+        assert.equal(result.rows[0].companies, null);
+      } else {
+        await db.exec(migrations);
+        await run(db, "tests/bbb_load_item_archive.sql");
+      }
+    } finally {
+      await db.close();
+    }
+  }
+});
