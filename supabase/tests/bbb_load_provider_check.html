@@ -1,0 +1,210 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'unsafe-inline'; style-src 'unsafe-inline'; connect-src https://*.supabase.co; form-action 'none'; base-uri 'none'">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Load Log test project check</title>
+  <style>
+    body { font: 16px system-ui, sans-serif; max-width: 720px; margin: 2rem auto; padding: 0 1rem; line-height: 1.5; }
+    label { display: block; margin-top: 1rem; }
+    input { box-sizing: border-box; display: block; width: 100%; padding: .6rem; }
+    button { margin: 1.2rem 0; padding: .7rem 1rem; }
+    #status { white-space: pre-wrap; overflow-wrap: anywhere; }
+  </style>
+</head>
+<body>
+  <h1>Load Log test project check</h1>
+  <p>Use only the separate BBB Load Log test project. This creates fictional test accounts, companies, and a load that remain in that project. Do not enter real information.</p>
+  <p>Enter the project's public URL and publishable or legacy anon key, and the fictional test owner's password. Never use a secret or service-role key. These values stay in this page and are sent only to the project URL you enter.</p>
+  <form id="form">
+    <label>Test project URL <input id="url" type="url" required autocomplete="off"></label>
+    <label>Publishable or anon key <input id="key" type="password" required autocomplete="off"></label>
+    <label>Test owner password <input id="password" type="password" required autocomplete="off"></label>
+    <button id="submit" type="submit">Run test</button>
+  </form>
+  <div id="status" role="status" aria-live="polite"></div>
+  <script>
+    "use strict";
+    const form = document.getElementById("form");
+    const status = document.getElementById("status");
+    const submit = document.getElementById("submit");
+    function say(message) { status.textContent += `${message}\n`; }
+    function requireResult(condition, message) {
+      if (!condition) throw new Error(message);
+    }
+    function projectUrl(value) {
+      let url;
+      try { url = new URL(value); } catch { throw new Error("Enter the test project's URL."); }
+      requireResult(url.protocol === "https:" && /^[a-z0-9]+\.supabase\.co$/.test(url.hostname) &&
+        !url.username && !url.password && !url.port && (url.pathname === "/" || url.pathname === "") &&
+        !url.search && !url.hash, "Enter the test project's HTTPS Supabase URL without a path.");
+      return url.origin;
+    }
+    function publicKey(value) {
+      if (/^sb_publishable_[A-Za-z0-9_-]+$/.test(value)) return value;
+      try {
+        const parts = value.split(".");
+        if (parts.length !== 3) throw new Error();
+        const payload = JSON.parse(atob(parts[1].replace(/-/g, "+").replace(/_/g, "/")));
+        if (payload.role === "anon") return value;
+      } catch {
+        // A non-public or malformed key is rejected below.
+      }
+      throw new Error("Use only the test project's publishable or legacy anon key, not a secret key.");
+    }
+    function uniqueId() {
+      requireResult(globalThis.crypto && typeof crypto.randomUUID === "function", "A current browser with secure ID generation is required.");
+      return crypto.randomUUID();
+    }
+    function loginEmail(username) {
+      return `${[...username].map(char => char.charCodeAt(0).toString(16).padStart(2, "0")).join("")}@login.bbblog.invalid`;
+    }
+    async function runChecks(base, key, ownerPassword) {
+      async function request(path, { method = "GET", token, body, denied = false } = {}) {
+        const headers = { apikey: key, "Content-Type": "application/json" };
+        if (token) headers.Authorization = `Bearer ${token}`;
+        if (method === "POST" && path.startsWith("/rest/v1/") && !path.includes("/rpc/")) {
+          headers.Prefer = "return=representation";
+        }
+        let response;
+        try {
+          response = await fetch(base + path, {
+            method, headers, body: body === undefined ? undefined : JSON.stringify(body),
+            credentials: "omit", cache: "no-store", referrerPolicy: "no-referrer", redirect: "error"
+          });
+        } catch {
+          throw new Error("Could not reach the test project. Check the URL, public key, and connection.");
+        }
+        if (denied) {
+          requireResult(response.status === 403 || response.status === 404,
+            `Expected access to be denied, but received HTTP ${response.status}.`);
+          return null;
+        }
+        if (!response.ok) throw new Error(`Request failed with HTTP ${response.status}.`);
+        const text = await response.text();
+        try { return text ? JSON.parse(text) : null; } catch { throw new Error("The project returned an unexpected response."); }
+      }
+      async function login(email, password) {
+        const result = await request("/auth/v1/token?grant_type=password", {
+          method: "POST", body: { email, password }
+        });
+        requireResult(typeof result?.access_token === "string" && typeof result?.user?.id === "string", "Sign-in returned an unexpected response.");
+        return { token: result.access_token, id: result.user.id };
+      }
+      async function rpc(name, token, body, denied = false) {
+        return request(`/rest/v1/rpc/${name}`, { method: "POST", token, body, denied });
+      }
+      async function archive(type, id, archived, token, denied = false) {
+        return rpc("bbb_load_set_item_archived", token, { p_type: type, p_id: id, p_archived: archived }, denied);
+      }
+      async function provision(token, companyId, role, crewId, username, password, denied = false) {
+        const result = await request("/functions/v1/bbb-load-accounts", {
+          method: "POST", token, denied, body: { companyId, role, crewId, username, password }
+        });
+        if (!denied) requireResult(result?.ok === true, "Account creation returned an unexpected response.");
+      }
+      async function rows(table, token, filter) {
+        const result = await request(`/rest/v1/${table}?${filter}`, { token });
+        requireResult(Array.isArray(result), "The project returned an unexpected data response.");
+        return result;
+      }
+
+      say("Checking that this is the marked test project...");
+      const marker = await request("/rest/v1/rpc/bbb_load_test_marker", { method: "POST", body: {} });
+      requireResult(marker === "bbb-load-disposable-v1", "This is not the marked test project. No sign-in was attempted.");
+
+      say("Checking owner sign-in...");
+      const owner = await login("load-log-test-owner@example.com", ownerPassword);
+      const companyA = uniqueId();
+      const companyB = uniqueId();
+      const crewA = uniqueId();
+      const crewB = uniqueId();
+      const load = uniqueId();
+      const suffix = uniqueId().replaceAll("-", "").slice(0, 20);
+      const adminName = `la${suffix}`;
+      const driverName = `ld${suffix}`;
+      const accountPassword = `Test-${uniqueId()}-${uniqueId()}`;
+
+      say("Creating fictional test companies and accounts...");
+      for (const [id, name] of [[companyA, "Load Log Test A"], [companyB, "Load Log Test B"]]) {
+        await request("/rest/v1/bbb_load_companies", { method: "POST", token: owner.token, body: { id, name } });
+      }
+      await provision(owner.token, companyA, "admin", "", adminName, accountPassword);
+      const admin = await login(loginEmail(adminName), accountPassword);
+      await request("/rest/v1/bbb_load_crew", {
+        method: "POST", token: admin.token,
+        body: { id: crewA, company_id: companyA, first_name: "Test", last_name: "Driver A" }
+      });
+      await request("/rest/v1/bbb_load_crew", {
+        method: "POST", token: owner.token,
+        body: { id: crewB, company_id: companyB, first_name: "Test", last_name: "Driver B" }
+      });
+      await provision(admin.token, companyA, "driver", crewA, driverName, accountPassword);
+      const driver = await login(loginEmail(driverName), accountPassword);
+
+      say("Checking company isolation and load submission...");
+      requireResult((await rows("bbb_load_companies", admin.token, `select=id&id=eq.${companyB}`)).length === 0,
+        "The company admin could see another company.");
+      await archive("crew", crewB, true, admin.token, true);
+      const loadDetails = {
+        p_request_id: load, p_company_id: companyA, p_crew_id: crewA, p_date: "2026-01-01",
+        p_pid: "TEST", p_pickup_destination: "Test pickup", p_dropoff_destination: "Test drop-off",
+        p_pickup_time: "08:00", p_dropoff_time: "09:00", p_material: "Test material"
+      };
+      const number = await rpc("bbb_load_submit", driver.token, loadDetails);
+      requireResult(Number.isInteger(number) && number > 0, "The load number was not returned.");
+      const loadFilter = `select=id,archived_at&id=eq.${load}`;
+      requireResult((await rows("bbb_load_records", driver.token, loadFilter)).length === 0, "The driver could read load history.");
+      requireResult((await rows("bbb_load_records", admin.token, loadFilter)).length === 1, "The company admin could not read the load.");
+      await rpc("bbb_load_set_history_archived", admin.token, { p_load_id: load, p_archived: true }, true);
+
+      say("Checking owner-only history archive and restore...");
+      await rpc("bbb_load_set_history_archived", owner.token, { p_load_id: load, p_archived: true });
+      requireResult((await rows("bbb_load_records", admin.token, loadFilter)).length === 0, "The admin could read archived history.");
+      const archived = await rows("bbb_load_records", owner.token, loadFilter);
+      requireResult(archived.length === 1 && archived[0].archived_at, "The owner could not view archived history.");
+      await rpc("bbb_load_set_history_archived", owner.token, { p_load_id: load, p_archived: false });
+      requireResult((await rows("bbb_load_records", admin.token, loadFilter)).length === 1, "Restored history is unavailable.");
+
+      say("Checking existing-session revocation and restoration...");
+      await archive("user", driver.id, true, admin.token);
+      requireResult((await rows("bbb_load_members", driver.token, `select=user_id&user_id=eq.${driver.id}`)).length === 0,
+        "The archived driver retained membership access.");
+      await rpc("bbb_load_submit", driver.token, { ...loadDetails, p_request_id: uniqueId() }, true);
+      await archive("user", driver.id, false, admin.token);
+      requireResult((await rows("bbb_load_members", driver.token, `select=user_id&user_id=eq.${driver.id}`)).length === 1,
+        "The restored driver did not regain membership access.");
+      await archive("company", companyA, true, owner.token);
+      requireResult((await rows("bbb_load_records", admin.token, loadFilter)).length === 0, "The archived company's admin retained history access.");
+      await provision(admin.token, companyA, "driver", crewA, `lx${suffix}`, accountPassword, true);
+      await archive("company", companyA, false, owner.token);
+      requireResult((await rows("bbb_load_records", admin.token, loadFilter)).length === 1, "Company restoration did not preserve history.");
+      say("PASS: Sign-in, provisioning, isolation, history, and subsequent-session revocation checks completed.");
+      say("Fictional test data remains in the test project. This does not test the actual portal UI or simultaneous requests.");
+    }
+    form.addEventListener("submit", async event => {
+      event.preventDefault();
+      status.textContent = "";
+      submit.disabled = true;
+      const passwordInput = document.getElementById("password");
+      const keyInput = document.getElementById("key");
+      const password = passwordInput.value;
+      const keyValue = keyInput.value.trim();
+      passwordInput.value = "";
+      keyInput.value = "";
+      try {
+        const base = projectUrl(document.getElementById("url").value.trim());
+        const key = publicKey(keyValue);
+        requireResult(password.length > 0, "Enter the fictional test owner's password.");
+        await runChecks(base, key, password);
+      } catch (error) {
+        say(`STOP: ${error.message}`);
+        say("Do not retry uncertain account creation until the test project has been checked. Fictional data may remain.");
+      } finally {
+        submit.disabled = false;
+      }
+    });
+  </script>
+</body>
+</html>
