@@ -65,8 +65,17 @@ export async function handleGroundLogin(request, deps = {}) {
       typeof data.pin !== "string" || !/^\d{4}$/.test(data.pin)) {
     return reply(400, { error: "Invalid sign-in request." });
   }
+  const username = data.username.trim().toLowerCase();
+  if (typeof deps.reserveAccountAttempt === "function") {
+    try {
+      if (await deps.reserveAccountAttempt(username) !== true) return reply(429, { error: "Try again later." });
+    } catch {
+      console.error("Ground Breakers account sign-in protection unavailable.");
+      return reply(503, { error: "Sign-in is unavailable." });
+    }
+  }
   try {
-    const result = await deps.signIn(data.username.trim().toLowerCase(), data.pin);
+    const result = await deps.signIn(username, data.pin);
     if (result === null) return reply(401, { error: "Username or PIN is incorrect." });
     if (typeof result?.accessToken !== "string" || !result.accessToken || !Number.isSafeInteger(result.expiresAt) ||
         result.expiresAt * 1000 <= Date.now()) {
@@ -79,14 +88,14 @@ export async function handleGroundLogin(request, deps = {}) {
   }
 }
 
-export function groundLoginDependencies({ enabled, projectUrl, anonKey, serviceKey, pinPepper, createClient, reserveAttempt } = {}) {
+export function groundLoginDependencies({ enabled, projectUrl, anonKey, serviceKey, pinPepper, createClient, reserveAttempt, reserveAccountAttempt } = {}) {
   if (enabled !== true || !/^https:\/\/[a-z0-9-]+\.supabase\.co$/i.test(projectUrl || "") ||
       typeof anonKey !== "string" || !anonKey.trim() || typeof serviceKey !== "string" || !serviceKey.trim() ||
       typeof pinPepper !== "string" || pinPepper.length < 32 ||
       typeof createClient !== "function" || typeof reserveAttempt !== "function") return { enabled: false };
   const options = { auth: { persistSession: false, autoRefreshToken: false, detectSessionInUrl: false } };
   return {
-    enabled: true, reserveAttempt,
+    enabled: true, reserveAttempt, reserveAccountAttempt,
     async signIn(username, pin) {
       const service = createClient(projectUrl, serviceKey, options);
       const lookup = await service.rpc("ground_breakers_login_identity", { p_username: username });

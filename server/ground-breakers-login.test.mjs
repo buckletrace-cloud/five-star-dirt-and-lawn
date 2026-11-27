@@ -127,3 +127,49 @@ test("host refuses enabled login without an explicit trusted sign-in limiter", (
     gateway: { authorizeIncoming: async () => true, reserveAttempt: async () => true } };
   assert.throws(() => createGroundBreakersHost(options), /protected access is not configured/);
 });
+
+test("the optional account budget blocks or fails closed before PIN verification", async () => {
+  let calls = 0;
+  const login = { enabled: true, reserveAttempt: async () => true,
+    reserveAccountAttempt: async name => { assert.equal(name, "sample.user"); return false; },
+    signIn: async () => { calls++; return null; } };
+  assert.equal((await handleGroundRoute(post(), { enabled: true, login })).status, 429);
+  login.reserveAccountAttempt = async () => { throw new Error("unavailable"); };
+  assert.equal((await handleGroundRoute(post(), { enabled: true, login })).status, 503);
+  assert.equal(calls, 0);
+});
+
+test("shared sign-in budget applies to unknown names and resets without exposing its tables", async () => {
+  const db = new PGlite();
+  try {
+    await db.exec("create role anon; create role authenticated; create role service_role;");
+    await db.exec(await readFile(new URL("../supabase/ground_breakers_login_budget_preparation.sql", import.meta.url), "utf8"));
+    for (const role of ["anon", "authenticated"]) {
+      await db.exec(`set role ${role}`);
+      await assert.rejects(() => db.query("select public.ground_breakers_login_reserve_budget('unknown')"));
+      await assert.rejects(() => db.query("select * from public.ground_breakers_login_name_budget"));
+      await db.exec("reset role");
+    }
+    await db.exec("set role service_role");
+    for (let i = 0; i < 5; i++) {
+      assert.equal((await db.query("select public.ground_breakers_login_reserve_budget('unknown') as ok")).rows[0].ok, true);
+    }
+    assert.equal((await db.query("select public.ground_breakers_login_reserve_budget('unknown') as ok")).rows[0].ok, false);
+    assert.equal((await db.query("select public.ground_breakers_login_reserve_budget('other') as ok")).rows[0].ok, true);
+    const parallel = await Promise.all(Array.from({ length: 10 }, () =>
+      db.query("select public.ground_breakers_login_reserve_budget('parallel') as ok")));
+    assert.equal(parallel.filter(result => result.rows[0].ok).length, 5);
+    await db.exec("reset role");
+    await db.exec("update public.ground_breakers_login_name_budget set window_started_at = clock_timestamp() - interval '16 minutes'");
+    await db.exec("set role service_role");
+    assert.equal((await db.query("select public.ground_breakers_login_reserve_budget('unknown') as ok")).rows[0].ok, true);
+    await db.exec("reset role");
+    await db.exec("update public.ground_breakers_login_global_budget set attempts = 120");
+    await db.exec("set role service_role");
+    assert.equal((await db.query("select public.ground_breakers_login_reserve_budget('new.name') as ok")).rows[0].ok, false);
+    await db.exec("reset role");
+    await db.exec("update public.ground_breakers_login_global_budget set window_started_at = clock_timestamp() - interval '2 minutes'");
+    await db.exec("set role service_role");
+    assert.equal((await db.query("select public.ground_breakers_login_reserve_budget('new.name') as ok")).rows[0].ok, true);
+  } finally { await db.close(); }
+});

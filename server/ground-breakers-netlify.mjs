@@ -81,7 +81,15 @@ function dependencies(env, gateway, event) {
     contact: { enabled: false },
     login: groundLoginDependencies({ ...settings, enabled: staffEnabled && env.GB_LOGIN_ENABLED === "true",
       pinPepper, createClient, reserveAttempt: typeof gateway.reserveSignInAttempt === "function"
-        ? request => gateway.reserveSignInAttempt(request, event) : undefined }),
+        ? request => gateway.reserveSignInAttempt(request, event) : undefined,
+      async reserveAccountAttempt(username) {
+        const client = createClient(projectUrl, serviceKey, {
+          auth: { persistSession: false, autoRefreshToken: false, detectSessionInUrl: false }
+        });
+        const result = await client.rpc("ground_breakers_login_reserve_budget", { p_username: username });
+        if (result.error || typeof result.data !== "boolean") throw new Error("Shared sign-in budget unavailable.");
+        return result.data;
+      } }),
     staffAccess,
     ownerAccounts
   };
