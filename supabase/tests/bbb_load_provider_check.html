@@ -124,7 +124,7 @@
       const suffix = uniqueId().replaceAll("-", "").slice(0, 20);
       const adminName = `la${suffix}`;
       const driverName = `ld${suffix}`;
-      const accountPassword = `Test-${uniqueId()}-${uniqueId()}`;
+      const accountPassword = `Test-${uniqueId()}`;
 
       say("Creating fictional test companies and accounts...");
       for (const [id, name] of [[companyA, "Load Log Test A"], [companyB, "Load Log Test B"]]) {

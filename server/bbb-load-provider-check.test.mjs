@@ -75,7 +75,11 @@ test("test page checks provider integration and revocation without disclosing cr
       if (body.email.startsWith("6c61")) return response({ access_token: "admin", user: { id: "admin-id" } });
       if (body.email.startsWith("6c64")) return response({ access_token: "driver", user: { id: "driver-id" } });
     }
-    if (path.endsWith("/bbb-load-accounts")) return state.companyArchived ? response({}, 404) : response({ ok: true });
+    if (path.endsWith("/bbb-load-accounts")) {
+      assert.ok(Buffer.byteLength(body.password, "utf8") <= 72);
+      assert.ok(body.password.length >= 12);
+      return state.companyArchived ? response({}, 404) : response({ ok: true });
+    }
     if (path.endsWith("/bbb_load_companies") && options.method === "GET") return response([]);
     if (path.endsWith("/bbb_load_companies") || path.endsWith("/bbb_load_crew")) return response([body]);
     if (path.endsWith("/bbb_load_set_item_archived")) {
