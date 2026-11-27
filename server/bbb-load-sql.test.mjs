@@ -107,6 +107,10 @@ test("isolated test owner setup refuses nonempty projects", async () => {
 
 test("isolated test migrations match their sources and refuse populated projects", async () => {
   const migrations = await readFile(new URL("../supabase/tests/bbb_load_test_migrations.sql", import.meta.url), "utf8");
+  const checks = await readFile(new URL("../supabase/tests/bbb_load_test_project_checks.sql", import.meta.url), "utf8");
+  const fixture = await readFile(new URL("../supabase/tests/bbb_load_item_archive.sql", import.meta.url), "utf8");
+  assert.ok(checks.includes(`-- Source: supabase/tests/bbb_load_item_archive.sql\n${
+    fixture.replace(/^begin;\n|^rollback;\n/gm, "")}`));
   for (const name of ["bbb_load_companies.sql", "bbb_load_workflow.sql",
     "bbb_load_account_provisioning.sql", "bbb_load_history_archive.sql", "bbb_load_item_archive.sql"]) {
     const source = await readFile(new URL(`../supabase/${name}`, import.meta.url), "utf8");
@@ -125,7 +129,12 @@ test("isolated test migrations match their sources and refuse populated projects
         assert.equal(result.rows[0].companies, null);
       } else {
         await db.exec(migrations);
-        await run(db, "tests/bbb_load_item_archive.sql");
+        await db.exec(checks);
+        const result = await db.query("select count(*)::integer as users from auth.users");
+        assert.equal(result.rows[0].users, 0);
+        await db.exec("insert into auth.users (id) values ('00000000-0000-4000-8000-000000000001')");
+        await assert.rejects(db.exec(checks), /Test project contains data/);
+        await db.exec("rollback");
       }
     } finally {
       await db.close();
