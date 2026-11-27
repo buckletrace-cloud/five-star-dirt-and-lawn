@@ -5,6 +5,7 @@ import { spawnSync } from "node:child_process";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { runInNewContext } from "node:vm";
+import { gunzipSync } from "node:zlib";
 
 const generator = new URL("./make-bbb-load-test-ui.mjs", import.meta.url);
 const root = new URL("../", import.meta.url);
@@ -22,7 +23,9 @@ test("isolated UI bundle rejects production and contains the maintained portal s
 
     const generated = spawnSync(process.execPath, [generator.pathname, "https://previewtest.supabase.co", output], { encoding: "utf8" });
     assert.equal(generated.status, 0, generated.stderr);
-    const page = await readFile(output, "utf8");
+    const portable = await readFile(output, "utf8");
+    const compressed = portable.match(/<script type="application\/octet-stream" id="payload">([^<]+)<\/script>/)[1];
+    const page = gunzipSync(Buffer.from(compressed, "base64")).toString("utf8");
     assert.match(page, /connect-src https:\/\/previewtest\.supabase\.co/);
     assert.doesNotMatch(page, new RegExp(production.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")));
     assert.match(page, /bbb-load-disposable-v1/);

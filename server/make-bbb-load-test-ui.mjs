@@ -1,6 +1,7 @@
 import { readFile, writeFile } from "node:fs/promises";
 import { resolve } from "node:path";
 import { fileURLToPath } from "node:url";
+import { gzipSync } from "node:zlib";
 
 const root = fileURLToPath(new URL("../", import.meta.url));
 const read = path => readFile(resolve(root, path), "utf8");
@@ -59,5 +60,25 @@ const licenseComment = `<!-- Bundled browser client notices:\n${licenses.join("\
 const page = licenseComment + shell
   .replaceAll("__TEST_PROJECT_URL__", url.origin)
   .replace("__PAYLOAD__", payload);
-await writeFile(output, page, { flag: "wx" });
+const compressed = gzipSync(page, { level: 9 }).toString("base64");
+const portable = `<!doctype html>
+<html lang="en"><head><meta charset="utf-8"><title>Load Log test portal</title></head>
+<body><p id="status">Opening the test portal...</p>
+<script type="application/octet-stream" id="payload">${compressed}</script>
+<script>
+  (async () => {
+    try {
+      const binary = atob(document.getElementById("payload").textContent);
+      const bytes = Uint8Array.from(binary, char => char.charCodeAt(0));
+      const stream = new Blob([bytes]).stream().pipeThrough(new DecompressionStream("gzip"));
+      const page = await new Response(stream).text();
+      document.open();
+      document.write(page);
+      document.close();
+    } catch {
+      document.getElementById("status").textContent = "Could not open the test portal. Use a current version of Chrome or Edge.";
+    }
+  })();
+</script></body></html>`;
+await writeFile(output, portable, { flag: "wx" });
 console.log(`Created isolated UI test page: ${output}`);
