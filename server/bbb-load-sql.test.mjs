@@ -1,4 +1,5 @@
 import { test } from "node:test";
+import assert from "node:assert/strict";
 import { readFile } from "node:fs/promises";
 import { PGlite } from "@electric-sql/pglite";
 
@@ -64,5 +65,42 @@ test("release preflight runs read-only with missing and installed Load Log objec
     await run(db, "bbb_load_release_preflight.sql");
   } finally {
     await db.close();
+  }
+});
+
+test("isolated test owner setup refuses nonempty projects", async () => {
+  for (const existing of [
+    "",
+    "insert into auth.users (id) values ('00000000-0000-4000-8000-000000000001')",
+    "insert into storage.objects (id) values (1)",
+    "create view public.existing_view as select 1",
+    "create function public.bbb_existing() returns integer language sql as 'select 1'",
+  ]) {
+    const db = new PGlite();
+    try {
+      await db.exec(`
+        create role anon;
+        create role authenticated;
+        create role service_role;
+        create schema auth;
+        create schema storage;
+        create table auth.users (id uuid primary key);
+        create table storage.objects (id integer primary key);
+        create function auth.uid() returns uuid language sql as 'select null::uuid';
+        ${existing};
+      `);
+      if (existing) {
+        await assert.rejects(run(db, "tests/bbb_load_test_owner_setup.sql"), /Test project is not empty/);
+        await db.exec("rollback");
+        const result = await db.query("select to_regclass('public.bbb_owners') as owners");
+        assert.equal(result.rows[0].owners, null);
+      } else {
+        await run(db, "tests/bbb_load_test_owner_setup.sql");
+        const result = await db.query("select to_regclass('public.bbb_owners') as owners");
+        assert.equal(result.rows[0].owners, "bbb_owners");
+      }
+    } finally {
+      await db.close();
+    }
   }
 });
