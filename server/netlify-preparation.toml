@@ -2,16 +2,11 @@
 [build]
   command = "npm --prefix server ci --omit=dev"
   functions = "server/netlify-functions"
+  edge_functions = "server/netlify-edge"
 
 [functions]
   node_bundler = "esbuild"
   external_node_modules = ["sharp"]
-
-[[redirects]]
-  from = "/api/ground-breakers/*"
-  to = "/.netlify/functions/ground-breakers/:splat"
-  status = 200
-  force = true
 
 [[redirects]]
   from = "/__ground-breakers-config.js"

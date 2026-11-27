@@ -48,6 +48,8 @@ function requestFromEvent(event) {
   if (!["GET", "HEAD"].includes(method) && typeof event.body === "string") {
     body = Buffer.from(event.body, event.isBase64Encoded === true ? "base64" : "utf8");
     if (body.byteLength > 65536) throw new RangeError("Request body exceeds the function limit.");
+    headers.set("content-length", String(body.byteLength));
+    headers.delete("transfer-encoding");
   }
   return new Request(url, { method, headers, ...(body ? { body } : {}) });
 }
