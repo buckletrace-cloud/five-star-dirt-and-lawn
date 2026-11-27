@@ -141,3 +141,40 @@ test("isolated test migrations match their sources and refuse populated projects
     }
   }
 });
+
+test("isolated owner assignment requires the confirmed fictional account", async () => {
+  for (const [email, confirmed] of [
+    ["load-log-test-owner@example.com", true],
+    ["load-log-test-owner@example.com", false],
+    ["other@example.com", true],
+  ]) {
+    const db = await setup();
+    try {
+      await db.exec(`
+        alter table auth.users add column email_confirmed_at timestamptz;
+        create schema storage;
+        create table storage.objects (id integer primary key);
+      `);
+      await run(db, "tests/bbb_load_test_migrations.sql");
+      await db.exec(`
+        insert into auth.users (id, email, email_confirmed_at)
+        values ('00000000-0000-4000-8000-000000000001', '${email}', ${confirmed ? "now()" : "null"});
+      `);
+      if (email !== "load-log-test-owner@example.com" || !confirmed) {
+        await assert.rejects(run(db, "tests/bbb_load_test_owner_assignment.sql"), /test owner was not found/);
+        await db.exec("rollback");
+        const result = await db.query("select count(*)::integer as owners from public.bbb_owners");
+        assert.equal(result.rows[0].owners, 0);
+      } else {
+        await run(db, "tests/bbb_load_test_owner_assignment.sql");
+        const result = await db.query(`
+          select count(*)::integer as owners from public.bbb_owners o
+          join public.bbb_load_archive_owner a on a.user_id = o.user_id
+        `);
+        assert.equal(result.rows[0].owners, 1);
+      }
+    } finally {
+      await db.close();
+    }
+  }
+});
