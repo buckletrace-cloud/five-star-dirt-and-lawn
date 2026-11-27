@@ -76,7 +76,7 @@ const portable = `<!doctype html>
       document.write(page);
       document.close();
     } catch {
-      document.getElementById("status").textContent = "Could not open the test portal. Use a current version of Chrome or Edge.";
+      document.getElementById("status").textContent = "Could not open the test portal. Check that all pieces were copied in order, or use a current version of Chrome or Edge.";
     }
   })();
 </script></body></html>`;

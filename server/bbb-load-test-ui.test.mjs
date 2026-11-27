@@ -1,6 +1,6 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { readFile, mkdtemp, rm } from "node:fs/promises";
+import { readFile, mkdtemp, readdir, rm } from "node:fs/promises";
 import { spawnSync } from "node:child_process";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
@@ -26,6 +26,18 @@ test("isolated UI bundle rejects production and contains the maintained portal s
     const portable = await readFile(output, "utf8");
     const compressed = portable.match(/<script type="application\/octet-stream" id="payload">([^<]+)<\/script>/)[1];
     const page = gunzipSync(Buffer.from(compressed, "base64")).toString("utf8");
+    const partsDir = join(dir, "parts");
+    const split = spawnSync(process.execPath, [
+      new URL("./make-bbb-load-test-ui-parts.mjs", import.meta.url).pathname, output, partsDir,
+    ], { encoding: "utf8" });
+    assert.equal(split.status, 0, split.stderr);
+    const files = (await readdir(partsDir)).sort();
+    assert.ok(files.length > 1);
+    const parts = await Promise.all(files.map(name => readFile(join(partsDir, name), "utf8")));
+    assert.ok(parts.every(part => Buffer.byteLength(part) < 20000));
+    const assembled = parts.join("\n");
+    const assembledPayload = assembled.match(/<script type="application\/octet-stream" id="payload">([A-Za-z0-9+/=\s]+)<\/script>/)[1];
+    assert.equal(gunzipSync(Buffer.from(assembledPayload, "base64")).toString("utf8"), page);
     assert.match(page, /connect-src https:\/\/previewtest\.supabase\.co/);
     assert.doesNotMatch(page, new RegExp(production.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")));
     assert.match(page, /bbb-load-disposable-v1/);
