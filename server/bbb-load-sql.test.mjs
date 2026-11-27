@@ -172,6 +172,13 @@ test("isolated owner assignment requires the confirmed fictional account", async
           join public.bbb_load_archive_owner a on a.user_id = o.user_id
         `);
         assert.equal(result.rows[0].owners, 1);
+        await run(db, "tests/bbb_load_test_marker.sql");
+        await db.exec("set role anon");
+        const marker = await db.query("select public.bbb_load_test_marker() as marker");
+        assert.equal(marker.rows[0].marker, "bbb-load-disposable-v1");
+        await db.exec("reset role");
+        await assert.rejects(run(db, "tests/bbb_load_test_marker.sql"), /Unexpected test project state/);
+        await db.exec("rollback");
       }
     } finally {
       await db.close();
