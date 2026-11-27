@@ -1,6 +1,7 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { readFile } from "node:fs/promises";
+import { runInNewContext } from "node:vm";
 import { PGlite } from "@electric-sql/pglite";
 import { handleGroundNetlifyEvent } from "./ground-breakers-netlify.mjs";
 import { groundBreakersBrowserConfig } from "./ground-breakers-netlify-config.mjs";
@@ -47,7 +48,20 @@ test("Netlify adapter derives content length from the decoded body", async () =>
   assert.equal(length, "2");
 });
 
-test("Netlify browser config cannot be enabled by environment variables", () => {
+test("staff routes remain disabled until release approval", async () => {
+  const result = await handleGroundNetlifyEvent({
+    httpMethod: "GET", path: "/api/ground-breakers/staff/me",
+    headers: { authorization: "Bearer fictional" }
+  }, {
+    env: { GB_STAFF_ENABLED: "true", GB_SUPABASE_URL: "https://test.supabase.co",
+      GB_SUPABASE_ANON_KEY: "fictional-public", GB_SERVICE_ROLE_KEY: "fictional-private",
+      GB_PIN_PEPPER: "fictional-private-pin-pepper-at-least-32" },
+    gateway: { authorizeIncoming: async () => true }
+  });
+  assert.equal(result.statusCode, 503);
+});
+
+test("Netlify browser config fails closed without explicit release and complete server settings", () => {
   const script = groundBreakersBrowserConfig({
     GB_STAFF_ENABLED: "true",
     GB_LOGIN_ENABLED: "true",
@@ -56,6 +70,35 @@ test("Netlify browser config cannot be enabled by environment variables", () => 
   assert.match(script, /"ownerAccess":false/);
   assert.match(script, /"login":false/);
   assert.match(script, /"staff":false/);
+});
+
+test("approved browser config exposes only the public key and selected features", async () => {
+  const env = {
+    GB_RELEASE_APPROVED: "true", GB_GATEWAY_ENABLED: "true", GB_STAFF_ENABLED: "true",
+    GB_LOGIN_ENABLED: "true", GB_OWNER_ACCESS_ENABLED: "true", GB_DRIVER_LINKING_ENABLED: "true",
+    GB_GATEWAY_ORIGIN: "https://preview.example.invalid", GB_SUPABASE_URL: "https://test.supabase.co",
+    GB_SUPABASE_ANON_KEY: "sb_publishable_fictional", GB_SERVICE_ROLE_KEY: "fictional-private-service-key",
+    GB_PIN_PEPPER: "fictional-private-pin-pepper-at-least-32",
+    GB_GATEWAY_SECRET: "fictional-private-gateway-secret-at-least-32", GB_TIME_ZONE: "America/Chicago"
+  };
+  const script = groundBreakersBrowserConfig(env);
+  for (const flag of ["staff", "login", "ownerAccess", "driverLinking"]) assert.match(script, new RegExp(`"${flag}":true`));
+  assert.match(script, /sb_publishable_fictional/);
+  for (const secret of [env.GB_SERVICE_ROLE_KEY, env.GB_PIN_PEPPER, env.GB_GATEWAY_SECRET]) assert.doesNotMatch(script, new RegExp(secret));
+  const unsafe = groundBreakersBrowserConfig({ ...env, GB_SUPABASE_ANON_KEY: env.GB_SERVICE_ROLE_KEY });
+  assert.match(unsafe, /"staff":false/);
+  assert.doesNotMatch(unsafe, /fictional-private-service-key/);
+  const serviceJwt = `e30.${Buffer.from('{"role":"service_role"}').toString("base64url")}.signature`;
+  assert.match(groundBreakersBrowserConfig({ ...env, GB_SUPABASE_ANON_KEY: serviceJwt }), /"staff":false/);
+  const anonJwt = `e30.${Buffer.from('{"role":"anon"}').toString("base64url")}.signature`;
+  assert.match(groundBreakersBrowserConfig({ ...env, GB_SUPABASE_ANON_KEY: anonJwt }), /"staff":true/);
+  const window = {};
+  runInNewContext(script, { window });
+  const config = window.GROUND_BREAKERS_LIVE_CONFIG;
+  await config.setSession("fictional-token", Math.floor(Date.now() / 1000) + 60);
+  assert.equal(await config.getAccessToken(), "fictional-token");
+  await config.clearSession();
+  await assert.rejects(() => config.getAccessToken());
 });
 
 test("signed gateway rejects forged, altered, stale and replayed requests", async () => {

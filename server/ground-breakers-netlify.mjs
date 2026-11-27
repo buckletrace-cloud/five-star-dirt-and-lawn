@@ -64,7 +64,7 @@ function dependencies(env, gateway, event) {
   if (!ready) return { enabled: false };
 
   const settings = { enabled: true, projectUrl, anonKey, serviceKey, privateBucket, createClient };
-  const staffEnabled = env.GB_STAFF_ENABLED === "true" && pinPepper.length >= 32;
+  const staffEnabled = env.GB_RELEASE_APPROVED === "true" && env.GB_STAFF_ENABLED === "true" && pinPepper.length >= 32;
   const inboxEnabled = staffEnabled && env.GB_INBOX_ENABLED === "true";
   const staffAccess = groundStaffDependencies({ ...settings, enabled: staffEnabled,
     pinPepper, timeZone: env.GB_TIME_ZONE });
