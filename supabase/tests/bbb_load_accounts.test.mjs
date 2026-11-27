@@ -117,6 +117,18 @@ test("only an owner may create an admin login", async () => {
   assert.equal(allowed.calls.find(call => call[0] === "rpc")[2].p_crew, null);
 });
 
+test("account passwords obey the provider's UTF-8 byte limit", async () => {
+  for (const [password, allowed] of [
+    ["a".repeat(12), true], ["a".repeat(72), true], ["a".repeat(73), false],
+    ["€".repeat(24), true], ["€".repeat(25), false], ["😀".repeat(6), false],
+  ]) {
+    const f = fixture();
+    const response = await handleLoadAccount(request({ ...payload, password }), f.deps);
+    assert.equal(response.status, allowed ? 200 : 400);
+    assert.equal(f.calls.some(call => call[0] === "create"), allowed);
+  }
+});
+
 test("ambiguous Auth or membership results never delete the account", async () => {
   for (const mutate of [
     ({ state }) => { state.created = new Error("network"); },

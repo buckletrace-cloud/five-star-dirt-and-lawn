@@ -37,8 +37,11 @@ export async function handleLoadAccount(request: Request, deps: Dependencies): P
     const password = String(body.password || "");
     if (!uuid.test(companyId) || !["admin", "driver"].includes(role) ||
       (role === "driver" && !uuid.test(crewId)) || (role === "admin" && crewId) ||
-      !/^[a-z0-9._-]{3,32}$/.test(username) || password.length < 12 || password.length > 128) {
-      return reply({ error: "Enter a valid company, username, and password of 12 to 128 characters." }, 400);
+      !/^[a-z0-9._-]{3,32}$/.test(username)) {
+      return reply({ error: "Enter a valid company and username." }, 400);
+    }
+    if ([...password].length < 12 || new TextEncoder().encode(password).length > 72) {
+      return reply({ error: "Password must be at least 12 characters and no more than 72 UTF-8 bytes." }, 400);
     }
     const { data: owner, error: ownerError } = await admin.from("bbb_owners")
       .select("user_id").eq("user_id", identity.user.id).maybeSingle();

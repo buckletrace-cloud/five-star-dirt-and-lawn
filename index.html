@@ -270,8 +270,8 @@
         <h3 id="bbbLoadAccountTitle"></h3>
         <label for="bbbLoadAccountUsername">Username (3–32 letters, numbers, dots, underscores or hyphens)</label>
         <input id="bbbLoadAccountUsername" minlength="3" maxlength="32" pattern="[A-Za-z0-9._-]{3,32}" autocomplete="off" required>
-        <label for="bbbLoadAccountPassword">Password (12–128 characters)</label>
-        <input id="bbbLoadAccountPassword" type="password" minlength="12" maxlength="128" autocomplete="new-password" required>
+        <label for="bbbLoadAccountPassword">Password (at least 12 characters, maximum 72 UTF-8 bytes)</label>
+        <input id="bbbLoadAccountPassword" type="password" minlength="12" maxlength="72" autocomplete="new-password" required>
         <p id="bbbLoadAccountStatus" class="helper" role="status" aria-live="polite"></p>
         <div class="crew-edit-actions"><button id="bbbLoadAccountSave" class="button button-primary bbb-load-action" type="submit">Create Login</button>
           <button id="bbbLoadAccountCancel" class="button button-secondary" type="button">Cancel</button></div>

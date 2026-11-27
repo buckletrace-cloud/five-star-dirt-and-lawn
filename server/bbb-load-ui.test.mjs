@@ -109,3 +109,17 @@ test("Load Log IDs remain UUIDs when randomUUID is unavailable", async () => {
   assert.equal(vm.runInContext("bbbLoadNewId()", context), "");
   assert.match(messages[0], /Secure ID generation is unavailable/);
 });
+
+test("account password validation counts UTF-8 bytes and characters", async () => {
+  const source = await readFile(new URL("../bbb-load-portal.js", import.meta.url), "utf8");
+  const helper = source.slice(source.indexOf("function bbbLoadPasswordValid("), source.indexOf('$("bbbLoadCreateAdmin")'));
+  const context = vm.createContext({ TextEncoder });
+  vm.runInContext(helper, context);
+  for (const [password, allowed] of [
+    ["a".repeat(12), true], ["a".repeat(72), true], ["a".repeat(73), false],
+    ["€".repeat(24), true], ["€".repeat(25), false], ["😀".repeat(6), false],
+  ]) {
+    context.password = password;
+    assert.equal(vm.runInContext("bbbLoadPasswordValid(password)", context), allowed);
+  }
+});

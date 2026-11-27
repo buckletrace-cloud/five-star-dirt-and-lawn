@@ -61,7 +61,7 @@
       return `${[...username].map(char => char.charCodeAt(0).toString(16).padStart(2, "0")).join("")}@login.bbblog.invalid`;
     }
     async function runChecks(base, key, ownerPassword) {
-      async function request(path, { method = "GET", token, body, denied = false } = {}) {
+      async function request(path, { method = "GET", token, body, denied = false, expectedStatus } = {}) {
         const headers = { apikey: key, "Content-Type": "application/json" };
         if (token) headers.Authorization = `Bearer ${token}`;
         if (method === "POST" && path.startsWith("/rest/v1/") && !path.includes("/rpc/")) {
@@ -75,6 +75,11 @@
           });
         } catch {
           throw new Error("Could not reach the test project. Check the URL, public key, and connection.");
+        }
+        if (expectedStatus !== undefined) {
+          requireResult(response.status === expectedStatus,
+            `Expected HTTP ${expectedStatus}, but received HTTP ${response.status}.`);
+          return null;
         }
         if (denied) {
           requireResult(response.status === 403 || response.status === 404,
@@ -124,12 +129,16 @@
       const suffix = uniqueId().replaceAll("-", "").slice(0, 20);
       const adminName = `la${suffix}`;
       const driverName = `ld${suffix}`;
-      const accountPassword = `Test-${uniqueId()}`;
+      const accountPassword = `Test-${uniqueId()}-${uniqueId().slice(0, 30)}`;
 
       say("Creating fictional test companies and accounts...");
       for (const [id, name] of [[companyA, "Load Log Test A"], [companyB, "Load Log Test B"]]) {
         await request("/rest/v1/bbb_load_companies", { method: "POST", token: owner.token, body: { id, name } });
       }
+      await request("/functions/v1/bbb-load-accounts", {
+        method: "POST", token: owner.token, expectedStatus: 400,
+        body: { companyId: companyA, role: "admin", crewId: "", username: `ln${suffix}`, password: "a".repeat(73) }
+      });
       await provision(owner.token, companyA, "admin", "", adminName, accountPassword);
       const admin = await login(loginEmail(adminName), accountPassword);
       await request("/rest/v1/bbb_load_crew", {

@@ -512,6 +512,9 @@ function openBbbLoadAccount(role, crewId, title) {
   $("bbbLoadAccountForm").classList.remove("hidden");
   $("bbbLoadAccountUsername").focus();
 }
+function bbbLoadPasswordValid(password) {
+  return [...password].length >= 12 && new TextEncoder().encode(password).length <= 72;
+}
 $("bbbLoadCreateAdmin").addEventListener("click", () => {
   if (bbbOwnerSignedIn) openBbbLoadAccount("admin", "", "Create Company Admin Login");
 });
@@ -532,13 +535,18 @@ $("bbbLoadAccountForm").addEventListener("submit", async event => {
   event.preventDefault();
   const client = bbbLoadActiveClient();
   if (!client || !bbbLoadCanManage() || bbbLoadSaving) return;
+  const password = $("bbbLoadAccountPassword").value;
+  if (!bbbLoadPasswordValid(password)) {
+    $("bbbLoadAccountStatus").textContent = "Password must be at least 12 characters and no more than 72 UTF-8 bytes.";
+    return;
+  }
   bbbLoadSaving = true;
   $("bbbLoadAccountSave").disabled = true;
   $("bbbLoadAccountStatus").textContent = "Creating login...";
   try {
     const { data, error } = await client.functions.invoke("bbb-load-accounts", {
       body: { companyId: bbbLoadCompanyId, role: bbbLoadAccountRole, crewId: bbbLoadAccountCrew,
-        username: $("bbbLoadAccountUsername").value.trim(), password: $("bbbLoadAccountPassword").value }
+        username: $("bbbLoadAccountUsername").value.trim(), password }
     });
     if (error) {
       console.error("Could not confirm Load Log login creation.", error);
