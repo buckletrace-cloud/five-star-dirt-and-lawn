@@ -1,0 +1,90 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'unsafe-inline'; style-src 'unsafe-inline'; connect-src __TEST_PROJECT_URL__; img-src data:; form-action 'none'; frame-src 'none'; base-uri 'none'">
+  <title>Load Log test portal</title>
+</head>
+<body>
+  <h1>Load Log test portal</h1>
+  <p>This page connects only to the separate test project. Use fictional information and the fictional test account. It is not the live portal.</p>
+  <form id="setup">
+    <label>Test project's publishable or legacy anon key
+      <input id="key" type="password" required autocomplete="off">
+    </label>
+    <button id="open" type="submit">Open test portal</button>
+  </form>
+  <p id="status" role="status" aria-live="polite"></p>
+  <script type="application/json" id="payload">__PAYLOAD__</script>
+  <script>
+    "use strict";
+    const testOrigin = "__TEST_PROJECT_URL__";
+    const setup = document.getElementById("setup");
+    const keyInput = document.getElementById("key");
+    const status = document.getElementById("status");
+    const open = document.getElementById("open");
+    function isPublicKey(value) {
+      if (/^sb_publishable_[A-Za-z0-9_-]+$/.test(value)) return true;
+      try {
+        const parts = value.split(".");
+        return parts.length === 3 && JSON.parse(atob(parts[1].replace(/-/g, "+").replace(/_/g, "/"))).role === "anon";
+      } catch {
+        return false;
+      }
+    }
+    setup.addEventListener("submit", async event => {
+      event.preventDefault();
+      const key = keyInput.value.trim();
+      keyInput.value = "";
+      if (!isPublicKey(key)) {
+        status.textContent = "Use the test project's publishable or anon public key, not a secret key.";
+        return;
+      }
+      open.disabled = true;
+      status.textContent = "Checking the test project...";
+      try {
+        const response = await fetch(`${testOrigin}/rest/v1/rpc/bbb_load_test_marker`, {
+          method: "POST", headers: { apikey: key, "Content-Type": "application/json" },
+          body: "{}", credentials: "omit", cache: "no-store", referrerPolicy: "no-referrer", redirect: "error"
+        });
+        if (!response.ok || await response.json() !== "bbb-load-disposable-v1") throw new Error("Unmarked project");
+        const payload = JSON.parse(document.getElementById("payload").textContent);
+        const nativeFetch = window.fetch.bind(window);
+        window.fetch = (input, init) => {
+          const request = new Request(input, { ...init, credentials: "omit", redirect: "error", referrerPolicy: "no-referrer" });
+          if (new URL(request.url).origin !== testOrigin) {
+            return Promise.reject(new Error("Only the test project is allowed."));
+          }
+          return nativeFetch(request);
+        };
+        window.FIVE_STAR_SUPABASE_CONFIG = { url: testOrigin, anonKey: key };
+        window.DIRTWORKS_SUPABASE_CONFIG = {};
+        document.body.innerHTML = payload.body;
+        const banner = document.createElement("p");
+        banner.textContent = "TEST PORTAL ONLY — use fictional data. This is not the live site.";
+        banner.style.cssText = "background:#ffe56c;color:#111;padding:12px;text-align:center;font-weight:bold;margin:0";
+        document.body.prepend(banner);
+        for (const link of document.querySelectorAll('a[href^="http"]')) {
+          link.removeAttribute("href");
+          link.removeAttribute("target");
+        }
+        const style = document.createElement("style");
+        style.textContent = payload.css;
+        document.head.append(style);
+        for (const source of [payload.sdk, ...payload.scripts]) {
+          const script = document.createElement("script");
+          script.textContent = source;
+          document.body.append(script);
+        }
+        const start = document.createElement("script");
+        start.textContent = 'showScreen("bbbLoadAuthScreen");';
+        document.body.append(start);
+      } catch {
+        status.textContent = "Could not verify the test project. Check the public key and connection; no portal sign-in was attempted.";
+        open.disabled = false;
+      }
+    });
+  </script>
+</body>
+</html>
