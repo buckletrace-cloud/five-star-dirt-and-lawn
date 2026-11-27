@@ -1,4 +1,5 @@
 import { groundBreakersBrowserConfig } from "../ground-breakers-netlify-config.mjs";
+import { isIsolatedPreviewEnvironment } from "../isolated-preview-projects.mjs";
 
 export const handler = async () => ({
   statusCode: 200,
@@ -7,5 +8,5 @@ export const handler = async () => ({
     "Content-Type": "application/javascript; charset=utf-8",
     "X-Content-Type-Options": "nosniff"
   },
-  body: groundBreakersBrowserConfig()
+  body: groundBreakersBrowserConfig(isIsolatedPreviewEnvironment(process.env) ? process.env : {})
 });

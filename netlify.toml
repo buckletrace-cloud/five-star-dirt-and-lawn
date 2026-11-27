@@ -1,0 +1,26 @@
+# This configuration is for a separate, test-only Netlify site.
+[build]
+  command = "npm --prefix server ci --omit=dev && node server/build-isolated-preview.mjs"
+  publish = "preview-site"
+  functions = "server/netlify-functions"
+  edge_functions = "server/netlify-edge"
+
+[build.environment]
+  NODE_VERSION = "22"
+
+[functions]
+  node_bundler = "esbuild"
+  external_node_modules = ["sharp"]
+
+[[redirects]]
+  from = "/__ground-breakers-config.js"
+  to = "/.netlify/functions/ground-breakers-config"
+  status = 200
+  force = true
+
+[[headers]]
+  for = "/*"
+  [headers.values]
+    Content-Security-Policy = "default-src 'self'; script-src 'self' https://cdn.jsdelivr.net; style-src 'self' 'unsafe-inline'; img-src 'self' data:; connect-src 'self' https://zjpyzzewgpffjjsjsypy.supabase.co https://zsnjuqipjzvfzidxokaw.supabase.co; object-src 'none'; base-uri 'self'; form-action 'none'"
+    X-Content-Type-Options = "nosniff"
+    X-Robots-Tag = "noindex, nofollow"
