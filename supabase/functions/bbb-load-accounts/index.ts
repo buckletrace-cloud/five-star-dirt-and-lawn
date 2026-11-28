@@ -30,15 +30,16 @@ Deno.serve(async request => {
     const { data: identity, error: identityError } = await admin.auth.getUser(token);
     if (identityError || !identity.user) return reply({ error: "Sign in is required." }, 401);
     const body = await request.json() as Record<string, unknown>;
+    const action = String(body.action || "create");
     const companyId = String(body.companyId || "");
     const crewId = String(body.crewId || "");
     const role = String(body.role || "");
-    const username = String(body.username || "").trim().toLowerCase();
-    const password = String(body.password || "");
-    if (!uuid.test(companyId) || !["admin", "driver"].includes(role) ||
-      (role === "driver" && !uuid.test(crewId)) || (role === "admin" && crewId) ||
-      !/^[a-z0-9._-]{3,32}$/.test(username) || password.length < 12 || password.length > 128) {
-      return reply({ error: "Enter a valid company, username, and password of 12 to 128 characters." }, 400);
+    const needsRole = action === "create" || action === "setRole";
+    if (!["create", "setRole", "deleteCrew"].includes(action) || !uuid.test(companyId) ||
+      (crewId && !uuid.test(crewId)) || (needsRole && !["admin", "driver"].includes(role)) ||
+      (action === "create" && role === "driver" && !uuid.test(crewId)) ||
+      (["setRole", "deleteCrew"].includes(action) && !uuid.test(crewId))) {
+      return reply({ error: "Enter a valid company, crew profile, and role." }, 400);
     }
     const { data: owner, error: ownerError } = await admin.from("bbb_owners")
       .select("user_id").eq("user_id", identity.user.id).maybeSingle();
@@ -46,25 +47,63 @@ Deno.serve(async request => {
     const { data: member, error: memberError } = await admin.from("bbb_load_members")
       .select("role,company_id").eq("user_id", identity.user.id).maybeSingle();
     if (memberError) throw memberError;
-    if (!owner && (role !== "driver" || member?.role !== "admin" || member.company_id !== companyId)) {
-      return reply({ error: "You cannot create this account." }, 403);
+    const companyAdmin = member?.role === "admin" && member.company_id === companyId;
+    // Owners manage everything; company admins manage only crew-linked logins in their company.
+    if (!owner && (!companyAdmin || !crewId)) {
+      return reply({ error: "You cannot manage this account." }, 403);
     }
     const { data: company, error: companyError } = await admin.from("bbb_load_companies")
       .select("id").eq("id", companyId).maybeSingle();
     if (companyError) throw companyError;
     if (!company) return reply({ error: "Company not found." }, 404);
-    if (role === "driver") {
+    if (crewId) {
       const { data: crew, error: crewError } = await admin.from("bbb_load_crew")
         .select("id").eq("id", crewId).eq("company_id", companyId).maybeSingle();
       if (crewError) throw crewError;
       if (!crew) return reply({ error: "Crew profile not found for this company." }, 404);
+    }
+    if (action === "setRole") {
+      const { data: updated, error: updateError } = await admin.from("bbb_load_members")
+        .update({ role }).eq("crew_id", crewId).eq("company_id", companyId).select("user_id");
+      if (updateError) throw updateError;
+      return reply({ ok: true, updated: updated?.length || 0 });
+    }
+    if (action === "deleteCrew") {
+      const { data: records, error: recordsError } = await admin.from("bbb_load_records")
+        .select("id").eq("crew_id", crewId).limit(1);
+      if (recordsError) throw recordsError;
+      if (records?.length) {
+        return reply({ error: "This crew member has recorded loads and cannot be deleted." }, 409);
+      }
+      const { data: crewMember, error: crewMemberError } = await admin.from("bbb_load_members")
+        .select("user_id").eq("crew_id", crewId).eq("company_id", companyId).maybeSingle();
+      if (crewMemberError) throw crewMemberError;
+      if (crewMember?.user_id === identity.user.id) {
+        return reply({ error: "You cannot delete your own profile and login." }, 400);
+      }
+      if (crewMember) {
+        const { error: userError } = await admin.auth.admin.deleteUser(crewMember.user_id);
+        if (userError) throw userError;
+      }
+      const { error: countersError } = await admin.from("bbb_load_day_counters")
+        .delete().eq("crew_id", crewId).eq("company_id", companyId);
+      if (countersError) throw countersError;
+      const { error: crewDeleteError } = await admin.from("bbb_load_crew")
+        .delete().eq("id", crewId).eq("company_id", companyId);
+      if (crewDeleteError) throw crewDeleteError;
+      return reply({ ok: true });
+    }
+    const username = String(body.username || "").trim().toLowerCase();
+    const password = String(body.password || "");
+    if (!/^[a-z0-9._-]{3,32}$/.test(username) || password.length < 12 || password.length > 128) {
+      return reply({ error: "Enter a valid username and password of 12 to 128 characters." }, 400);
     }
     const encodedUsername = [...username].map(char => char.charCodeAt(0).toString(16).padStart(2, "0")).join("");
     const email = `${encodedUsername}@login.bbblog.invalid`;
     const { data: created, error: createError } = await admin.auth.admin.createUser({ email, password, email_confirm: true });
     if (createError || !created.user) return reply({ error: "Could not create this login. The username may already be in use." }, 409);
     const { error: saveError } = await admin.from("bbb_load_members").insert({
-      user_id: created.user.id, company_id: companyId, role, crew_id: role === "driver" ? crewId : null,
+      user_id: created.user.id, company_id: companyId, role, crew_id: crewId || null,
     });
     if (saveError) {
       const { error: cleanupError } = await admin.auth.admin.deleteUser(created.user.id);

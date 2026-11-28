@@ -5,7 +5,7 @@
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
   <meta name="theme-color" content="#111820">
   <title>BBB Logistics</title>
-  <link rel="stylesheet" href="styles.css?v=20261126-load-integration">
+  <link rel="stylesheet" href="styles.css?v=20261127-driver-history">
 </head>
 <body>
   <header class="topbar">
@@ -87,7 +87,9 @@
         <button class="company-bubble company-ground-breakers" type="button" data-company="Ground Breakers Construction LLC" aria-label="Ground Breakers Construction LLC">
           <img src="ground-breakers-logo.png" alt="">
         </button>
-        <button id="openBbbLoadPortal" class="company-bubble company-load-log" type="button">BBB Load Log</button>
+        <button id="openBbbLoadPortal" class="company-bubble company-load-log" type="button" aria-label="BBB Load Log">
+          <img src="assets/bbb-load-logo.jpg" alt="BBB Load Log">
+        </button>
         <button id="ebucklePreview" class="company-bubble company-ebuckle hidden" type="button" disabled title="E-Buckle is offline">
           <svg class="ebuckle-mark" viewBox="0 0 100 48" aria-hidden="true" focusable="false">
             <rect x="24" y="4" width="52" height="40" rx="9"></rect>
@@ -153,6 +155,7 @@
       <div class="home-role-grid bbb-load-menu">
         <button id="openBbbLogLoad" class="home-role-button company-role-bubble dirtworks-load-history" type="button">Log Load</button>
         <button id="openBbbLoadCompanies" class="home-role-button company-role-bubble dirtworks-crew-management" type="button">Companies</button>
+        <button id="openBbbLoadMyCompany" class="home-role-button company-role-bubble dirtworks-crew-management hidden" type="button">My Company</button>
         <button id="openBbbLoadHistory" class="home-role-button company-role-bubble dirtworks-equipment bbb-load-centered" type="button">Load History</button>
       </div>
     </section>
@@ -163,18 +166,19 @@
         <button class="button button-secondary" type="button" data-bbb-load-back>Back</button>
       </div>
       <form id="bbbLoadEntryForm" class="panel">
-        <label for="bbbEntryCompany">Company</label><select id="bbbEntryCompany" required><option value="">Choose company</option></select>
-        <label for="bbbEntryDriver">Driver</label><select id="bbbEntryDriver" required><option value="">Choose driver</option></select>
+        <label id="bbbEntryCompanyLabel" for="bbbEntryCompany">Company</label><select id="bbbEntryCompany" required><option value="">Choose company</option></select>
+        <label id="bbbEntryDriverLabel" for="bbbEntryDriver">Driver</label><select id="bbbEntryDriver" required><option value="">Choose driver</option></select>
+        <p id="bbbEntryDriverSummary" class="helper hidden" aria-live="polite"></p>
+        <p id="bbbEntryTruckSummary" class="helper hidden" aria-live="polite"></p>
         <label for="bbbEntryDate">Load date</label>
         <div class="stamp-row"><input id="bbbEntryDate" type="date" required><button id="bbbEntryToday" class="button button-secondary" type="button">Today</button></div>
-        <label for="bbbEntryPid">PID (up to 10 characters)</label><input id="bbbEntryPid" maxlength="10" required>
-        <label for="bbbEntryPickup">Pickup destination</label><input id="bbbEntryPickup" maxlength="500" required>
+        <label for="bbbEntryPid">PID</label><select id="bbbEntryPid" required><option value="">Choose PID</option></select>
         <label for="bbbEntryPickupTime">Pickup time</label>
         <div class="stamp-row"><input id="bbbEntryPickupTime" type="time" required><button id="bbbEntryStampPickup" class="button button-secondary" type="button">Set to Now</button></div>
-        <label for="bbbEntryDropoff">Drop-off destination</label><input id="bbbEntryDropoff" maxlength="500" required>
         <label for="bbbEntryDropoffTime">Drop-off time</label>
         <div class="stamp-row"><input id="bbbEntryDropoffTime" type="time" required><button id="bbbEntryStampDropoff" class="button button-secondary" type="button">Set to Now</button></div>
-        <label for="bbbEntryMaterial">Material hauled</label><input id="bbbEntryMaterial" maxlength="200" required>
+        <label for="bbbEntryMaterial">Material hauled</label><select id="bbbEntryMaterial" required><option value="">Choose material</option></select>
+        <label for="bbbEntryCell">Cell (optional)</label><select id="bbbEntryCell"><option value="">None</option></select>
         <p class="helper">The load number is assigned automatically for this driver and date.</p>
         <p id="bbbEntryStatus" class="helper" role="status" aria-live="polite"></p>
         <button id="bbbEntrySave" class="button button-primary" type="submit" disabled>Submit Load</button>
@@ -238,7 +242,7 @@
         <div id="bbbLoadCrewList" class="bbb-load-crew-list"></div>
         <div class="crew-edit-actions"><button id="bbbLoadAddCrew" class="button button-secondary" type="button">Add Crew</button></div>
         <form id="bbbLoadCrewForm" class="hidden">
-          <h4>New crew profile</h4>
+          <h4 id="bbbLoadCrewFormTitle">New crew profile</h4>
           <div class="two-column">
             <div><label for="bbbLoadCrewFirst">First name</label><input id="bbbLoadCrewFirst" maxlength="100" required></div>
             <div><label for="bbbLoadCrewLast">Last name</label><input id="bbbLoadCrewLast" maxlength="100" required></div>
@@ -246,6 +250,8 @@
             <div><label for="bbbLoadCrewDot">DOT #</label><input id="bbbLoadCrewDot" maxlength="60"></div>
           </div>
           <label for="bbbLoadCrewPhone">Phone</label><input id="bbbLoadCrewPhone" type="tel" maxlength="100">
+          <label for="bbbLoadCrewRole">Role (Admin gives this member's login company admin access)</label>
+          <select id="bbbLoadCrewRole"><option value="driver">Truck Driver</option><option value="admin">Admin</option></select>
           <p id="bbbLoadCrewFormStatus" class="helper" role="status" aria-live="polite"></p>
           <div class="crew-edit-actions">
             <button id="bbbLoadSaveCrew" class="button button-primary bbb-load-action" type="submit">Save Crew Profile</button>
@@ -253,10 +259,43 @@
           </div>
         </form>
       </section>
+      <section class="panel">
+        <h3>PIDs</h3>
+        <p class="helper">PIDs appear as choices in the Log Load PID dropdown.</p>
+        <p id="bbbLoadPidsStatus" class="helper" role="status" aria-live="polite"></p>
+        <div id="bbbLoadPidsList" class="bbb-load-crew-list"></div>
+        <form id="bbbLoadPidForm">
+          <label for="bbbLoadPidValue">PID (up to 10 characters)</label><input id="bbbLoadPidValue" maxlength="10" required>
+          <div class="crew-edit-actions"><button id="bbbLoadAddPid" class="button button-secondary" type="submit">Add PID</button>
+            <button id="bbbLoadCancelPid" class="button button-secondary hidden" type="button">Cancel</button></div>
+        </form>
+      </section>
+      <section class="panel">
+        <h3>Materials</h3>
+        <p class="helper">Materials appear as choices in the Log Load material dropdown.</p>
+        <p id="bbbLoadMaterialsStatus" class="helper" role="status" aria-live="polite"></p>
+        <div id="bbbLoadMaterialsList" class="bbb-load-crew-list"></div>
+        <form id="bbbLoadMaterialForm">
+          <label for="bbbLoadMaterialName">Material</label><input id="bbbLoadMaterialName" maxlength="200" required>
+          <div class="crew-edit-actions"><button id="bbbLoadAddMaterial" class="button button-secondary" type="submit">Add Material</button>
+            <button id="bbbLoadCancelMaterial" class="button button-secondary hidden" type="button">Cancel</button></div>
+        </form>
+      </section>
+      <section class="panel">
+        <h3>Cells</h3>
+        <p class="helper">Cell numbers appear as choices in the Log Load cell dropdown.</p>
+        <p id="bbbLoadCellsStatus" class="helper" role="status" aria-live="polite"></p>
+        <div id="bbbLoadCellsList" class="bbb-load-crew-list"></div>
+        <form id="bbbLoadCellForm">
+          <label for="bbbLoadCellValue">Cell</label><input id="bbbLoadCellValue" maxlength="50" required>
+          <div class="crew-edit-actions"><button id="bbbLoadAddCell" class="button button-secondary" type="submit">Add Cell</button>
+            <button id="bbbLoadCancelCell" class="button button-secondary hidden" type="button">Cancel</button></div>
+        </form>
+      </section>
       <form id="bbbLoadAccountForm" class="panel hidden">
         <h3 id="bbbLoadAccountTitle"></h3>
         <label for="bbbLoadAccountUsername">Username (3–32 letters, numbers, dots, underscores or hyphens)</label>
-        <input id="bbbLoadAccountUsername" minlength="3" maxlength="32" pattern="[A-Za-z0-9._-]{3,32}" autocomplete="off" required>
+        <input id="bbbLoadAccountUsername" minlength="3" maxlength="32" pattern="[A-Za-z0-9._\-]{3,32}" autocomplete="off" required>
         <label for="bbbLoadAccountPassword">Password (12–128 characters)</label>
         <input id="bbbLoadAccountPassword" type="password" minlength="12" maxlength="128" autocomplete="new-password" required>
         <p id="bbbLoadAccountStatus" class="helper" role="status" aria-live="polite"></p>
@@ -1420,8 +1459,8 @@
   <script src="https://cdn.jsdelivr.net/npm/qrcode-generator@1.4.4/qrcode.js"></script>
   <script src="app.js?v=20261126-load-integration"></script>
   <script src="owner-dashboard.js?v=20261126-load-workflow"></script>
-  <script src="bbb-load-portal.js?v=20261126-load-integration"></script>
-  <script src="bbb-load-records.js?v=20261126-workflow"></script>
+  <script src="bbb-load-portal.js?v=20261127-pid-list"></script>
+  <script src="bbb-load-records.js?v=20261127-pid-list"></script>
   <script src="bbb-contact-config.js"></script>
   <script src="bbb-contact.js?v=20261126-load-inbox"></script>
   <script src="bbb-customers-config.js"></script>
