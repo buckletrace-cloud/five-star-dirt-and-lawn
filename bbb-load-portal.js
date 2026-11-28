@@ -57,10 +57,11 @@ function clearBbbLoadData() {
   $("bbbLoadCompaniesList").replaceChildren();
   $("bbbLoadCompanyDetails").replaceChildren();
   $("bbbLoadCrewList").replaceChildren();
-  $("bbbLoadMaterialsList").replaceChildren();
-  $("bbbLoadCellsList").replaceChildren();
-  $("bbbLoadMaterialForm").reset();
-  $("bbbLoadCellForm").reset();
+  for (const panel of bbbLoadResourcePanels) {
+    panel.rows = [];
+    $(panel.listId).replaceChildren();
+    bbbLoadResetResourceForm(panel);
+  }
   $("bbbHistoryList").replaceChildren();
   $("bbbHistoryPrint").replaceChildren();
 }
@@ -82,9 +83,13 @@ function updateBbbLoadMenu() {
 
 function bbbLoadError(error, action) {
   console.error(`Could not ${action}.`, error);
-  return ["42P01", "PGRST205"].includes(error.code)
-    ? "Company storage needs setup. Apply supabase/bbb_load_companies.sql in the Five Star project, then refresh."
-    : `Could not ${action}. Check your connection and owner access, then refresh before retrying.`;
+  if (["42P01", "PGRST205"].includes(error.code)) {
+    return "Company storage needs setup. Apply supabase/bbb_load_companies.sql in the Five Star project, then refresh.";
+  }
+  if (["42703", "PGRST204"].includes(error.code)) {
+    return "Load Log storage needs an upgrade. Re-run the latest supabase/bbb_load_workflow.sql in the Five Star project, then refresh.";
+  }
+  return `Could not ${action}. Check your connection and owner access, then refresh before retrying.`;
 }
 
 $("bbbLoadAuthBack").addEventListener("click", () => showScreen("portalHomeScreen"));
@@ -306,6 +311,7 @@ async function refreshBbbLoadCrew() {
           Login: ${escapeHtml(members.has(member.id) ? (members.get(member.id) === "admin" ? "Admin" : "Truck Driver") : "None")}</p>
         <div class="crew-edit-actions">
           <button class="button button-secondary" type="button" data-bbb-crew-edit="${escapeHtml(member.id)}">View / Edit</button>
+          <button class="button button-secondary" type="button" data-bbb-crew-delete="${escapeHtml(member.id)}">Delete</button>
           ${members.has(member.id) ? "" : `<button class="button button-secondary" type="button" data-bbb-create-driver="${escapeHtml(member.id)}"
             data-driver-name="${escapeHtml(`${member.first_name} ${member.last_name}`)}">Create Login</button>`}
         </div>
@@ -330,32 +336,50 @@ async function bbbLoadResourceRows(client, table, columns, companyId) {
   }
 }
 
+const bbbLoadResourcePanels = [
+  { table: "bbb_load_materials", column: "name", label: "Material", plural: "materials",
+    listId: "bbbLoadMaterialsList", statusId: "bbbLoadMaterialsStatus", formId: "bbbLoadMaterialForm",
+    inputId: "bbbLoadMaterialName", saveId: "bbbLoadAddMaterial", cancelId: "bbbLoadCancelMaterial",
+    editingId: "", rows: [] },
+  { table: "bbb_load_cells", column: "cell", label: "Cell", plural: "cells",
+    listId: "bbbLoadCellsList", statusId: "bbbLoadCellsStatus", formId: "bbbLoadCellForm",
+    inputId: "bbbLoadCellValue", saveId: "bbbLoadAddCell", cancelId: "bbbLoadCancelCell",
+    editingId: "", rows: [] }
+];
+
+function bbbLoadResetResourceForm(panel) {
+  panel.editingId = "";
+  $(panel.formId).reset();
+  $(panel.saveId).textContent = `Add ${panel.label}`;
+  $(panel.cancelId).classList.add("hidden");
+}
+
 async function refreshBbbLoadResources() {
   const client = bbbLoadActiveClient();
   if (!client || !bbbLoadCanManage() || !bbbLoadCompanyId) return;
   const companyId = bbbLoadCompanyId;
   const sequence = ++bbbLoadResourcesSequence;
   const current = () => bbbLoadActiveClient() === client && bbbLoadCompanyId === companyId && sequence === bbbLoadResourcesSequence;
-  $("bbbLoadMaterialsStatus").textContent = "Loading materials...";
-  $("bbbLoadCellsStatus").textContent = "Loading cells...";
-  $("bbbLoadMaterialsList").replaceChildren();
-  $("bbbLoadCellsList").replaceChildren();
+  for (const panel of bbbLoadResourcePanels) {
+    bbbLoadResetResourceForm(panel);
+    $(panel.statusId).textContent = `Loading ${panel.plural}...`;
+    $(panel.listId).replaceChildren();
+  }
   try {
-    const [materials, cells] = await Promise.all([
-      bbbLoadResourceRows(client, "bbb_load_materials", "id,name", companyId),
-      bbbLoadResourceRows(client, "bbb_load_cells", "id,cell", companyId)
-    ]);
+    const results = await Promise.all(bbbLoadResourcePanels.map(panel =>
+      bbbLoadResourceRows(client, panel.table, `id,${panel.column}`, companyId)));
     if (!current()) return;
-    materials.sort((a, b) => a.name.localeCompare(b.name));
-    cells.sort((a, b) => a.cell.localeCompare(b.cell));
-    $("bbbLoadMaterialsList").innerHTML = materials.length
-      ? materials.map(row => `<p class="helper">${escapeHtml(row.name)}</p>`).join("")
-      : '<p class="helper">No materials added yet.</p>';
-    $("bbbLoadCellsList").innerHTML = cells.length
-      ? cells.map(row => `<p class="helper">${escapeHtml(row.cell)}</p>`).join("")
-      : '<p class="helper">No cells added yet.</p>';
-    $("bbbLoadMaterialsStatus").textContent = `${materials.length} material${materials.length === 1 ? "" : "s"}.`;
-    $("bbbLoadCellsStatus").textContent = `${cells.length} cell${cells.length === 1 ? "" : "s"}.`;
+    bbbLoadResourcePanels.forEach((panel, index) => {
+      const rows = results[index].sort((a, b) => a[panel.column].localeCompare(b[panel.column]));
+      panel.rows = rows;
+      $(panel.listId).innerHTML = rows.length ? rows.map(row => `
+        <div class="bbb-load-resource-row"><span>${escapeHtml(row[panel.column])}</span>
+          <span class="crew-edit-actions">
+            <button class="button button-secondary" type="button" data-bbb-resource-edit="${escapeHtml(row.id)}">Edit</button>
+            <button class="button button-secondary" type="button" data-bbb-resource-delete="${escapeHtml(row.id)}">Delete</button>
+          </span></div>`).join("") : `<p class="helper">No ${panel.plural} added yet.</p>`;
+      $(panel.statusId).textContent = `${rows.length} ${rows.length === 1 ? panel.label.toLowerCase() : panel.plural}.`;
+    });
   } catch (error) {
     if (!current()) return console.error("Could not load materials and cells.", error);
     const message = bbbLoadError(error, "load materials and cells");
@@ -364,47 +388,80 @@ async function refreshBbbLoadResources() {
   }
 }
 
-async function bbbLoadAddResource(table, row, statusId, action) {
+async function bbbLoadSaveResource(panel, value) {
   const client = bbbLoadActiveClient();
   if (bbbLoadSaving || !client || !bbbLoadCanManage() || !bbbLoadCompanyId) return false;
   bbbLoadSaving = true;
-  $(statusId).textContent = "Saving...";
+  $(panel.statusId).textContent = "Saving...";
   try {
-    const { data, error } = await client.from(table)
-      .insert({ company_id: bbbLoadCompanyId, ...row }).select("id").maybeSingle();
+    const query = panel.editingId
+      ? client.from(panel.table).update({ [panel.column]: value })
+          .eq("id", panel.editingId).eq("company_id", bbbLoadCompanyId)
+      : client.from(panel.table).insert({ company_id: bbbLoadCompanyId, [panel.column]: value });
+    const { data, error } = await query.select("id").maybeSingle();
     if (error) {
-      if (error.code === "23505") throw new Error("This entry has already been added for the company.");
+      if (error.code === "23505") throw new Error(`This ${panel.label.toLowerCase()} has already been added for the company.`);
       throw error;
     }
     if (!data) throw new Error("The entry was not saved.");
     return true;
   } catch (error) {
-    $(statusId).textContent = error.message?.includes("already been added")
-      ? error.message : bbbLoadError(error, action);
+    $(panel.statusId).textContent = error.message?.includes("already been added")
+      ? error.message : bbbLoadError(error, `save the ${panel.label.toLowerCase()}`);
     return false;
   } finally {
     bbbLoadSaving = false;
   }
 }
 
-$("bbbLoadMaterialForm").addEventListener("submit", async event => {
-  event.preventDefault();
-  const name = $("bbbLoadMaterialName").value.trim();
-  if (!name) return;
-  if (await bbbLoadAddResource("bbb_load_materials", { name }, "bbbLoadMaterialsStatus", "add the material")) {
-    $("bbbLoadMaterialForm").reset();
-    await refreshBbbLoadResources();
+async function bbbLoadDeleteResource(panel, id) {
+  const client = bbbLoadActiveClient();
+  if (bbbLoadSaving || !client || !bbbLoadCanManage() || !bbbLoadCompanyId) return;
+  bbbLoadSaving = true;
+  $(panel.statusId).textContent = "Deleting...";
+  try {
+    const { data, error } = await client.from(panel.table).delete()
+      .eq("id", id).eq("company_id", bbbLoadCompanyId).select("id");
+    if (error) throw error;
+    if (!data?.length) throw new Error("The entry was not deleted.");
+  } catch (error) {
+    $(panel.statusId).textContent = bbbLoadError(error, `delete the ${panel.label.toLowerCase()}`);
+    return;
+  } finally {
+    bbbLoadSaving = false;
   }
-});
-$("bbbLoadCellForm").addEventListener("submit", async event => {
-  event.preventDefault();
-  const cell = $("bbbLoadCellValue").value.trim();
-  if (!cell) return;
-  if (await bbbLoadAddResource("bbb_load_cells", { cell }, "bbbLoadCellsStatus", "add the cell")) {
-    $("bbbLoadCellForm").reset();
-    await refreshBbbLoadResources();
-  }
-});
+  await refreshBbbLoadResources();
+}
+
+for (const panel of bbbLoadResourcePanels) {
+  $(panel.listId).addEventListener("click", async event => {
+    if (!(event.target instanceof Element)) return;
+    const button = event.target.closest("[data-bbb-resource-edit], [data-bbb-resource-delete]");
+    if (!button) return;
+    const row = panel.rows.find(entry => entry.id === (button.dataset.bbbResourceEdit || button.dataset.bbbResourceDelete));
+    if (!row) return;
+    if (button.dataset.bbbResourceEdit) {
+      panel.editingId = row.id;
+      $(panel.inputId).value = row[panel.column];
+      $(panel.saveId).textContent = `Save ${panel.label}`;
+      $(panel.cancelId).classList.remove("hidden");
+      $(panel.inputId).focus();
+      return;
+    }
+    if (!window.confirm(`Delete ${panel.label.toLowerCase()} "${row[panel.column]}"? Loads already recorded keep their saved details.`)) return;
+    await bbbLoadDeleteResource(panel, row.id);
+  });
+  $(panel.cancelId).addEventListener("click", () => {
+    bbbLoadResetResourceForm(panel);
+    $(panel.statusId).textContent = "";
+  });
+  $(panel.formId).addEventListener("submit", async event => {
+    event.preventDefault();
+    const value = $(panel.inputId).value.trim();
+    if (!value) return;
+    if (await bbbLoadSaveResource(panel, value)) await refreshBbbLoadResources();
+  });
+}
 
 $("openBbbAdmin").addEventListener("click", () => {
   showScreen("bbbOwnerScreen");
@@ -562,13 +619,48 @@ function openBbbLoadAccount(role, crewId, title) {
 $("bbbLoadCreateAdmin").addEventListener("click", () => {
   if (bbbOwnerSignedIn) openBbbLoadAccount("admin", "", "Create Company Admin Login");
 });
+async function bbbLoadDeleteCrew(member) {
+  const client = bbbLoadActiveClient();
+  if (bbbLoadSaving || !client || !bbbLoadCanManage() || !bbbLoadCompanyId) return;
+  const name = `${member.first_name} ${member.last_name}`;
+  const loginNote = bbbLoadMembersByCrew.has(member.id) ? " and their login" : "";
+  if (!window.confirm(`Delete ${name}${loginNote}? Crew with recorded loads cannot be deleted.`)) return;
+  bbbLoadSaving = true;
+  $("bbbLoadCrewStatus").textContent = `Deleting ${name}...`;
+  try {
+    const { data, error } = await client.functions.invoke("bbb-load-accounts", {
+      body: { action: "deleteCrew", companyId: bbbLoadCompanyId, crewId: member.id }
+    });
+    if (error) {
+      if (error.context instanceof Response) {
+        const detail = await error.context.json();
+        throw new Error(detail.error || "Could not delete the crew profile.");
+      }
+      throw error;
+    }
+    if (!data?.ok) throw new Error("The deletion was not confirmed.");
+  } catch (error) {
+    console.error("Could not delete the crew profile.", error);
+    $("bbbLoadCrewStatus").textContent = error.message || "Could not delete the crew profile.";
+    bbbLoadSaving = false;
+    return;
+  }
+  bbbLoadSaving = false;
+  await refreshBbbLoadCrew();
+}
+
 $("bbbLoadCrewList").addEventListener("click", event => {
   if (!(event.target instanceof Element)) return;
-  const button = event.target.closest("[data-bbb-create-driver], [data-bbb-crew-edit]");
+  const button = event.target.closest("[data-bbb-create-driver], [data-bbb-crew-edit], [data-bbb-crew-delete]");
   if (!button) return;
   if (button.dataset.bbbCrewEdit) {
     const member = bbbLoadCrewRows.find(row => row.id === button.dataset.bbbCrewEdit);
     if (member) openBbbLoadCrewForm(member);
+    return;
+  }
+  if (button.dataset.bbbCrewDelete) {
+    const member = bbbLoadCrewRows.find(row => row.id === button.dataset.bbbCrewDelete);
+    if (member) bbbLoadDeleteCrew(member);
     return;
   }
   const member = bbbLoadCrewRows.find(row => row.id === button.dataset.bbbCreateDriver);

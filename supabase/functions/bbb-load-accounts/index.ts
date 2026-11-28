@@ -34,8 +34,11 @@ Deno.serve(async request => {
     const companyId = String(body.companyId || "");
     const crewId = String(body.crewId || "");
     const role = String(body.role || "");
-    if (!["create", "setRole"].includes(action) || !uuid.test(companyId) || !["admin", "driver"].includes(role) ||
-      (crewId && !uuid.test(crewId)) || (role === "driver" && !uuid.test(crewId)) || (action === "setRole" && !uuid.test(crewId))) {
+    const needsRole = action === "create" || action === "setRole";
+    if (!["create", "setRole", "deleteCrew"].includes(action) || !uuid.test(companyId) ||
+      (crewId && !uuid.test(crewId)) || (needsRole && !["admin", "driver"].includes(role)) ||
+      (action === "create" && role === "driver" && !uuid.test(crewId)) ||
+      (["setRole", "deleteCrew"].includes(action) && !uuid.test(crewId))) {
       return reply({ error: "Enter a valid company, crew profile, and role." }, 400);
     }
     const { data: owner, error: ownerError } = await admin.from("bbb_owners")
@@ -64,6 +67,31 @@ Deno.serve(async request => {
         .update({ role }).eq("crew_id", crewId).eq("company_id", companyId).select("user_id");
       if (updateError) throw updateError;
       return reply({ ok: true, updated: updated?.length || 0 });
+    }
+    if (action === "deleteCrew") {
+      const { data: records, error: recordsError } = await admin.from("bbb_load_records")
+        .select("id").eq("crew_id", crewId).limit(1);
+      if (recordsError) throw recordsError;
+      if (records?.length) {
+        return reply({ error: "This crew member has recorded loads and cannot be deleted." }, 409);
+      }
+      const { data: crewMember, error: crewMemberError } = await admin.from("bbb_load_members")
+        .select("user_id").eq("crew_id", crewId).eq("company_id", companyId).maybeSingle();
+      if (crewMemberError) throw crewMemberError;
+      if (crewMember?.user_id === identity.user.id) {
+        return reply({ error: "You cannot delete your own profile and login." }, 400);
+      }
+      if (crewMember) {
+        const { error: userError } = await admin.auth.admin.deleteUser(crewMember.user_id);
+        if (userError) throw userError;
+      }
+      const { error: countersError } = await admin.from("bbb_load_day_counters")
+        .delete().eq("crew_id", crewId).eq("company_id", companyId);
+      if (countersError) throw countersError;
+      const { error: crewDeleteError } = await admin.from("bbb_load_crew")
+        .delete().eq("id", crewId).eq("company_id", companyId);
+      if (crewDeleteError) throw crewDeleteError;
+      return reply({ ok: true });
     }
     const username = String(body.username || "").trim().toLowerCase();
     const password = String(body.password || "");

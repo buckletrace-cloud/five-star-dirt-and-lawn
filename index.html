@@ -5,7 +5,7 @@
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
   <meta name="theme-color" content="#111820">
   <title>BBB Logistics</title>
-  <link rel="stylesheet" href="styles.css?v=20261127-load-log-bubble">
+  <link rel="stylesheet" href="styles.css?v=20261127-resource-manage">
 </head>
 <body>
   <header class="topbar">
@@ -264,8 +264,9 @@
         <p id="bbbLoadMaterialsStatus" class="helper" role="status" aria-live="polite"></p>
         <div id="bbbLoadMaterialsList" class="bbb-load-crew-list"></div>
         <form id="bbbLoadMaterialForm">
-          <label for="bbbLoadMaterialName">New material</label><input id="bbbLoadMaterialName" maxlength="200" required>
-          <div class="crew-edit-actions"><button id="bbbLoadAddMaterial" class="button button-secondary" type="submit">Add Material</button></div>
+          <label for="bbbLoadMaterialName">Material</label><input id="bbbLoadMaterialName" maxlength="200" required>
+          <div class="crew-edit-actions"><button id="bbbLoadAddMaterial" class="button button-secondary" type="submit">Add Material</button>
+            <button id="bbbLoadCancelMaterial" class="button button-secondary hidden" type="button">Cancel</button></div>
         </form>
       </section>
       <section class="panel">
@@ -274,8 +275,9 @@
         <p id="bbbLoadCellsStatus" class="helper" role="status" aria-live="polite"></p>
         <div id="bbbLoadCellsList" class="bbb-load-crew-list"></div>
         <form id="bbbLoadCellForm">
-          <label for="bbbLoadCellValue">New cell</label><input id="bbbLoadCellValue" maxlength="50" required>
-          <div class="crew-edit-actions"><button id="bbbLoadAddCell" class="button button-secondary" type="submit">Add Cell</button></div>
+          <label for="bbbLoadCellValue">Cell</label><input id="bbbLoadCellValue" maxlength="50" required>
+          <div class="crew-edit-actions"><button id="bbbLoadAddCell" class="button button-secondary" type="submit">Add Cell</button>
+            <button id="bbbLoadCancelCell" class="button button-secondary hidden" type="button">Cancel</button></div>
         </form>
       </section>
       <form id="bbbLoadAccountForm" class="panel hidden">
@@ -1445,7 +1447,7 @@
   <script src="https://cdn.jsdelivr.net/npm/qrcode-generator@1.4.4/qrcode.js"></script>
   <script src="app.js?v=20261126-load-integration"></script>
   <script src="owner-dashboard.js?v=20261126-load-workflow"></script>
-  <script src="bbb-load-portal.js?v=20261127-crew-roles"></script>
+  <script src="bbb-load-portal.js?v=20261127-resource-manage"></script>
   <script src="bbb-load-records.js?v=20261127-crew-roles"></script>
   <script src="bbb-contact-config.js"></script>
   <script src="bbb-contact.js?v=20261126-load-inbox"></script>

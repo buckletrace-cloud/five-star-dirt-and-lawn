@@ -700,6 +700,11 @@ input:focus, select:focus, textarea:focus { outline: 2px solid #8cc9ff; outline-
 #foremanCards .report-table .helper { margin: 0 0 5px; font-size: 12px; }
 .foreman-load-summary-table { min-width: 760px; }
 .foreman-load-log-table { min-width: 1000px; }
+.bbb-load-resource-row {
+  display: flex; justify-content: space-between; align-items: center; gap: 12px;
+  padding: 8px 0; border-bottom: 1px solid #354451; overflow-wrap: anywhere;
+}
+.bbb-load-resource-row .crew-edit-actions { margin: 0; flex-shrink: 0; }
 .foreman-assignments { margin: 18px 0 24px; }
 .foreman-assignments > h3 { margin-bottom: 4px; }
 .foreman-assignments > .helper { margin: 0 0 12px; }

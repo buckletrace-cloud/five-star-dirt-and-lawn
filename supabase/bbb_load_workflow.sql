@@ -124,6 +124,28 @@ create policy bbb_load_cells_member_read on public.bbb_load_cells for select to 
 drop policy if exists bbb_load_cells_admin_insert on public.bbb_load_cells;
 create policy bbb_load_cells_admin_insert on public.bbb_load_cells for insert to authenticated
   with check (public.bbb_load_is_company_admin(company_id));
+-- Company admins can rename and remove materials and cells. Loads keep the
+-- text that was chosen when they were submitted.
+grant update (name) on public.bbb_load_materials to authenticated;
+grant update (cell) on public.bbb_load_cells to authenticated;
+grant delete on public.bbb_load_materials, public.bbb_load_cells to authenticated;
+drop policy if exists bbb_load_materials_admin_update on public.bbb_load_materials;
+create policy bbb_load_materials_admin_update on public.bbb_load_materials for update to authenticated
+  using (public.bbb_load_is_company_admin(company_id))
+  with check (public.bbb_load_is_company_admin(company_id));
+drop policy if exists bbb_load_materials_admin_delete on public.bbb_load_materials;
+create policy bbb_load_materials_admin_delete on public.bbb_load_materials for delete to authenticated
+  using (public.bbb_load_is_company_admin(company_id));
+drop policy if exists bbb_load_cells_admin_update on public.bbb_load_cells;
+create policy bbb_load_cells_admin_update on public.bbb_load_cells for update to authenticated
+  using (public.bbb_load_is_company_admin(company_id))
+  with check (public.bbb_load_is_company_admin(company_id));
+drop policy if exists bbb_load_cells_admin_delete on public.bbb_load_cells;
+create policy bbb_load_cells_admin_delete on public.bbb_load_cells for delete to authenticated
+  using (public.bbb_load_is_company_admin(company_id));
+-- The bbb-load-accounts function deletes crew profiles without loads along
+-- with their logins.
+grant delete on public.bbb_load_crew to service_role;
 
 create table if not exists public.bbb_load_records (
   id uuid primary key,
@@ -174,6 +196,10 @@ create table if not exists public.bbb_load_day_counters (
 );
 alter table public.bbb_load_day_counters enable row level security;
 revoke all on public.bbb_load_day_counters from public, anon, authenticated;
+-- The bbb-load-accounts function checks for recorded loads and clears day
+-- counters when deleting a crew profile.
+grant select on public.bbb_load_records to service_role;
+grant select, delete on public.bbb_load_day_counters to service_role;
 
 -- The submit function no longer accepts destinations and records an optional cell number.
 drop function if exists public.bbb_load_submit(uuid, uuid, uuid, date, text, text, text, time, time, text);

@@ -79,6 +79,11 @@ begin
     insert into public.bbb_load_materials (company_id, name) values (company_a, 'Gravel');
   exception when unique_violation then rejected := true; end;
   if not rejected then raise exception 'Duplicate material accepted'; end if;
+  update public.bbb_load_materials set name = 'Pea Gravel' where company_id = company_a and name = 'Gravel';
+  if not found then raise exception 'Company admin cannot rename a material'; end if;
+  insert into public.bbb_load_cells (company_id, cell) values (company_a, '555-0199');
+  delete from public.bbb_load_cells where company_id = company_a and cell = '555-0199';
+  if not found then raise exception 'Company admin cannot delete a cell'; end if;
   update public.bbb_load_crew set truck_number = '42', role = 'admin' where id = crew_a;
   if not found then raise exception 'Company admin cannot edit a crew profile'; end if;
   update public.bbb_load_crew set role = 'driver' where id = crew_a;
@@ -108,6 +113,8 @@ begin
     insert into public.bbb_load_materials (company_id, name) values (company_a, 'Sand');
   exception when insufficient_privilege then rejected := true; end;
   if not rejected then raise exception 'Driver could add a material'; end if;
+  delete from public.bbb_load_materials where company_id = company_a;
+  if found then raise exception 'Driver could delete a material'; end if;
   update public.bbb_load_crew set truck_number = '99' where id = crew_a;
   if found then raise exception 'Driver could edit a crew profile'; end if;
   execute 'reset role';
