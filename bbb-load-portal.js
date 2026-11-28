@@ -76,9 +76,11 @@ function bbbLoadCanManage() {
 
 function updateBbbLoadMenu() {
   $("openBbbAdmin").classList.toggle("hidden", !bbbOwnerSignedIn);
-  $("openBbbLoadCompanies").classList.toggle("hidden", !bbbLoadCanManage());
+  // Only the BBB owner browses all companies; admins open their own company.
+  $("openBbbLoadCompanies").classList.toggle("hidden", !bbbOwnerSignedIn);
+  $("openBbbLoadMyCompany").classList.toggle("hidden", bbbLoadMembership?.role !== "admin");
   $("openBbbLoadHistory").classList.toggle("hidden", !bbbLoadCanManage() && bbbLoadMembership?.role !== "driver");
-  // Without the Companies bubble, Load History sits beside Log Load.
+  // Without a company bubble, Load History sits beside Log Load.
   $("openBbbLoadHistory").classList.toggle("bbb-load-centered", bbbLoadCanManage());
   $("bbbLoadSignOut").classList.toggle("hidden", !bbbLoadMembership);
 }
@@ -271,9 +273,29 @@ async function openBbbLoadCompany(company) {
     openBbbLoadCompanyForm(company);
   });
   $("bbbLoadAdminAccountArea").classList.toggle("hidden", !bbbOwnerSignedIn);
+  $("bbbLoadBackToCompanies").textContent = bbbOwnerSignedIn ? "Back to Companies" : "Back";
   showScreen("bbbLoadCompanyViewScreen");
   await Promise.all([refreshBbbLoadCrew(), refreshBbbLoadResources()]);
 }
+
+$("openBbbLoadMyCompany").addEventListener("click", async () => {
+  const client = bbbLoadActiveClient();
+  if (!client || bbbLoadMembership?.role !== "admin" || !canLeaveBbbLoadForm()) return;
+  $("openBbbLoadMyCompany").disabled = true;
+  try {
+    const { data, error } = await client.from("bbb_load_companies")
+      .select("id,name,contact_person,phone,email,address,notes")
+      .eq("id", bbbLoadMembership.company_id).maybeSingle();
+    if (error) throw error;
+    if (!data) throw new Error("Your company is unavailable.");
+    await openBbbLoadCompany(data);
+  } catch (error) {
+    console.error("Could not open your company.", error);
+    showToast(bbbLoadError(error, "open your company"));
+  } finally {
+    $("openBbbLoadMyCompany").disabled = false;
+  }
+});
 
 async function refreshBbbLoadCrew() {
   const client = bbbLoadActiveClient();
@@ -479,6 +501,10 @@ document.querySelectorAll("[data-bbb-load-back]").forEach(button => button.addEv
 $("bbbLoadBackToCompanies").addEventListener("click", () => {
   if (!canLeaveBbbLoadForm()) return;
   bbbLoadCrewSequence++;
+  if (!bbbOwnerSignedIn) {
+    showScreen("bbbLoadMenuScreen");
+    return;
+  }
   showScreen("bbbLoadCompaniesScreen");
   refreshBbbLoadCompanies();
 });
