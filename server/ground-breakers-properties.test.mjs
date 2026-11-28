@@ -39,6 +39,7 @@ test("staff routes verify identity, roles, input and grapheme limits before pers
   assert.equal((await handleGroundStaffRoute(request("/staff/properties", property), deps)).status, 403);
   assert.equal((await handleGroundStaffRoute(request("/staff/report"), deps)).status, 403);
   assert.equal((await handleGroundStaffRoute(request("/staff/crew"), deps)).status, 403);
+  assert.equal((await handleGroundStaffRoute(request("/staff/archive?kind=crew&archived=true"), deps)).status, 403);
   assert.equal((await handleGroundStaffRoute(request("/staff/available-drivers"), deps)).status, 403);
   assert.equal((await handleGroundStaffRoute(request("/staff/materials"), deps)).status, 200);
   assert.equal((await handleGroundStaffRoute(request("/staff/today-loads"), deps)).status, 503);
@@ -64,6 +65,30 @@ test("staff routes verify identity, roles, input and grapheme limits before pers
   assert.equal(loadCalls.length, 3);
   assert.equal((await handleGroundStaffRoute(request("/staff/crew"), deps)).status, 403);
   identity.role = "admin";
+  let archiveCalls = [];
+  deps.staff.archived = async (...args) => {
+    archiveCalls.push(args);
+    return [{ id: record, label: "Sample crew", version: "123" }];
+  };
+  deps.staff.setArchived = async (...args) => {
+    archiveCalls.push(args);
+    return { status: args[4] ? "archived" : "restored" };
+  };
+  const archived = await handleGroundStaffRoute(request("/staff/archive?kind=crew&archived=true"), deps);
+  assert.deepEqual(await archived.json(), {
+    records: [{ id: record, label: "Sample crew", version: "123" }], nextOffset: null
+  });
+  assert.deepEqual(archiveCalls[0], ["fictional", user, "crew", true, 0]);
+  assert.equal((await handleGroundStaffRoute(request("/staff/archive?kind=crew&archived=false&extra=1"), deps)).status, 400);
+  assert.equal((await handleGroundStaffRoute(request("/staff/archive", {
+    kind: "crew", id: record, version: "123", archived: true
+  }), deps)).status, 200);
+  assert.deepEqual(archiveCalls[1], [user, "crew", record, "123", true]);
+  deps.staff.setArchived = async () => ({ error: "conflict" });
+  assert.equal((await handleGroundStaffRoute(request("/staff/archive", {
+    kind: "crew", id: record, version: "123", archived: true
+  }), deps)).status, 409);
+
   assert.equal((await handleGroundStaffRoute(request("/staff/available-drivers"), deps)).status, 200);
   assert.equal((await handleGroundStaffRoute(request(`/staff/loads/${record}`), deps)).status, 403);
   assert.equal((await handleGroundStaffRoute(request("/staff/report?load_date=2026-02-30"), deps)).status, 400);

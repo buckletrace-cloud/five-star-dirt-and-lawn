@@ -378,11 +378,20 @@
     resetView("Materials"); status.textContent = "Loading materials.";
     const current = epoch, revision = viewRevision;
     try {
-      const list = await all("/staff/materials", "materials");
+      const [list, versions] = await Promise.all([all("/staff/materials", "materials"), archiveVersions("material")]);
       if (current !== epoch || revision !== viewRevision) return;
       const ul = element("ul", null, content);
-      list.forEach(item => element("li", item.name, ul));
+      list.forEach(item => {
+        const row = element("li", null, ul); element("span", item.name, row);
+        if (canArchiveItems()) {
+          const version = versions.get(item.id);
+          if (!version) throw new Error("Material archive version unavailable.");
+          action(row, "Archive", () => changeArchive("material",
+            { id: item.id, label: item.name, version }, true, materials));
+        }
+      });
       status.textContent = list.length ? `${list.length} material${list.length === 1 ? "" : "s"}.` : "No materials yet.";
+      if (canArchiveItems()) action(content, "Archived Materials", () => archivePage("material", "Materials", materials));
       if (!["owner", "foreman"].includes(role)) return;
       const form = element("form", null, content), input = field(form, "Material name", "text", "name");
       input.maxLength = 100;
@@ -405,6 +414,42 @@
     button.className = "button button-secondary"; button.addEventListener("click", handler); return button;
   };
   const write = (path, body) => call(path, { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(body) });
+  async function archivePage(kind, label, back) {
+    resetView(`Archived ${label}`);
+    action(content, "Back", back);
+    status.textContent = "Loading archived records.";
+    const current = epoch, revision = viewRevision;
+    try {
+      const records = await all(`/staff/archive?kind=${encodeURIComponent(kind)}&archived=true`, "records");
+      if (current !== epoch || revision !== viewRevision) return;
+      records.forEach(record => {
+        const row = element("div", null, content);
+        element("span", `${record.label} `, row);
+        action(row, "Restore", () => changeArchive(kind, record, false, () => archivePage(kind, label, back)));
+      });
+      status.textContent = records.length ? `${records.length} archived ${label.toLowerCase()}.` : `No archived ${label.toLowerCase()}.`;
+    } catch { if (current === epoch && revision === viewRevision) status.textContent = "Could not load archived records."; }
+  }
+  async function changeArchive(kind, record, archived, refresh) {
+    const linkedCrewNotice = archived && kind === "crew"
+      ? "\n\nA linked login will be deactivated immediately and will not be re-enabled by restoring the profile." : "";
+    if (busy || !window.confirm(`${archived ? "Archive" : "Restore"} this ${kind}?\n\n${record.label}${linkedCrewNotice}`)) return;
+    busy = true;
+    status.textContent = archived ? "Archiving record." : "Restoring record.";
+    try {
+      await write("/staff/archive", { kind, id: record.id, version: record.version, archived });
+      await refresh();
+    } catch (error) {
+      if (error?.status === 409) status.textContent = "The record changed. Refresh and try again.";
+      else status.textContent = archived ? "Could not confirm archive status. Refresh before retrying."
+        : "Could not confirm restore status. Refresh before retrying.";
+    } finally { busy = false; }
+  }
+  const archiveVersions = async kind => new Map(
+    (await all(`/staff/archive?kind=${encodeURIComponent(kind)}&archived=false`, "records"))
+      .map(record => [record.id, record.version])
+  );
+  const canArchiveItems = () => ["owner", "foreman", "admin"].includes(role);
   const pidLengthOkay = value => typeof Intl.Segmenter === "function" &&
     [...new Intl.Segmenter(undefined, { granularity: "grapheme" }).segment(value)].length <= 10 && value.length > 0;
   function labeled(form, label, name, value = "", required = false, type = "text") {
@@ -465,8 +510,9 @@
     resetView("Properties"); const current = epoch, revision = viewRevision;
     action(content, "Add Property", () => propertyEditor(null, null));
     try {
-      const items = await all("/staff/properties", "properties");
+      const [items, versions] = await Promise.all([all("/staff/properties", "properties"), archiveVersions("property")]);
       if (current !== epoch || revision !== viewRevision) return;
+      if (canArchiveItems()) action(content, "Archived Properties", () => archivePage("property", "Properties", properties));
       status.textContent = items.length ? `${items.length} properties.` : "No properties yet.";
       for (const category of ["Haul", "Construction", "SOD", "EPA", "Space-Force"]) {
         const group = element("section", null, content); element("h3", category, group);
@@ -474,6 +520,12 @@
           const row = element("div", null, group);
           element("span", `${item.ground_breakers_pids?.pid || ""} - ${item.address} (${item.status}) `, row);
           action(row, "View / Edit", () => propertyEditor(item, null));
+          if (canArchiveItems()) {
+            const version = versions.get(item.id);
+            if (!version) throw new Error("Property archive version unavailable.");
+            action(row, "Archive", () => changeArchive("property",
+              { id: item.id, label: `${item.ground_breakers_pids?.pid || ""} - ${item.address}`, version }, true, properties));
+          }
         });
       }
     } catch { if (current === epoch && revision === viewRevision) status.textContent = "Could not load properties."; }
@@ -526,12 +578,19 @@
     resetView("Crew Management"); const current = epoch, revision = viewRevision;
     action(content, "Add Crew Member", () => crewEditor(null));
     try {
-      const items = await all("/staff/crew", "crew");
+      const [items, versions] = await Promise.all([all("/staff/crew", "crew"), archiveVersions("crew")]);
       if (current !== epoch || revision !== viewRevision) return;
+      if (canArchiveItems()) action(content, "Archived Crew", () => archivePage("crew", "Crew", crew));
       status.textContent = items.length ? `${items.length} crew profiles.` : "No crew profiles yet.";
       items.forEach(item => {
         const row = element("div", null, content); element("span", `${item.last_name}, ${item.first_name} - ${item.position} `, row);
         action(row, "View / Edit", () => crewEditor(item));
+        if (canArchiveItems()) {
+          const version = versions.get(item.id);
+          if (!version) throw new Error("Crew archive version unavailable.");
+          action(row, "Archive", () => changeArchive("crew",
+            { id: item.id, label: `${item.last_name}, ${item.first_name}`, version }, true, crew));
+        }
       });
     } catch { if (current === epoch && revision === viewRevision) status.textContent = "Could not load crew profiles."; }
   }

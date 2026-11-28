@@ -4,6 +4,7 @@ import { hashGroundPin } from "./ground-breakers-login.mjs";
 const idPattern = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 const usernamePattern = /^[a-z0-9._-]{3,32}$/;
 const loadRoles = ["truck_driver", "operator", "laborer"];
+const archiveKinds = ["material", "property", "crew"];
 const isLoadRole = role => loadRoles.includes(role);
 const roleForPosition = position => position.toLowerCase().replaceAll(" ", "_");
 const emailPattern = /^[a-zA-Z0-9.!#$%&'*+/=?^_`{|}~-]+@[a-zA-Z0-9](?:[a-zA-Z0-9-]{0,61}[a-zA-Z0-9])?(?:\.[a-zA-Z0-9](?:[a-zA-Z0-9-]{0,61}[a-zA-Z0-9])?)*$/;
@@ -114,6 +115,31 @@ export async function handleGroundStaffRoute(request, deps = {}) {
   }
   const path = new URL(request.url).pathname;
   const loadMatch = /^\/staff\/loads\/([0-9a-f-]{36})$/i.exec(path);
+  if (request.method === "GET" && path === "/staff/archive") {
+    if (!manager(identity.role)) return reply(403, { error: "Access denied." });
+    const params = new URL(request.url).searchParams;
+    const kinds = params.getAll("kind"), archivedValues = params.getAll("archived");
+    const offsets = params.getAll("offset"), rawOffset = offsets[0] || "0";
+    if (kinds.length !== 1 || !archiveKinds.includes(kinds[0]) || archivedValues.length !== 1 ||
+        !["true", "false"].includes(archivedValues[0]) || offsets.length > 1 ||
+        !/^(?:0|[1-9]\d{0,6})$/.test(rawOffset) ||
+        [...params.keys()].some(key => !["kind", "archived", "offset"].includes(key))) {
+      return reply(400, { error: "Select an archive type." });
+    }
+    try {
+      const offset = Number(rawOffset);
+      const records = await deps.staff.archived(match[1], identity.id, kinds[0], archivedValues[0] === "true", offset);
+      if (!Array.isArray(records) || records.length > 101 || records.some(record =>
+        !record || !idPattern.test(record.id || "") || typeof record.label !== "string" ||
+        record.label.length > 1000 || typeof record.version !== "string" || !/^[0-9]{1,10}$/.test(record.version))) {
+        throw new Error("Invalid archived records.");
+      }
+      return reply(200, { records: records.slice(0, 100), nextOffset: records.length > 100 ? offset + 100 : null });
+    } catch {
+      console.error("Ground Breakers archive list unavailable.");
+      return reply(503, { error: "Could not load archived records." });
+    }
+  }
   if (!loadMatch && !["/staff/me", "/staff/destinations", "/staff/materials", "/staff/assignment", "/staff/loads", "/staff/today-loads"].includes(path) &&
       !manager(identity.role)) return reply(403, { error: "Access denied." });
   try {
@@ -172,6 +198,23 @@ export async function handleGroundStaffRoute(request, deps = {}) {
       const rows = await deps.staff.loads(match[1], date, offset);
       if (!Array.isArray(rows) || rows.length > 101) throw new Error("Invalid load result.");
       return reply(200, { loads: rows.slice(0, 100), nextOffset: rows.length > 100 ? offset + 100 : null });
+    }
+    if (request.method === "POST" && path === "/staff/archive") {
+      if (!manager(identity.role)) return reply(403, { error: "Access denied." });
+      let payload;
+      try {
+        payload = await readJson(request);
+        if (!payload || Array.isArray(payload) || Object.keys(payload).sort().join(",") !== "archived,id,kind,version" ||
+            typeof payload.archived !== "boolean" || !archiveKinds.includes(payload.kind) ||
+            !idPattern.test(payload.id || "") || typeof payload.version !== "string" ||
+            !/^[0-9]{1,10}$/.test(payload.version)) throw new Error("Invalid archive request.");
+      } catch { return reply(400, { error: "Invalid archive request." }); }
+      const result = await deps.staff.setArchived(identity.id, payload.kind, payload.id, payload.version, payload.archived);
+      if (result?.error === "denied") return reply(403, { error: "Access denied." });
+      if (result?.error === "conflict") return reply(409, { error: "The record changed. Refresh and try again." });
+      if (result?.error === "missing") return reply(404, { error: "Record not found." });
+      if (!["archived", "restored"].includes(result?.status)) throw new Error("Invalid archive result.");
+      return reply(200, { status: result.status });
     }
     if (request.method !== "POST" || !["/staff/pids", "/staff/properties", "/staff/pid-property", "/staff/loads", "/staff/materials", "/staff/crew", "/staff/crew-login"].includes(path)) {
       return reply(404, { error: "Not found." });
@@ -255,6 +298,25 @@ export function groundStaffDependencies({ enabled, projectUrl, anonKey, serviceK
       pids: (token, offset) => list(token, "ground_breakers_pids", "id,pid,company,contact,phone,email,comments", offset),
       properties: (token, offset) => list(token, "ground_breakers_properties", "id,pid_id,category,status,owner,phone,email,address,notes,ground_breakers_pids(pid)", offset),
       materials: (token, offset) => list(token, "ground_breakers_materials", "id,name", offset),
+      async archived(token, actor, kind, archived, offset) {
+        const result = await serviceClient().rpc("ground_breakers_archive_item_list", {
+          p_actor: actor, p_kind: kind, p_archived: archived, p_offset: offset
+        });
+        if (result.error || !Array.isArray(result.data)) throw new Error("Archive list unavailable.");
+        return result.data.map(({ id, label, version }) => ({ id, label, version }));
+      },
+      async setArchived(actor, kind, id, version, archived) {
+        const result = await serviceClient().rpc("ground_breakers_set_item_archived", {
+          p_actor: actor, p_kind: kind, p_id: id, p_version: version, p_archived: archived
+        });
+        if (result.error) {
+          if (result.error.code === "42501") return { error: "denied" };
+          if (result.error.code === "40001") return { error: "conflict" };
+          if (result.error.code === "P0002") return { error: "missing" };
+          throw new Error("Archive update unavailable.");
+        }
+        return { status: result.data };
+      },
       async crew(token, offset) {
         const rows = await list(token, "ground_breakers_crew",
           "id,first_name,last_name,truck,dot,phone,company,position,driver_user_id", offset);
