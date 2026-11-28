@@ -78,6 +78,8 @@ function updateBbbLoadMenu() {
   $("openBbbAdmin").classList.toggle("hidden", !bbbOwnerSignedIn);
   $("openBbbLoadCompanies").classList.toggle("hidden", !bbbLoadCanManage());
   $("openBbbLoadHistory").classList.toggle("hidden", !bbbLoadCanManage() && bbbLoadMembership?.role !== "driver");
+  // Without the Companies bubble, Load History sits beside Log Load.
+  $("openBbbLoadHistory").classList.toggle("bbb-load-centered", bbbLoadCanManage());
   $("bbbLoadSignOut").classList.toggle("hidden", !bbbLoadMembership);
 }
 
