@@ -42,7 +42,9 @@ begin
   n := public.bbb_load_submit(gen_random_uuid(), company_a, crew_a, '2026-01-02', 'x',
     '08:00', '09:00', 'Gravel', '555-0100');
   if n <> 1 then raise exception 'Next day did not start at load 1'; end if;
-  if exists (select 1 from public.bbb_load_records) then raise exception 'Driver can read load history'; end if;
+  if (select count(*) from public.bbb_load_records) <> 12 then
+    raise exception 'Driver cannot read own loads';
+  end if;
   rejected := false;
   begin
     perform public.bbb_load_submit(gen_random_uuid(), company_b, crew_b, '2026-01-01', 'x',
@@ -136,6 +138,14 @@ begin
     '08:00', '09:00', 'Gravel');
   if n <> 1 or (select count(*) from public.bbb_load_records) <> 13 then
     raise exception 'Owner cannot manage both companies';
+  end if;
+  execute 'reset role';
+
+  perform set_config('request.jwt.claim.sub', driver_a::text, true);
+  execute 'set local role authenticated';
+  if (select count(*) from public.bbb_load_records) <> 12
+     or exists (select 1 from public.bbb_load_records where company_id = company_b) then
+    raise exception 'Driver can read another driver''s loads';
   end if;
   execute 'reset role';
 end;

@@ -817,6 +817,7 @@ input:focus, select:focus, textarea:focus { outline: 2px solid #8cc9ff; outline-
   body.printing-bbb-load-history #bbbHistoryPrint * { visibility: visible !important; }
   body.printing-bbb-load-history #bbbHistoryPrint { display: block !important; position: absolute; left: 0; top: 0; width: 100%; color: #000; background: #fff; }
   body.printing-bbb-load-history .bbb-history-print-page + .bbb-history-print-page { break-before: page; page-break-before: always; }
+  body.printing-bbb-load-history .bbb-history-print-page { padding: 10mm; box-sizing: border-box; }
   body.printing-bbb-load-history .bbb-history-print-heading { display: flex; justify-content: space-between; gap: 12px; align-items: start; color: #000; }
   body.printing-bbb-load-history .bbb-history-print-heading h2 { font-size: 16px; overflow-wrap: anywhere; }
   body.printing-bbb-load-history .bbb-history-print-heading strong { text-align: right; overflow-wrap: anywhere; }

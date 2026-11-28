@@ -4,7 +4,11 @@ let bbbHistorySequence = 0;
 let bbbEntryRequestId = "";
 let bbbEntryPending = "";
 let bbbHistoryRows = [];
-let bbbHistoryCompanyName = "";
+let bbbHistoryPreviousTitle = "";
+
+function bbbHistoryAllowed() {
+  return bbbLoadCanManage() || bbbLoadMembership?.role === "driver";
+}
 
 function bbbOptions(rows, label) {
   return `<option value="">${escapeHtml(label)}</option>` + rows.map(row =>
@@ -184,7 +188,7 @@ $("bbbLoadEntryForm").addEventListener("submit", async event => {
 
 async function bbbHistoryOpen() {
   const client = bbbLoadActiveClient();
-  if (!client || !bbbLoadCanManage()) return;
+  if (!client || !bbbHistoryAllowed()) return;
   bbbHistorySequence++;
   bbbHistoryRows = [];
   $("bbbHistoryList").replaceChildren();
@@ -247,7 +251,7 @@ async function bbbHistoryRefresh() {
   const client = bbbLoadActiveClient();
   const companyId = $("bbbHistoryCompany").value;
   const date = $("bbbHistoryDate").value;
-  if (!client || !bbbLoadCanManage()) return;
+  if (!client || !bbbHistoryAllowed()) return;
   if (!companyId || !date) {
     $("bbbHistoryStatus").textContent = "Choose a company and date.";
     return;
@@ -257,12 +261,14 @@ async function bbbHistoryRefresh() {
   $("bbbHistoryList").replaceChildren();
   $("bbbHistoryStatus").textContent = "Loading loads...";
   try {
+    const filters = { company_id: companyId, load_date: date };
+    // Drivers see only their own loads.
+    if (bbbLoadMembership?.role === "driver") filters.crew_id = bbbLoadMembership.crew_id;
     const rows = await bbbLoadFetchRows(client, "bbb_load_records",
       "id,crew_id,driver_name,truck_number,pid,load_date,load_number,pickup_time,dropoff_time,material,cell",
-      { company_id: companyId, load_date: date });
+      filters);
     if (sequence !== bbbHistorySequence || client !== bbbLoadActiveClient() ||
       companyId !== $("bbbHistoryCompany").value || date !== $("bbbHistoryDate").value) return;
-    bbbHistoryCompanyName = $("bbbHistoryCompany").selectedOptions[0].textContent;
     bbbHistoryRows = rows.sort((a, b) => a.driver_name.localeCompare(b.driver_name) ||
       a.crew_id.localeCompare(b.crew_id) || a.load_number - b.load_number);
     $("bbbHistoryStatus").textContent = `${rows.length} load${rows.length === 1 ? "" : "s"}.`;
@@ -297,13 +303,28 @@ $("bbbHistoryList").addEventListener("click", event => {
   for (const [pid, rows] of pids) {
     for (let offset = 0; offset < rows.length; offset += 10) {
       pages.push(`<section class="bbb-history-print-page">
-        <div class="bbb-history-print-heading"><h2>${escapeHtml(bbbHistoryCompanyName)}</h2><strong>PID: ${escapeHtml(pid)}</strong></div>
+        <div class="bbb-history-print-heading"><h2>Load Log</h2><strong>PID: ${escapeHtml(pid)}</strong></div>
         ${bbbHistoryTable(rows.slice(offset, offset + 10))}</section>`);
     }
   }
   if (!pages.length) return;
   $("bbbHistoryPrint").innerHTML = pages.join("");
   document.body.classList.add("printing-bbb-load-history");
+  // Remove the browser's printed header and footer (title, date, URL) and
+  // name the saved PDF "Load Log".
+  bbbHistoryPreviousTitle = document.title;
+  document.title = "Load Log";
+  const pageStyle = document.createElement("style");
+  pageStyle.id = "bbbHistoryPageStyle";
+  pageStyle.textContent = "@media print { @page { margin: 0; } }";
+  document.head.appendChild(pageStyle);
   window.print();
 });
-window.addEventListener("afterprint", () => document.body.classList.remove("printing-bbb-load-history"));
+window.addEventListener("afterprint", () => {
+  document.body.classList.remove("printing-bbb-load-history");
+  document.getElementById("bbbHistoryPageStyle")?.remove();
+  if (bbbHistoryPreviousTitle) {
+    document.title = bbbHistoryPreviousTitle;
+    bbbHistoryPreviousTitle = "";
+  }
+});

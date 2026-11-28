@@ -77,7 +77,7 @@ function bbbLoadCanManage() {
 function updateBbbLoadMenu() {
   $("openBbbAdmin").classList.toggle("hidden", !bbbOwnerSignedIn);
   $("openBbbLoadCompanies").classList.toggle("hidden", !bbbLoadCanManage());
-  $("openBbbLoadHistory").classList.toggle("hidden", !bbbLoadCanManage());
+  $("openBbbLoadHistory").classList.toggle("hidden", !bbbLoadCanManage() && bbbLoadMembership?.role !== "driver");
   $("bbbLoadSignOut").classList.toggle("hidden", !bbbLoadMembership);
 }
 

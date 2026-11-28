@@ -185,6 +185,11 @@ grant select on public.bbb_load_records to authenticated;
 drop policy if exists bbb_load_records_admin_read on public.bbb_load_records;
 create policy bbb_load_records_admin_read on public.bbb_load_records for select to authenticated
   using (public.bbb_load_is_company_admin(company_id));
+-- Drivers can view and print their own loads.
+drop policy if exists bbb_load_records_driver_read on public.bbb_load_records;
+create policy bbb_load_records_driver_read on public.bbb_load_records for select to authenticated
+  using (exists (select 1 from public.bbb_load_members
+    where user_id = (select auth.uid()) and role = 'driver' and crew_id = bbb_load_records.crew_id));
 
 create table if not exists public.bbb_load_day_counters (
   company_id uuid not null,
