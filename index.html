@@ -172,7 +172,7 @@
         <p id="bbbEntryTruckSummary" class="helper hidden" aria-live="polite"></p>
         <label for="bbbEntryDate">Load date</label>
         <div class="stamp-row"><input id="bbbEntryDate" type="date" required><button id="bbbEntryToday" class="button button-secondary" type="button">Today</button></div>
-        <label for="bbbEntryPid">PID (up to 10 characters)</label><input id="bbbEntryPid" maxlength="10" required>
+        <label for="bbbEntryPid">PID</label><select id="bbbEntryPid" required><option value="">Choose PID</option></select>
         <label for="bbbEntryPickupTime">Pickup time</label>
         <div class="stamp-row"><input id="bbbEntryPickupTime" type="time" required><button id="bbbEntryStampPickup" class="button button-secondary" type="button">Set to Now</button></div>
         <label for="bbbEntryDropoffTime">Drop-off time</label>
@@ -257,6 +257,17 @@
             <button id="bbbLoadSaveCrew" class="button button-primary bbb-load-action" type="submit">Save Crew Profile</button>
             <button id="bbbLoadCancelCrew" class="button button-secondary" type="button">Cancel</button>
           </div>
+        </form>
+      </section>
+      <section class="panel">
+        <h3>PIDs</h3>
+        <p class="helper">PIDs appear as choices in the Log Load PID dropdown.</p>
+        <p id="bbbLoadPidsStatus" class="helper" role="status" aria-live="polite"></p>
+        <div id="bbbLoadPidsList" class="bbb-load-crew-list"></div>
+        <form id="bbbLoadPidForm">
+          <label for="bbbLoadPidValue">PID (up to 10 characters)</label><input id="bbbLoadPidValue" maxlength="10" required>
+          <div class="crew-edit-actions"><button id="bbbLoadAddPid" class="button button-secondary" type="submit">Add PID</button>
+            <button id="bbbLoadCancelPid" class="button button-secondary hidden" type="button">Cancel</button></div>
         </form>
       </section>
       <section class="panel">
@@ -1448,8 +1459,8 @@
   <script src="https://cdn.jsdelivr.net/npm/qrcode-generator@1.4.4/qrcode.js"></script>
   <script src="app.js?v=20261126-load-integration"></script>
   <script src="owner-dashboard.js?v=20261126-load-workflow"></script>
-  <script src="bbb-load-portal.js?v=20261127-owner-companies"></script>
-  <script src="bbb-load-records.js?v=20261127-driver-history"></script>
+  <script src="bbb-load-portal.js?v=20261127-pid-list"></script>
+  <script src="bbb-load-records.js?v=20261127-pid-list"></script>
   <script src="bbb-contact-config.js"></script>
   <script src="bbb-contact.js?v=20261126-load-inbox"></script>
   <script src="bbb-customers-config.js"></script>

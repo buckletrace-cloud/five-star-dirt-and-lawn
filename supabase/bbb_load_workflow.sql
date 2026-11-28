@@ -93,7 +93,7 @@ drop policy if exists bbb_load_members_company_admin_read on public.bbb_load_mem
 create policy bbb_load_members_company_admin_read on public.bbb_load_members for select to authenticated
   using (public.bbb_load_is_company_admin(company_id));
 
--- Company material and cell lists feed the Log Load dropdowns.
+-- Company material, cell, and PID lists feed the Log Load dropdowns.
 create table if not exists public.bbb_load_materials (
   id uuid primary key default gen_random_uuid(),
   company_id uuid not null references public.bbb_load_companies(id) on delete restrict,
@@ -108,10 +108,18 @@ create table if not exists public.bbb_load_cells (
   created_at timestamptz not null default now(),
   unique (company_id, cell)
 );
+create table if not exists public.bbb_load_pids (
+  id uuid primary key default gen_random_uuid(),
+  company_id uuid not null references public.bbb_load_companies(id) on delete restrict,
+  pid text not null check (char_length(pid) between 1 and 10 and length(btrim(pid)) > 0),
+  created_at timestamptz not null default now(),
+  unique (company_id, pid)
+);
 alter table public.bbb_load_materials enable row level security;
 alter table public.bbb_load_cells enable row level security;
-revoke all on public.bbb_load_materials, public.bbb_load_cells from public, anon, authenticated;
-grant select, insert on public.bbb_load_materials, public.bbb_load_cells to authenticated;
+alter table public.bbb_load_pids enable row level security;
+revoke all on public.bbb_load_materials, public.bbb_load_cells, public.bbb_load_pids from public, anon, authenticated;
+grant select, insert on public.bbb_load_materials, public.bbb_load_cells, public.bbb_load_pids to authenticated;
 drop policy if exists bbb_load_materials_member_read on public.bbb_load_materials;
 create policy bbb_load_materials_member_read on public.bbb_load_materials for select to authenticated
   using (public.bbb_load_is_company_member(company_id));
@@ -143,6 +151,21 @@ create policy bbb_load_cells_admin_update on public.bbb_load_cells for update to
 drop policy if exists bbb_load_cells_admin_delete on public.bbb_load_cells;
 create policy bbb_load_cells_admin_delete on public.bbb_load_cells for delete to authenticated
   using (public.bbb_load_is_company_admin(company_id));
+drop policy if exists bbb_load_pids_member_read on public.bbb_load_pids;
+create policy bbb_load_pids_member_read on public.bbb_load_pids for select to authenticated
+  using (public.bbb_load_is_company_member(company_id));
+drop policy if exists bbb_load_pids_admin_insert on public.bbb_load_pids;
+create policy bbb_load_pids_admin_insert on public.bbb_load_pids for insert to authenticated
+  with check (public.bbb_load_is_company_admin(company_id));
+drop policy if exists bbb_load_pids_admin_update on public.bbb_load_pids;
+create policy bbb_load_pids_admin_update on public.bbb_load_pids for update to authenticated
+  using (public.bbb_load_is_company_admin(company_id))
+  with check (public.bbb_load_is_company_admin(company_id));
+drop policy if exists bbb_load_pids_admin_delete on public.bbb_load_pids;
+create policy bbb_load_pids_admin_delete on public.bbb_load_pids for delete to authenticated
+  using (public.bbb_load_is_company_admin(company_id));
+grant update (pid) on public.bbb_load_pids to authenticated;
+grant delete on public.bbb_load_pids to authenticated;
 -- The bbb-load-accounts function deletes crew profiles without loads along
 -- with their logins.
 grant delete on public.bbb_load_crew to service_role;

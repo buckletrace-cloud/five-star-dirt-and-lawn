@@ -76,6 +76,7 @@ begin
   if (select count(*) from public.bbb_load_records) <> 12 then raise exception 'Company admin cannot read own history'; end if;
   insert into public.bbb_load_materials (company_id, name) values (company_a, 'Gravel');
   insert into public.bbb_load_cells (company_id, cell) values (company_a, '555-0100');
+  insert into public.bbb_load_pids (company_id, pid) values (company_a, 'PID-1');
   rejected := false;
   begin
     insert into public.bbb_load_materials (company_id, name) values (company_a, 'Gravel');
@@ -107,8 +108,9 @@ begin
   perform set_config('request.jwt.claim.sub', driver_a::text, true);
   execute 'set local role authenticated';
   if (select count(*) from public.bbb_load_materials) <> 1
-     or (select count(*) from public.bbb_load_cells) <> 1 then
-    raise exception 'Driver cannot read own company materials and cells';
+     or (select count(*) from public.bbb_load_cells) <> 1
+     or (select count(*) from public.bbb_load_pids) <> 1 then
+    raise exception 'Driver cannot read own company materials, cells, and PIDs';
   end if;
   rejected := false;
   begin

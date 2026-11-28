@@ -69,27 +69,32 @@ async function bbbEntryLoadOptions() {
   const client = bbbLoadActiveClient();
   const companyId = $("bbbEntryCompany").value;
   const sequence = ++bbbEntryOptionsSequence;
+  $("bbbEntryPid").innerHTML = '<option value="">Choose PID</option>';
   $("bbbEntryMaterial").innerHTML = '<option value="">Choose material</option>';
   $("bbbEntryCell").innerHTML = '<option value="">None</option>';
   if (!client || !companyId) return;
   try {
-    const [materials, cells] = await Promise.all([
+    const [pids, materials, cells] = await Promise.all([
+      bbbLoadFetchRows(client, "bbb_load_pids", "id,pid", { company_id: companyId }),
       bbbLoadFetchRows(client, "bbb_load_materials", "id,name", { company_id: companyId }),
       bbbLoadFetchRows(client, "bbb_load_cells", "id,cell", { company_id: companyId })
     ]);
     if (sequence !== bbbEntryOptionsSequence || client !== bbbLoadActiveClient() || companyId !== $("bbbEntryCompany").value) return;
+    pids.sort((a, b) => a.pid.localeCompare(b.pid));
     materials.sort((a, b) => a.name.localeCompare(b.name));
     cells.sort((a, b) => a.cell.localeCompare(b.cell));
+    $("bbbEntryPid").innerHTML = '<option value="">Choose PID</option>' +
+      pids.map(row => `<option value="${escapeHtml(row.pid)}">${escapeHtml(row.pid)}</option>`).join("");
     $("bbbEntryMaterial").innerHTML = '<option value="">Choose material</option>' +
       materials.map(row => `<option value="${escapeHtml(row.name)}">${escapeHtml(row.name)}</option>`).join("");
     $("bbbEntryCell").innerHTML = '<option value="">None</option>' +
       cells.map(row => `<option value="${escapeHtml(row.cell)}">${escapeHtml(row.cell)}</option>`).join("");
-    if (!materials.length) {
-      $("bbbEntryStatus").textContent = "No materials are set up for this company. A company admin can add them under Companies.";
+    if (!pids.length || !materials.length) {
+      $("bbbEntryStatus").textContent = "A company admin must add PIDs and materials under My Company before loads can be logged.";
     }
   } catch (error) {
     if (sequence === bbbEntryOptionsSequence && client === bbbLoadActiveClient()) {
-      $("bbbEntryStatus").textContent = bbbLoadError(error, "load materials and cells");
+      $("bbbEntryStatus").textContent = bbbLoadError(error, "load PIDs, materials, and cells");
     }
   }
 }

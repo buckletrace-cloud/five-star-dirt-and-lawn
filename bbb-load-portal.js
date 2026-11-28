@@ -28,8 +28,8 @@ function canLeaveBbbLoadForm() {
   const openForm = ["bbbLoadCompanyForm", "bbbLoadCrewForm", "bbbLoadAccountForm"].map(id => $(id))
     .find(form => !form.classList.contains("hidden"));
   if (openForm && !window.confirm("Discard the open form and continue?")) return false;
-  if ((["bbbLoadMaterialName", "bbbLoadCellValue"].some(id => $(id).value.trim())) &&
-      !window.confirm("Discard the unadded material or cell entry and continue?")) return false;
+  if ((["bbbLoadMaterialName", "bbbLoadCellValue", "bbbLoadPidValue"].some(id => $(id).value.trim())) &&
+      !window.confirm("Discard the unadded material, cell, or PID entry and continue?")) return false;
   if (!$("bbbLoadEntryScreen").classList.contains("hidden")) {
     if (bbbEntryPending && !window.confirm("This load may already have been saved. If you leave, ask an admin to check Load History before submitting it again. Leave anyway?")) return false;
     if (!bbbEntryPending &&
@@ -361,11 +361,15 @@ async function bbbLoadResourceRows(client, table, columns, companyId) {
 }
 
 const bbbLoadResourcePanels = [
-  { table: "bbb_load_materials", column: "name", label: "Material", plural: "materials",
+  { table: "bbb_load_pids", column: "pid", label: "PID", singular: "PID", plural: "PIDs",
+    listId: "bbbLoadPidsList", statusId: "bbbLoadPidsStatus", formId: "bbbLoadPidForm",
+    inputId: "bbbLoadPidValue", saveId: "bbbLoadAddPid", cancelId: "bbbLoadCancelPid",
+    editingId: "", rows: [] },
+  { table: "bbb_load_materials", column: "name", label: "Material", singular: "material", plural: "materials",
     listId: "bbbLoadMaterialsList", statusId: "bbbLoadMaterialsStatus", formId: "bbbLoadMaterialForm",
     inputId: "bbbLoadMaterialName", saveId: "bbbLoadAddMaterial", cancelId: "bbbLoadCancelMaterial",
     editingId: "", rows: [] },
-  { table: "bbb_load_cells", column: "cell", label: "Cell", plural: "cells",
+  { table: "bbb_load_cells", column: "cell", label: "Cell", singular: "cell", plural: "cells",
     listId: "bbbLoadCellsList", statusId: "bbbLoadCellsStatus", formId: "bbbLoadCellForm",
     inputId: "bbbLoadCellValue", saveId: "bbbLoadAddCell", cancelId: "bbbLoadCancelCell",
     editingId: "", rows: [] }
@@ -402,7 +406,7 @@ async function refreshBbbLoadResources() {
             <button class="button button-secondary" type="button" data-bbb-resource-edit="${escapeHtml(row.id)}">Edit</button>
             <button class="button button-secondary" type="button" data-bbb-resource-delete="${escapeHtml(row.id)}">Delete</button>
           </span></div>`).join("") : `<p class="helper">No ${panel.plural} added yet.</p>`;
-      $(panel.statusId).textContent = `${rows.length} ${rows.length === 1 ? panel.label.toLowerCase() : panel.plural}.`;
+      $(panel.statusId).textContent = `${rows.length} ${rows.length === 1 ? panel.singular : panel.plural}.`;
     });
   } catch (error) {
     if (!current()) return console.error("Could not load materials and cells.", error);
@@ -424,14 +428,14 @@ async function bbbLoadSaveResource(panel, value) {
       : client.from(panel.table).insert({ company_id: bbbLoadCompanyId, [panel.column]: value });
     const { data, error } = await query.select("id").maybeSingle();
     if (error) {
-      if (error.code === "23505") throw new Error(`This ${panel.label.toLowerCase()} has already been added for the company.`);
+      if (error.code === "23505") throw new Error(`This ${panel.singular} has already been added for the company.`);
       throw error;
     }
     if (!data) throw new Error("The entry was not saved.");
     return true;
   } catch (error) {
     $(panel.statusId).textContent = error.message?.includes("already been added")
-      ? error.message : bbbLoadError(error, `save the ${panel.label.toLowerCase()}`);
+      ? error.message : bbbLoadError(error, `save the ${panel.singular}`);
     return false;
   } finally {
     bbbLoadSaving = false;
@@ -449,7 +453,7 @@ async function bbbLoadDeleteResource(panel, id) {
     if (error) throw error;
     if (!data?.length) throw new Error("The entry was not deleted.");
   } catch (error) {
-    $(panel.statusId).textContent = bbbLoadError(error, `delete the ${panel.label.toLowerCase()}`);
+    $(panel.statusId).textContent = bbbLoadError(error, `delete the ${panel.singular}`);
     return;
   } finally {
     bbbLoadSaving = false;
@@ -472,7 +476,7 @@ for (const panel of bbbLoadResourcePanels) {
       $(panel.inputId).focus();
       return;
     }
-    if (!window.confirm(`Delete ${panel.label.toLowerCase()} "${row[panel.column]}"? Loads already recorded keep their saved details.`)) return;
+    if (!window.confirm(`Delete ${panel.singular} "${row[panel.column]}"? Loads already recorded keep their saved details.`)) return;
     await bbbLoadDeleteResource(panel, row.id);
   });
   $(panel.cancelId).addEventListener("click", () => {
