@@ -13,13 +13,25 @@ create table if not exists public.bbb_load_members (
   company_id uuid not null references public.bbb_load_companies(id),
   role text not null check (role in ('admin', 'driver')),
   crew_id uuid unique,
-  foreign key (crew_id, company_id) references public.bbb_load_crew(id, company_id),
-  check ((role = 'driver' and crew_id is not null) or (role = 'admin' and crew_id is null))
+  foreign key (crew_id, company_id) references public.bbb_load_crew(id, company_id)
 );
+-- Drivers need a crew profile; admin logins may also be linked to one.
+do $$ begin
+  if exists (select 1 from pg_catalog.pg_constraint
+    where conrelid = 'public.bbb_load_members'::regclass and conname = 'bbb_load_members_check') then
+    alter table public.bbb_load_members drop constraint bbb_load_members_check;
+  end if;
+  if not exists (select 1 from pg_catalog.pg_constraint
+    where conrelid = 'public.bbb_load_members'::regclass and conname = 'bbb_load_members_role_crew') then
+    alter table public.bbb_load_members add constraint bbb_load_members_role_crew
+      check ((role = 'driver' and crew_id is not null) or role = 'admin');
+  end if;
+end $$;
 alter table public.bbb_load_members enable row level security;
 revoke all on public.bbb_load_members from public, anon, authenticated;
 grant select on public.bbb_load_members to authenticated;
 grant select, insert on public.bbb_load_members to service_role;
+grant update (role) on public.bbb_load_members to service_role;
 grant select on public.bbb_load_crew, public.bbb_load_companies to service_role;
 drop policy if exists bbb_load_members_self on public.bbb_load_members;
 create policy bbb_load_members_self on public.bbb_load_members for select to authenticated
@@ -59,6 +71,58 @@ create policy bbb_load_crew_admin_read on public.bbb_load_crew for select to aut
   ));
 drop policy if exists bbb_load_crew_admin_insert on public.bbb_load_crew;
 create policy bbb_load_crew_admin_insert on public.bbb_load_crew for insert to authenticated
+  with check (public.bbb_load_is_company_admin(company_id));
+
+-- Crew profiles carry the role used for their login: Truck Driver or Admin.
+do $$ begin
+  if not exists (select 1 from pg_catalog.pg_attribute
+    where attrelid = 'public.bbb_load_crew'::regclass and attname = 'role' and not attisdropped) then
+    alter table public.bbb_load_crew add column role text not null default 'driver'
+      check (role in ('driver', 'admin'));
+  end if;
+end $$;
+grant update (first_name, last_name, truck_number, dot_number, phone, role)
+  on public.bbb_load_crew to authenticated;
+drop policy if exists bbb_load_crew_admin_update on public.bbb_load_crew;
+create policy bbb_load_crew_admin_update on public.bbb_load_crew for update to authenticated
+  using (public.bbb_load_is_company_admin(company_id))
+  with check (public.bbb_load_is_company_admin(company_id));
+
+-- Company admins can see which crew profiles already have logins.
+drop policy if exists bbb_load_members_company_admin_read on public.bbb_load_members;
+create policy bbb_load_members_company_admin_read on public.bbb_load_members for select to authenticated
+  using (public.bbb_load_is_company_admin(company_id));
+
+-- Company material and cell lists feed the Log Load dropdowns.
+create table if not exists public.bbb_load_materials (
+  id uuid primary key default gen_random_uuid(),
+  company_id uuid not null references public.bbb_load_companies(id) on delete restrict,
+  name text not null check (length(btrim(name)) between 1 and 200),
+  created_at timestamptz not null default now(),
+  unique (company_id, name)
+);
+create table if not exists public.bbb_load_cells (
+  id uuid primary key default gen_random_uuid(),
+  company_id uuid not null references public.bbb_load_companies(id) on delete restrict,
+  cell text not null check (length(btrim(cell)) between 1 and 50),
+  created_at timestamptz not null default now(),
+  unique (company_id, cell)
+);
+alter table public.bbb_load_materials enable row level security;
+alter table public.bbb_load_cells enable row level security;
+revoke all on public.bbb_load_materials, public.bbb_load_cells from public, anon, authenticated;
+grant select, insert on public.bbb_load_materials, public.bbb_load_cells to authenticated;
+drop policy if exists bbb_load_materials_member_read on public.bbb_load_materials;
+create policy bbb_load_materials_member_read on public.bbb_load_materials for select to authenticated
+  using (public.bbb_load_is_company_member(company_id));
+drop policy if exists bbb_load_materials_admin_insert on public.bbb_load_materials;
+create policy bbb_load_materials_admin_insert on public.bbb_load_materials for insert to authenticated
+  with check (public.bbb_load_is_company_admin(company_id));
+drop policy if exists bbb_load_cells_member_read on public.bbb_load_cells;
+create policy bbb_load_cells_member_read on public.bbb_load_cells for select to authenticated
+  using (public.bbb_load_is_company_member(company_id));
+drop policy if exists bbb_load_cells_admin_insert on public.bbb_load_cells;
+create policy bbb_load_cells_admin_insert on public.bbb_load_cells for insert to authenticated
   with check (public.bbb_load_is_company_admin(company_id));
 
 create table if not exists public.bbb_load_records (

@@ -10,8 +10,13 @@ let bbbLoadCompanyId = "";
 let bbbLoadEditingCompanyId = "";
 let bbbLoadCompanyRequestId = "";
 let bbbLoadCrewRequestId = "";
+let bbbLoadCrewRows = [];
+let bbbLoadMembersByCrew = new Map();
+let bbbLoadEditingCrewId = "";
+let bbbLoadEditingCrewRole = "";
 let bbbLoadCompaniesSequence = 0;
 let bbbLoadCrewSequence = 0;
+let bbbLoadResourcesSequence = 0;
 let bbbLoadSaving = false;
 let bbbLoadAuthPending = false;
 
@@ -23,6 +28,8 @@ function canLeaveBbbLoadForm() {
   const openForm = ["bbbLoadCompanyForm", "bbbLoadCrewForm", "bbbLoadAccountForm"].map(id => $(id))
     .find(form => !form.classList.contains("hidden"));
   if (openForm && !window.confirm("Discard the open form and continue?")) return false;
+  if ((["bbbLoadMaterialName", "bbbLoadCellValue"].some(id => $(id).value.trim())) &&
+      !window.confirm("Discard the unadded material or cell entry and continue?")) return false;
   if (!$("bbbLoadEntryScreen").classList.contains("hidden")) {
     if (bbbEntryPending && !window.confirm("This load may already have been saved. If you leave, ask an admin to check Load History before submitting it again. Leave anyway?")) return false;
     if (!bbbEntryPending &&
@@ -39,12 +46,21 @@ function canLeaveBbbLoadForm() {
 function clearBbbLoadData() {
   bbbLoadCompaniesSequence++;
   bbbLoadCrewSequence++;
+  bbbLoadResourcesSequence++;
   bbbLoadCompanies = [];
   bbbLoadCompanyId = "";
   bbbLoadEditingCompanyId = "";
+  bbbLoadCrewRows = [];
+  bbbLoadMembersByCrew = new Map();
+  bbbLoadEditingCrewId = "";
+  bbbLoadEditingCrewRole = "";
   $("bbbLoadCompaniesList").replaceChildren();
   $("bbbLoadCompanyDetails").replaceChildren();
   $("bbbLoadCrewList").replaceChildren();
+  $("bbbLoadMaterialsList").replaceChildren();
+  $("bbbLoadCellsList").replaceChildren();
+  $("bbbLoadMaterialForm").reset();
+  $("bbbLoadCellForm").reset();
   $("bbbHistoryList").replaceChildren();
   $("bbbHistoryPrint").replaceChildren();
 }
@@ -249,7 +265,7 @@ async function openBbbLoadCompany(company) {
   });
   $("bbbLoadAdminAccountArea").classList.toggle("hidden", !bbbOwnerSignedIn);
   showScreen("bbbLoadCompanyViewScreen");
-  await refreshBbbLoadCrew();
+  await Promise.all([refreshBbbLoadCrew(), refreshBbbLoadResources()]);
 }
 
 async function refreshBbbLoadCrew() {
@@ -265,22 +281,34 @@ async function refreshBbbLoadCrew() {
     const rows = [];
     for (let offset = 0; ; offset += 500) {
       const { data, error } = await client.from("bbb_load_crew")
-        .select("id,first_name,last_name,truck_number,dot_number,phone")
+        .select("id,first_name,last_name,truck_number,dot_number,phone,role")
         .eq("company_id", companyId).order("last_name").order("first_name").order("id").range(offset, offset + 499);
       if (error) throw error;
       if (!Array.isArray(data)) throw new Error("Crew records were not returned.");
       rows.push(...data);
       if (data.length < 500) break;
     }
+    const members = new Map();
+    const { data: memberRows, error: memberError } = await client.from("bbb_load_members")
+      .select("crew_id,role").eq("company_id", companyId).not("crew_id", "is", null);
+    if (memberError) throw memberError;
+    for (const row of memberRows || []) members.set(row.crew_id, row.role);
     if (!current()) return;
+    bbbLoadCrewRows = rows;
+    bbbLoadMembersByCrew = members;
     $("bbbLoadCrewList").innerHTML = rows.length ? rows.map(member => `
       <article class="bbb-load-crew-card">
         <strong>${escapeHtml(`${member.first_name} ${member.last_name}`)}</strong>
-        <p class="helper">Truck: ${escapeHtml(member.truck_number || "Not provided")} &middot;
+        <p class="helper">Role: ${escapeHtml(member.role === "admin" ? "Admin" : "Truck Driver")} &middot;
+          Truck: ${escapeHtml(member.truck_number || "Not provided")} &middot;
           DOT: ${escapeHtml(member.dot_number || "Not provided")} &middot;
-          Phone: ${escapeHtml(member.phone || "Not provided")}</p>
-        <button class="button button-secondary" type="button" data-bbb-create-driver="${escapeHtml(member.id)}"
-          data-driver-name="${escapeHtml(`${member.first_name} ${member.last_name}`)}">Create Login</button>
+          Phone: ${escapeHtml(member.phone || "Not provided")} &middot;
+          Login: ${escapeHtml(members.has(member.id) ? (members.get(member.id) === "admin" ? "Admin" : "Truck Driver") : "None")}</p>
+        <div class="crew-edit-actions">
+          <button class="button button-secondary" type="button" data-bbb-crew-edit="${escapeHtml(member.id)}">View / Edit</button>
+          ${members.has(member.id) ? "" : `<button class="button button-secondary" type="button" data-bbb-create-driver="${escapeHtml(member.id)}"
+            data-driver-name="${escapeHtml(`${member.first_name} ${member.last_name}`)}">Create Login</button>`}
+        </div>
       </article>`).join("") : '<p class="helper">No crew profiles added yet.</p>';
     $("bbbLoadCrewStatus").textContent = `${rows.length} crew profile${rows.length === 1 ? "" : "s"}.`;
     $("bbbLoadAddCrew").disabled = false;
@@ -289,6 +317,94 @@ async function refreshBbbLoadCrew() {
     else console.error("Could not load crew.", error);
   }
 }
+
+async function bbbLoadResourceRows(client, table, columns, companyId) {
+  const rows = [];
+  for (let offset = 0; ; offset += 500) {
+    const { data, error } = await client.from(table).select(columns)
+      .eq("company_id", companyId).order("id").range(offset, offset + 499);
+    if (error) throw error;
+    if (!Array.isArray(data)) throw new Error("Records were not returned.");
+    rows.push(...data);
+    if (data.length < 500) return rows;
+  }
+}
+
+async function refreshBbbLoadResources() {
+  const client = bbbLoadActiveClient();
+  if (!client || !bbbLoadCanManage() || !bbbLoadCompanyId) return;
+  const companyId = bbbLoadCompanyId;
+  const sequence = ++bbbLoadResourcesSequence;
+  const current = () => bbbLoadActiveClient() === client && bbbLoadCompanyId === companyId && sequence === bbbLoadResourcesSequence;
+  $("bbbLoadMaterialsStatus").textContent = "Loading materials...";
+  $("bbbLoadCellsStatus").textContent = "Loading cells...";
+  $("bbbLoadMaterialsList").replaceChildren();
+  $("bbbLoadCellsList").replaceChildren();
+  try {
+    const [materials, cells] = await Promise.all([
+      bbbLoadResourceRows(client, "bbb_load_materials", "id,name", companyId),
+      bbbLoadResourceRows(client, "bbb_load_cells", "id,cell", companyId)
+    ]);
+    if (!current()) return;
+    materials.sort((a, b) => a.name.localeCompare(b.name));
+    cells.sort((a, b) => a.cell.localeCompare(b.cell));
+    $("bbbLoadMaterialsList").innerHTML = materials.length
+      ? materials.map(row => `<p class="helper">${escapeHtml(row.name)}</p>`).join("")
+      : '<p class="helper">No materials added yet.</p>';
+    $("bbbLoadCellsList").innerHTML = cells.length
+      ? cells.map(row => `<p class="helper">${escapeHtml(row.cell)}</p>`).join("")
+      : '<p class="helper">No cells added yet.</p>';
+    $("bbbLoadMaterialsStatus").textContent = `${materials.length} material${materials.length === 1 ? "" : "s"}.`;
+    $("bbbLoadCellsStatus").textContent = `${cells.length} cell${cells.length === 1 ? "" : "s"}.`;
+  } catch (error) {
+    if (!current()) return console.error("Could not load materials and cells.", error);
+    const message = bbbLoadError(error, "load materials and cells");
+    $("bbbLoadMaterialsStatus").textContent = message;
+    $("bbbLoadCellsStatus").textContent = "";
+  }
+}
+
+async function bbbLoadAddResource(table, row, statusId, action) {
+  const client = bbbLoadActiveClient();
+  if (bbbLoadSaving || !client || !bbbLoadCanManage() || !bbbLoadCompanyId) return false;
+  bbbLoadSaving = true;
+  $(statusId).textContent = "Saving...";
+  try {
+    const { data, error } = await client.from(table)
+      .insert({ company_id: bbbLoadCompanyId, ...row }).select("id").maybeSingle();
+    if (error) {
+      if (error.code === "23505") throw new Error("This entry has already been added for the company.");
+      throw error;
+    }
+    if (!data) throw new Error("The entry was not saved.");
+    return true;
+  } catch (error) {
+    $(statusId).textContent = error.message?.includes("already been added")
+      ? error.message : bbbLoadError(error, action);
+    return false;
+  } finally {
+    bbbLoadSaving = false;
+  }
+}
+
+$("bbbLoadMaterialForm").addEventListener("submit", async event => {
+  event.preventDefault();
+  const name = $("bbbLoadMaterialName").value.trim();
+  if (!name) return;
+  if (await bbbLoadAddResource("bbb_load_materials", { name }, "bbbLoadMaterialsStatus", "add the material")) {
+    $("bbbLoadMaterialForm").reset();
+    await refreshBbbLoadResources();
+  }
+});
+$("bbbLoadCellForm").addEventListener("submit", async event => {
+  event.preventDefault();
+  const cell = $("bbbLoadCellValue").value.trim();
+  if (!cell) return;
+  if (await bbbLoadAddResource("bbb_load_cells", { cell }, "bbbLoadCellsStatus", "add the cell")) {
+    $("bbbLoadCellForm").reset();
+    await refreshBbbLoadResources();
+  }
+});
 
 $("openBbbAdmin").addEventListener("click", () => {
   showScreen("bbbOwnerScreen");
@@ -360,14 +476,25 @@ $("bbbLoadCompanyForm").addEventListener("submit", async event => {
     $("bbbLoadSaveCompany").disabled = false;
   }
 });
-$("bbbLoadAddCrew").addEventListener("click", () => {
+function openBbbLoadCrewForm(member) {
   if (!canLeaveBbbLoadForm()) return;
-  bbbLoadCrewRequestId = makeId();
+  bbbLoadEditingCrewId = member?.id || "";
+  bbbLoadEditingCrewRole = member?.role || "driver";
+  bbbLoadCrewRequestId = member?.id || makeId();
   $("bbbLoadCrewForm").reset();
+  $("bbbLoadCrewFormTitle").textContent = member
+    ? `Edit ${member.first_name} ${member.last_name}` : "New crew profile";
+  $("bbbLoadCrewFirst").value = member?.first_name || "";
+  $("bbbLoadCrewLast").value = member?.last_name || "";
+  $("bbbLoadCrewTruck").value = member?.truck_number || "";
+  $("bbbLoadCrewDot").value = member?.dot_number || "";
+  $("bbbLoadCrewPhone").value = member?.phone || "";
+  $("bbbLoadCrewRole").value = member?.role || "driver";
   $("bbbLoadCrewFormStatus").textContent = "";
   $("bbbLoadCrewForm").classList.remove("hidden");
   $("bbbLoadCrewFirst").focus();
-});
+}
+$("bbbLoadAddCrew").addEventListener("click", () => openBbbLoadCrewForm(null));
 $("bbbLoadCancelCrew").addEventListener("click", () => {
   if (!canLeaveBbbLoadForm()) return;
   $("bbbLoadAddCrew").focus();
@@ -378,6 +505,7 @@ $("bbbLoadCrewForm").addEventListener("submit", async event => {
   if (bbbLoadSaving || !client || !bbbLoadCanManage() || !bbbLoadCompanyId) return;
   const firstName = $("bbbLoadCrewFirst").value.trim();
   const lastName = $("bbbLoadCrewLast").value.trim();
+  const role = $("bbbLoadCrewRole").value === "admin" ? "admin" : "driver";
   if (!firstName || !lastName) {
     $("bbbLoadCrewFormStatus").textContent = "Enter a first and last name.";
     return;
@@ -386,18 +514,35 @@ $("bbbLoadCrewForm").addEventListener("submit", async event => {
   $("bbbLoadSaveCrew").disabled = true;
   $("bbbLoadCrewFormStatus").textContent = "Saving...";
   try {
-    const { data, error } = await client.from("bbb_load_crew").insert({
-      id: bbbLoadCrewRequestId, company_id: bbbLoadCompanyId, first_name: firstName, last_name: lastName,
+    const profile = {
+      first_name: firstName, last_name: lastName, role,
       truck_number: $("bbbLoadCrewTruck").value.trim(), dot_number: $("bbbLoadCrewDot").value.trim(),
       phone: $("bbbLoadCrewPhone").value.trim()
-    }).select("id").maybeSingle();
+    };
+    const query = bbbLoadEditingCrewId
+      ? client.from("bbb_load_crew").update(profile).eq("id", bbbLoadEditingCrewId).eq("company_id", bbbLoadCompanyId)
+      : client.from("bbb_load_crew").insert({ id: bbbLoadCrewRequestId, company_id: bbbLoadCompanyId, ...profile });
+    const { data, error } = await query.select("id").maybeSingle();
     if (error) throw error;
     if (!data) throw new Error("The crew profile was not saved.");
+    // Keep an existing login's privileges in sync with the new role.
+    if (bbbLoadEditingCrewId && role !== bbbLoadEditingCrewRole && bbbLoadMembersByCrew.has(bbbLoadEditingCrewId)) {
+      $("bbbLoadCrewFormStatus").textContent = "Updating login role...";
+      const { data: roleData, error: roleError } = await client.functions.invoke("bbb-load-accounts", {
+        body: { action: "setRole", companyId: bbbLoadCompanyId, crewId: bbbLoadEditingCrewId, role }
+      });
+      if (roleError || !roleData?.ok) {
+        throw new Error("The profile was saved, but the login role was not updated. Edit the profile and save again.");
+      }
+    }
+    bbbLoadEditingCrewId = "";
+    bbbLoadEditingCrewRole = "";
     $("bbbLoadCrewForm").reset();
     $("bbbLoadCrewForm").classList.add("hidden");
     await refreshBbbLoadCrew();
   } catch (error) {
-    $("bbbLoadCrewFormStatus").textContent = bbbLoadError(error, "save the crew profile");
+    $("bbbLoadCrewFormStatus").textContent = error.message?.includes("login role was not updated")
+      ? error.message : bbbLoadError(error, "save the crew profile");
   } finally {
     bbbLoadSaving = false;
     $("bbbLoadSaveCrew").disabled = false;
@@ -419,8 +564,17 @@ $("bbbLoadCreateAdmin").addEventListener("click", () => {
 });
 $("bbbLoadCrewList").addEventListener("click", event => {
   if (!(event.target instanceof Element)) return;
-  const button = event.target.closest("[data-bbb-create-driver]");
-  if (button) openBbbLoadAccount("driver", button.dataset.bbbCreateDriver, `Create Login for ${button.dataset.driverName}`);
+  const button = event.target.closest("[data-bbb-create-driver], [data-bbb-crew-edit]");
+  if (!button) return;
+  if (button.dataset.bbbCrewEdit) {
+    const member = bbbLoadCrewRows.find(row => row.id === button.dataset.bbbCrewEdit);
+    if (member) openBbbLoadCrewForm(member);
+    return;
+  }
+  const member = bbbLoadCrewRows.find(row => row.id === button.dataset.bbbCreateDriver);
+  const role = member?.role === "admin" ? "admin" : "driver";
+  openBbbLoadAccount(role, button.dataset.bbbCreateDriver,
+    `Create ${role === "admin" ? "Admin" : "Driver"} Login for ${button.dataset.driverName}`);
 });
 $("bbbLoadAccountCancel").addEventListener("click", canLeaveBbbLoadForm);
 $("bbbLoadAccountForm").addEventListener("submit", async event => {
@@ -445,6 +599,8 @@ $("bbbLoadAccountForm").addEventListener("submit", async event => {
     if (!data?.ok) throw new Error("Account creation was not confirmed.");
     $("bbbLoadAccountForm").reset();
     $("bbbLoadAccountForm").classList.add("hidden");
+    $("bbbLoadCrewStatus").textContent = "Login created. Give the username and password to the user securely.";
+    await refreshBbbLoadCrew();
     $("bbbLoadCrewStatus").textContent = "Login created. Give the username and password to the user securely.";
   } catch (error) {
     console.error("Could not create Load Log login.", error);

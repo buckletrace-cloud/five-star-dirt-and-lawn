@@ -1,4 +1,5 @@
 let bbbEntrySequence = 0;
+let bbbEntryOptionsSequence = 0;
 let bbbHistorySequence = 0;
 let bbbEntryRequestId = "";
 let bbbEntryPending = "";
@@ -60,6 +61,35 @@ async function bbbEntryLoadDrivers() {
   }
 }
 
+async function bbbEntryLoadOptions() {
+  const client = bbbLoadActiveClient();
+  const companyId = $("bbbEntryCompany").value;
+  const sequence = ++bbbEntryOptionsSequence;
+  $("bbbEntryMaterial").innerHTML = '<option value="">Choose material</option>';
+  $("bbbEntryCell").innerHTML = '<option value="">None</option>';
+  if (!client || !companyId) return;
+  try {
+    const [materials, cells] = await Promise.all([
+      bbbLoadFetchRows(client, "bbb_load_materials", "id,name", { company_id: companyId }),
+      bbbLoadFetchRows(client, "bbb_load_cells", "id,cell", { company_id: companyId })
+    ]);
+    if (sequence !== bbbEntryOptionsSequence || client !== bbbLoadActiveClient() || companyId !== $("bbbEntryCompany").value) return;
+    materials.sort((a, b) => a.name.localeCompare(b.name));
+    cells.sort((a, b) => a.cell.localeCompare(b.cell));
+    $("bbbEntryMaterial").innerHTML = '<option value="">Choose material</option>' +
+      materials.map(row => `<option value="${escapeHtml(row.name)}">${escapeHtml(row.name)}</option>`).join("");
+    $("bbbEntryCell").innerHTML = '<option value="">None</option>' +
+      cells.map(row => `<option value="${escapeHtml(row.cell)}">${escapeHtml(row.cell)}</option>`).join("");
+    if (!materials.length) {
+      $("bbbEntryStatus").textContent = "No materials are set up for this company. A company admin can add them under Companies.";
+    }
+  } catch (error) {
+    if (sequence === bbbEntryOptionsSequence && client === bbbLoadActiveClient()) {
+      $("bbbEntryStatus").textContent = bbbLoadError(error, "load materials and cells");
+    }
+  }
+}
+
 async function bbbEntryOpen() {
   const client = bbbLoadActiveClient();
   if (!client) return;
@@ -93,7 +123,7 @@ async function bbbEntryOpen() {
       // Members belong to one company, so the locked selector stays hidden.
       $("bbbEntryCompanyLabel").classList.add("hidden");
       $("bbbEntryCompany").classList.add("hidden");
-      await bbbEntryLoadDrivers();
+      await Promise.all([bbbEntryLoadDrivers(), bbbEntryLoadOptions()]);
     } else $("bbbEntryStatus").textContent = companies.length ? "Choose a company and driver." : "Add a company and crew profile first.";
   } catch (error) {
     if (sequence === bbbEntrySequence && client === bbbLoadActiveClient()) {
@@ -103,7 +133,7 @@ async function bbbEntryOpen() {
 }
 
 $("openBbbLogLoad").addEventListener("click", bbbEntryOpen);
-$("bbbEntryCompany").addEventListener("change", bbbEntryLoadDrivers);
+$("bbbEntryCompany").addEventListener("change", () => { bbbEntryLoadDrivers(); bbbEntryLoadOptions(); });
 $("bbbEntryToday").addEventListener("click", () => { $("bbbEntryDate").value = todayLocal(); });
 $("bbbEntryStampPickup").addEventListener("click", () => { $("bbbEntryPickupTime").value = currentTime(); });
 $("bbbEntryStampDropoff").addEventListener("click", () => { $("bbbEntryDropoffTime").value = currentTime(); });

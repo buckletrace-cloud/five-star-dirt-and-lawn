@@ -25,7 +25,7 @@ begin
   insert into public.bbb_load_crew (id, company_id, first_name, last_name) values
     (crew_a, company_a, 'Driver', 'A'), (crew_b, company_b, 'Driver', 'B');
   insert into public.bbb_load_members (user_id, company_id, role, crew_id) values
-    (admin_a, company_a, 'admin', null), (admin_b, company_b, 'admin', null),
+    (admin_a, company_a, 'admin', null), (admin_b, company_b, 'admin', crew_b),
     (driver_a, company_a, 'driver', crew_a);
 
   perform set_config('request.jwt.claim.sub', driver_a::text, true);
@@ -72,6 +72,19 @@ begin
   perform set_config('request.jwt.claim.sub', admin_a::text, true);
   execute 'set local role authenticated';
   if (select count(*) from public.bbb_load_records) <> 12 then raise exception 'Company admin cannot read own history'; end if;
+  insert into public.bbb_load_materials (company_id, name) values (company_a, 'Gravel');
+  insert into public.bbb_load_cells (company_id, cell) values (company_a, '555-0100');
+  rejected := false;
+  begin
+    insert into public.bbb_load_materials (company_id, name) values (company_a, 'Gravel');
+  exception when unique_violation then rejected := true; end;
+  if not rejected then raise exception 'Duplicate material accepted'; end if;
+  update public.bbb_load_crew set truck_number = '42', role = 'admin' where id = crew_a;
+  if not found then raise exception 'Company admin cannot edit a crew profile'; end if;
+  update public.bbb_load_crew set role = 'driver' where id = crew_a;
+  if (select count(*) from public.bbb_load_members where company_id = company_a) <> 2 then
+    raise exception 'Company admin cannot see own company logins';
+  end if;
   if (select cell from public.bbb_load_records where load_date = '2026-01-02') is distinct from '555-0100' then
     raise exception 'Cell number was not recorded with the load';
   end if;
@@ -84,9 +97,30 @@ begin
   end if;
   execute 'reset role';
 
+  perform set_config('request.jwt.claim.sub', driver_a::text, true);
+  execute 'set local role authenticated';
+  if (select count(*) from public.bbb_load_materials) <> 1
+     or (select count(*) from public.bbb_load_cells) <> 1 then
+    raise exception 'Driver cannot read own company materials and cells';
+  end if;
+  rejected := false;
+  begin
+    insert into public.bbb_load_materials (company_id, name) values (company_a, 'Sand');
+  exception when insufficient_privilege then rejected := true; end;
+  if not rejected then raise exception 'Driver could add a material'; end if;
+  update public.bbb_load_crew set truck_number = '99' where id = crew_a;
+  if found then raise exception 'Driver could edit a crew profile'; end if;
+  execute 'reset role';
+
   perform set_config('request.jwt.claim.sub', admin_b::text, true);
   execute 'set local role authenticated';
   if exists (select 1 from public.bbb_load_records) then raise exception 'Company admin can see another company history'; end if;
+  if exists (select 1 from public.bbb_load_materials) or exists (select 1 from public.bbb_load_cells) then
+    raise exception 'Company admin can see another company materials or cells';
+  end if;
+  if exists (select 1 from public.bbb_load_members where company_id = company_a) then
+    raise exception 'Company admin can see another company logins';
+  end if;
   execute 'reset role';
 
   perform set_config('request.jwt.claim.sub', owner_user::text, true);
