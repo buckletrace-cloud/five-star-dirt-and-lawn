@@ -71,15 +71,27 @@ create table if not exists public.bbb_load_records (
   driver_name text not null,
   truck_number text not null,
   pid text not null check (char_length(pid) between 1 and 10 and length(btrim(pid)) > 0),
-  pickup_destination text not null check (length(btrim(pickup_destination)) between 1 and 500),
-  dropoff_destination text not null check (length(btrim(dropoff_destination)) between 1 and 500),
+  pickup_destination text check (length(btrim(pickup_destination)) between 1 and 500),
+  dropoff_destination text check (length(btrim(dropoff_destination)) between 1 and 500),
   pickup_time time not null,
   dropoff_time time not null,
   material text not null check (length(btrim(material)) between 1 and 200),
+  cell text check (cell is null or length(btrim(cell)) between 1 and 50),
   created_at timestamptz not null default now(),
   foreign key (crew_id, company_id) references public.bbb_load_crew(id, company_id),
   unique (company_id, crew_id, load_date, load_number)
 );
+-- Upgrade earlier installs: destinations are no longer collected (the PID identifies
+-- the property) and an optional cell number is recorded with each load.
+alter table public.bbb_load_records alter column pickup_destination drop not null;
+alter table public.bbb_load_records alter column dropoff_destination drop not null;
+do $$ begin
+  if not exists (select 1 from pg_catalog.pg_attribute
+    where attrelid = 'public.bbb_load_records'::regclass and attname = 'cell' and not attisdropped) then
+    alter table public.bbb_load_records add column cell text
+      check (cell is null or length(btrim(cell)) between 1 and 50);
+  end if;
+end $$;
 create index if not exists bbb_load_records_history_idx on public.bbb_load_records (company_id, load_date, crew_id, pid, load_number);
 alter table public.bbb_load_records enable row level security;
 revoke all on public.bbb_load_records from public, anon, authenticated;
@@ -99,22 +111,24 @@ create table if not exists public.bbb_load_day_counters (
 alter table public.bbb_load_day_counters enable row level security;
 revoke all on public.bbb_load_day_counters from public, anon, authenticated;
 
+-- The submit function no longer accepts destinations and records an optional cell number.
+drop function if exists public.bbb_load_submit(uuid, uuid, uuid, date, text, text, text, time, time, text);
 create or replace function public.bbb_load_submit(
   p_request_id uuid, p_company_id uuid, p_crew_id uuid, p_date date, p_pid text,
-  p_pickup_destination text, p_dropoff_destination text, p_pickup_time time, p_dropoff_time time, p_material text
+  p_pickup_time time, p_dropoff_time time, p_material text, p_cell text default null
 ) returns integer language plpgsql security definer set search_path = '' as $$
 declare
   v_crew public.bbb_load_crew%rowtype;
   v_existing public.bbb_load_records%rowtype;
   v_number integer;
+  v_cell text := nullif(btrim(coalesce(p_cell, '')), '');
 begin
   if (select auth.uid()) is null then raise exception 'Sign in is required' using errcode = '42501'; end if;
   if p_request_id is null or p_company_id is null or p_crew_id is null or p_date is null
     or p_pid is null or char_length(p_pid) not between 1 and 10 or length(btrim(p_pid)) = 0
-    or p_pickup_destination is null or length(btrim(p_pickup_destination)) not between 1 and 500
-    or p_dropoff_destination is null or length(btrim(p_dropoff_destination)) not between 1 and 500
     or p_pickup_time is null or p_dropoff_time is null
-    or p_material is null or length(btrim(p_material)) not between 1 and 200 then
+    or p_material is null or length(btrim(p_material)) not between 1 and 200
+    or (v_cell is not null and length(v_cell) > 50) then
     raise exception 'Enter valid load details' using errcode = '22023';
   end if;
   if not public.bbb_load_is_company_admin(p_company_id) and not exists (
@@ -130,10 +144,9 @@ begin
     if v_existing.submitted_by is distinct from (select auth.uid())
       or v_existing.company_id is distinct from p_company_id or v_existing.crew_id is distinct from p_crew_id
       or v_existing.load_date is distinct from p_date or v_existing.pid is distinct from p_pid
-      or v_existing.pickup_destination is distinct from btrim(p_pickup_destination)
-      or v_existing.dropoff_destination is distinct from btrim(p_dropoff_destination)
       or v_existing.pickup_time is distinct from p_pickup_time or v_existing.dropoff_time is distinct from p_dropoff_time
-      or v_existing.material is distinct from btrim(p_material) then
+      or v_existing.material is distinct from btrim(p_material)
+      or v_existing.cell is distinct from v_cell then
       raise exception 'This request was already used for a different load' using errcode = '22023';
     end if;
     return v_existing.load_number;
@@ -144,15 +157,15 @@ begin
     do update set last_number = public.bbb_load_day_counters.last_number + 1
     returning last_number into v_number;
   insert into public.bbb_load_records (id, company_id, crew_id, submitted_by, load_date, load_number,
-    driver_name, truck_number, pid, pickup_destination, dropoff_destination, pickup_time, dropoff_time, material)
+    driver_name, truck_number, pid, pickup_time, dropoff_time, material, cell)
     values (p_request_id, p_company_id, p_crew_id, (select auth.uid()), p_date, v_number,
       concat_ws(' ', v_crew.first_name, v_crew.last_name), v_crew.truck_number, p_pid,
-      btrim(p_pickup_destination), btrim(p_dropoff_destination), p_pickup_time, p_dropoff_time, btrim(p_material));
+      p_pickup_time, p_dropoff_time, btrim(p_material), v_cell);
   return v_number;
 end;
 $$;
-revoke all on function public.bbb_load_submit(uuid, uuid, uuid, date, text, text, text, time, time, text)
+revoke all on function public.bbb_load_submit(uuid, uuid, uuid, date, text, time, time, text, text)
   from public, anon, authenticated;
-grant execute on function public.bbb_load_submit(uuid, uuid, uuid, date, text, text, text, time, time, text)
+grant execute on function public.bbb_load_submit(uuid, uuid, uuid, date, text, time, time, text, text)
   to authenticated;
 commit;

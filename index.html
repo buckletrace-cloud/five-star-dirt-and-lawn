@@ -168,16 +168,16 @@
         <label id="bbbEntryCompanyLabel" for="bbbEntryCompany">Company</label><select id="bbbEntryCompany" required><option value="">Choose company</option></select>
         <label id="bbbEntryDriverLabel" for="bbbEntryDriver">Driver</label><select id="bbbEntryDriver" required><option value="">Choose driver</option></select>
         <p id="bbbEntryDriverSummary" class="helper hidden" aria-live="polite"></p>
+        <p id="bbbEntryTruckSummary" class="helper hidden" aria-live="polite"></p>
         <label for="bbbEntryDate">Load date</label>
         <div class="stamp-row"><input id="bbbEntryDate" type="date" required><button id="bbbEntryToday" class="button button-secondary" type="button">Today</button></div>
         <label for="bbbEntryPid">PID (up to 10 characters)</label><input id="bbbEntryPid" maxlength="10" required>
-        <label for="bbbEntryPickup">Pickup destination</label><input id="bbbEntryPickup" maxlength="500" required>
         <label for="bbbEntryPickupTime">Pickup time</label>
         <div class="stamp-row"><input id="bbbEntryPickupTime" type="time" required><button id="bbbEntryStampPickup" class="button button-secondary" type="button">Set to Now</button></div>
-        <label for="bbbEntryDropoff">Drop-off destination</label><input id="bbbEntryDropoff" maxlength="500" required>
         <label for="bbbEntryDropoffTime">Drop-off time</label>
         <div class="stamp-row"><input id="bbbEntryDropoffTime" type="time" required><button id="bbbEntryStampDropoff" class="button button-secondary" type="button">Set to Now</button></div>
         <label for="bbbEntryMaterial">Material hauled</label><input id="bbbEntryMaterial" maxlength="200" required>
+        <label for="bbbEntryCell">Cell (optional)</label><input id="bbbEntryCell" maxlength="50">
         <p class="helper">The load number is assigned automatically for this driver and date.</p>
         <p id="bbbEntryStatus" class="helper" role="status" aria-live="polite"></p>
         <button id="bbbEntrySave" class="button button-primary" type="submit" disabled>Submit Load</button>
@@ -1423,8 +1423,8 @@
   <script src="https://cdn.jsdelivr.net/npm/qrcode-generator@1.4.4/qrcode.js"></script>
   <script src="app.js?v=20261126-load-integration"></script>
   <script src="owner-dashboard.js?v=20261126-load-workflow"></script>
-  <script src="bbb-load-portal.js?v=20261126-load-integration"></script>
-  <script src="bbb-load-records.js?v=20261127-driver-prefill"></script>
+  <script src="bbb-load-portal.js?v=20261127-cell-field"></script>
+  <script src="bbb-load-records.js?v=20261127-cell-field"></script>
   <script src="bbb-contact-config.js"></script>
   <script src="bbb-contact.js?v=20261126-load-inbox"></script>
   <script src="bbb-customers-config.js"></script>

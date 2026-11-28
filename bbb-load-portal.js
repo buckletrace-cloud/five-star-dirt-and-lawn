@@ -26,7 +26,7 @@ function canLeaveBbbLoadForm() {
   if (!$("bbbLoadEntryScreen").classList.contains("hidden")) {
     if (bbbEntryPending && !window.confirm("This load may already have been saved. If you leave, ask an admin to check Load History before submitting it again. Leave anyway?")) return false;
     if (!bbbEntryPending &&
-        ["bbbEntryPid", "bbbEntryPickup", "bbbEntryDropoff", "bbbEntryPickupTime", "bbbEntryDropoffTime", "bbbEntryMaterial"]
+        ["bbbEntryPid", "bbbEntryPickupTime", "bbbEntryDropoffTime", "bbbEntryMaterial", "bbbEntryCell"]
           .some(id => $(id).value) && !window.confirm("Discard the unfinished load and continue?")) return false;
   }
   if (openForm) {

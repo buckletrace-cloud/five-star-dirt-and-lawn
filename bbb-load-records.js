@@ -41,10 +41,10 @@ async function bbbEntryLoadDrivers() {
     if (isDriver) {
       $("bbbEntryDriver").value = bbbLoadMembership.crew_id;
       const own = rows.find(row => row.id === bbbLoadMembership.crew_id);
-      $("bbbEntryDriverSummary").textContent = own
-        ? `Driver: ${own.first_name} ${own.last_name}${own.truck_number ? ` · Truck ${own.truck_number}` : ""}`
-        : "";
+      $("bbbEntryDriverSummary").textContent = own ? `Driver: ${own.first_name} ${own.last_name}` : "";
+      $("bbbEntryTruckSummary").textContent = own ? `Truck #: ${own.truck_number || "Not set"}` : "";
       $("bbbEntryDriverSummary").classList.toggle("hidden", !own);
+      $("bbbEntryTruckSummary").classList.toggle("hidden", !own);
       $("bbbEntryDriverLabel").classList.add("hidden");
       $("bbbEntryDriver").classList.add("hidden");
     }
@@ -77,6 +77,8 @@ async function bbbEntryOpen() {
   $("bbbEntryDriver").classList.remove("hidden");
   $("bbbEntryDriverSummary").classList.add("hidden");
   $("bbbEntryDriverSummary").textContent = "";
+  $("bbbEntryTruckSummary").classList.add("hidden");
+  $("bbbEntryTruckSummary").textContent = "";
   $("bbbEntryStatus").textContent = "Loading companies...";
   showScreen("bbbLoadEntryScreen");
   const sequence = ++bbbEntrySequence;
@@ -112,12 +114,11 @@ $("bbbLoadEntryForm").addEventListener("submit", async event => {
   const payload = {
     p_request_id: bbbEntryRequestId, p_company_id: $("bbbEntryCompany").value,
     p_crew_id: $("bbbEntryDriver").value, p_date: $("bbbEntryDate").value,
-    p_pid: $("bbbEntryPid").value, p_pickup_destination: $("bbbEntryPickup").value.trim(),
-    p_dropoff_destination: $("bbbEntryDropoff").value.trim(), p_pickup_time: $("bbbEntryPickupTime").value,
-    p_dropoff_time: $("bbbEntryDropoffTime").value, p_material: $("bbbEntryMaterial").value.trim()
+    p_pid: $("bbbEntryPid").value, p_pickup_time: $("bbbEntryPickupTime").value,
+    p_dropoff_time: $("bbbEntryDropoffTime").value, p_material: $("bbbEntryMaterial").value.trim(),
+    p_cell: $("bbbEntryCell").value.trim() || null
   };
-  if (!payload.p_company_id || !payload.p_crew_id || !payload.p_pid.trim() ||
-      !payload.p_pickup_destination || !payload.p_dropoff_destination || !payload.p_material) {
+  if (!payload.p_company_id || !payload.p_crew_id || !payload.p_pid.trim() || !payload.p_material) {
     $("bbbEntryStatus").textContent = "Complete all load details.";
     return;
   }
@@ -136,7 +137,7 @@ $("bbbLoadEntryForm").addEventListener("submit", async event => {
       throw error;
     }
     if (!Number.isInteger(data) || data < 1) throw new Error("The load number was not returned.");
-    for (const id of ["bbbEntryPid", "bbbEntryPickup", "bbbEntryDropoff", "bbbEntryPickupTime", "bbbEntryDropoffTime", "bbbEntryMaterial"]) $(id).value = "";
+    for (const id of ["bbbEntryPid", "bbbEntryPickupTime", "bbbEntryDropoffTime", "bbbEntryMaterial", "bbbEntryCell"]) $(id).value = "";
     bbbEntryRequestId = makeId();
     bbbEntryPending = "";
     $("bbbEntryStatus").textContent = `Load ${data} saved for this driver and date.`;
@@ -179,14 +180,13 @@ async function bbbHistoryOpen() {
   }
 }
 
-function bbbHistoryTable(rows, showDestinations = false) {
+function bbbHistoryTable(rows) {
   return `<div class="lawn-table-wrap"><table class="report-table bbb-history-table">
-    <thead><tr><th>Load #</th><th>Date</th><th>Driver</th><th>Truck #</th>${showDestinations ? "<th>Pickup destination</th>" : ""}<th>Picked up</th>${showDestinations ? "<th>Drop-off destination</th>" : ""}<th>Dropped off</th><th>Material hauled</th></tr></thead>
+    <thead><tr><th>Load #</th><th>Date</th><th>Driver</th><th>Truck #</th><th>Picked up</th><th>Dropped off</th><th>Material hauled</th><th>Cell</th></tr></thead>
     <tbody>${rows.map(row => `<tr><td>${escapeHtml(row.load_number)}</td><td>${escapeHtml(formatDisplayDate(row.load_date))}</td>
       <td>${escapeHtml(row.driver_name)}</td><td>${escapeHtml(row.truck_number || "Not recorded")}</td>
-      ${showDestinations ? `<td>${escapeHtml(row.pickup_destination)}</td>` : ""}<td>${escapeHtml(row.pickup_time.slice(0, 5))}</td>
-      ${showDestinations ? `<td>${escapeHtml(row.dropoff_destination)}</td>` : ""}<td>${escapeHtml(row.dropoff_time.slice(0, 5))}</td>
-      <td>${escapeHtml(row.material)}</td></tr>`).join("")}</tbody></table></div>`;
+      <td>${escapeHtml(row.pickup_time.slice(0, 5))}</td><td>${escapeHtml(row.dropoff_time.slice(0, 5))}</td>
+      <td>${escapeHtml(row.material)}</td><td>${escapeHtml(row.cell || "")}</td></tr>`).join("")}</tbody></table></div>`;
 }
 
 function bbbHistoryGroups(rows) {
@@ -209,7 +209,7 @@ function bbbHistoryRender() {
       ${[...driver.pids.entries()].map(([pid, rows]) => `<section class="bbb-history-pid"><div class="section-heading">
         <h4>PID: ${escapeHtml(pid)}</h4><button class="button button-secondary" type="button"
           data-bbb-print-driver="${escapeHtml(id)}" data-bbb-print-pid="${escapeHtml(pid)}">Print PID / PDF</button></div>
-        ${bbbHistoryTable(rows, true)}</section>`).join("")}
+        ${bbbHistoryTable(rows)}</section>`).join("")}
     </section>`).join("") : '<p class="helper">No loads found for this date.</p>';
 }
 
@@ -228,7 +228,7 @@ async function bbbHistoryRefresh() {
   $("bbbHistoryStatus").textContent = "Loading loads...";
   try {
     const rows = await bbbLoadFetchRows(client, "bbb_load_records",
-      "id,crew_id,driver_name,truck_number,pid,load_date,load_number,pickup_destination,dropoff_destination,pickup_time,dropoff_time,material",
+      "id,crew_id,driver_name,truck_number,pid,load_date,load_number,pickup_time,dropoff_time,material,cell",
       { company_id: companyId, load_date: date });
     if (sequence !== bbbHistorySequence || client !== bbbLoadActiveClient() ||
       companyId !== $("bbbHistoryCompany").value || date !== $("bbbHistoryDate").value) return;
