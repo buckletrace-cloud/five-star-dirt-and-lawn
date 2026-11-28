@@ -37,10 +37,22 @@ async function bbbEntryLoadDrivers() {
     $("bbbEntryDriver").innerHTML = bbbOptions(rows.map(row => ({
       id: row.id, name: `${row.first_name} ${row.last_name}${row.truck_number ? ` · Truck ${row.truck_number}` : ""}`
     })), "Choose driver");
-    if (bbbLoadMembership?.role === "driver") $("bbbEntryDriver").value = bbbLoadMembership.crew_id;
-    $("bbbEntryDriver").disabled = bbbLoadMembership?.role === "driver";
-    $("bbbEntrySave").disabled = !rows.length || (bbbLoadMembership?.role === "driver" && !$("bbbEntryDriver").value);
-    $("bbbEntryStatus").textContent = rows.length ? "" : "No drivers are available for this company.";
+    const isDriver = bbbLoadMembership?.role === "driver";
+    if (isDriver) {
+      $("bbbEntryDriver").value = bbbLoadMembership.crew_id;
+      const own = rows.find(row => row.id === bbbLoadMembership.crew_id);
+      $("bbbEntryDriverSummary").textContent = own
+        ? `Driver: ${own.first_name} ${own.last_name}${own.truck_number ? ` · Truck ${own.truck_number}` : ""}`
+        : "";
+      $("bbbEntryDriverSummary").classList.toggle("hidden", !own);
+      $("bbbEntryDriverLabel").classList.add("hidden");
+      $("bbbEntryDriver").classList.add("hidden");
+    }
+    $("bbbEntryDriver").disabled = isDriver;
+    $("bbbEntrySave").disabled = !rows.length || (isDriver && !$("bbbEntryDriver").value);
+    $("bbbEntryStatus").textContent = !rows.length ? "No drivers are available for this company."
+      : isDriver && !$("bbbEntryDriver").value ? "Your crew profile is unavailable. Contact your company admin."
+      : "";
   } catch (error) {
     if (sequence === bbbEntrySequence && client === bbbLoadActiveClient()) {
       $("bbbEntryStatus").textContent = bbbLoadError(error, "load drivers");
@@ -59,6 +71,12 @@ async function bbbEntryOpen() {
   $("bbbEntrySave").disabled = true;
   $("bbbEntryCompany").disabled = false;
   $("bbbEntryDriver").disabled = false;
+  $("bbbEntryCompanyLabel").classList.remove("hidden");
+  $("bbbEntryCompany").classList.remove("hidden");
+  $("bbbEntryDriverLabel").classList.remove("hidden");
+  $("bbbEntryDriver").classList.remove("hidden");
+  $("bbbEntryDriverSummary").classList.add("hidden");
+  $("bbbEntryDriverSummary").textContent = "";
   $("bbbEntryStatus").textContent = "Loading companies...";
   showScreen("bbbLoadEntryScreen");
   const sequence = ++bbbEntrySequence;
@@ -70,6 +88,9 @@ async function bbbEntryOpen() {
       $("bbbEntryCompany").value = bbbLoadMembership.company_id;
       $("bbbEntryCompany").disabled = true;
       if (!$("bbbEntryCompany").value) throw new Error("Your company is unavailable.");
+      // Members belong to one company, so the locked selector stays hidden.
+      $("bbbEntryCompanyLabel").classList.add("hidden");
+      $("bbbEntryCompany").classList.add("hidden");
       await bbbEntryLoadDrivers();
     } else $("bbbEntryStatus").textContent = companies.length ? "Choose a company and driver." : "Add a company and crew profile first.";
   } catch (error) {

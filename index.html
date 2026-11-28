@@ -5,7 +5,7 @@
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
   <meta name="theme-color" content="#111820">
   <title>BBB Logistics</title>
-  <link rel="stylesheet" href="styles.css?v=20261126-load-integration">
+  <link rel="stylesheet" href="styles.css?v=20261127-load-log-bubble">
 </head>
 <body>
   <header class="topbar">
@@ -87,7 +87,9 @@
         <button class="company-bubble company-ground-breakers" type="button" data-company="Ground Breakers Construction LLC" aria-label="Ground Breakers Construction LLC">
           <img src="ground-breakers-logo.png" alt="">
         </button>
-        <button id="openBbbLoadPortal" class="company-bubble company-load-log" type="button">BBB Load Log</button>
+        <button id="openBbbLoadPortal" class="company-bubble company-load-log" type="button" aria-label="BBB Load Log">
+          <img src="assets/bbb-load-logo.jpg" alt="BBB Load Log">
+        </button>
         <button id="ebucklePreview" class="company-bubble company-ebuckle hidden" type="button" disabled title="E-Buckle is offline">
           <svg class="ebuckle-mark" viewBox="0 0 100 48" aria-hidden="true" focusable="false">
             <rect x="24" y="4" width="52" height="40" rx="9"></rect>
@@ -163,8 +165,9 @@
         <button class="button button-secondary" type="button" data-bbb-load-back>Back</button>
       </div>
       <form id="bbbLoadEntryForm" class="panel">
-        <label for="bbbEntryCompany">Company</label><select id="bbbEntryCompany" required><option value="">Choose company</option></select>
-        <label for="bbbEntryDriver">Driver</label><select id="bbbEntryDriver" required><option value="">Choose driver</option></select>
+        <label id="bbbEntryCompanyLabel" for="bbbEntryCompany">Company</label><select id="bbbEntryCompany" required><option value="">Choose company</option></select>
+        <label id="bbbEntryDriverLabel" for="bbbEntryDriver">Driver</label><select id="bbbEntryDriver" required><option value="">Choose driver</option></select>
+        <p id="bbbEntryDriverSummary" class="helper hidden" aria-live="polite"></p>
         <label for="bbbEntryDate">Load date</label>
         <div class="stamp-row"><input id="bbbEntryDate" type="date" required><button id="bbbEntryToday" class="button button-secondary" type="button">Today</button></div>
         <label for="bbbEntryPid">PID (up to 10 characters)</label><input id="bbbEntryPid" maxlength="10" required>
@@ -1421,7 +1424,7 @@
   <script src="app.js?v=20261126-load-integration"></script>
   <script src="owner-dashboard.js?v=20261126-load-workflow"></script>
   <script src="bbb-load-portal.js?v=20261126-load-integration"></script>
-  <script src="bbb-load-records.js?v=20261126-workflow"></script>
+  <script src="bbb-load-records.js?v=20261127-driver-prefill"></script>
   <script src="bbb-contact-config.js"></script>
   <script src="bbb-contact.js?v=20261126-load-inbox"></script>
   <script src="bbb-customers-config.js"></script>

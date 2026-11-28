@@ -88,7 +88,9 @@ body.bbb-contact-enabled.bbb-load-portal-active .topbar { padding-top: 12px; }
 .company-bubble.company-load-log {
   color: #e8eef4; background: #17324b; border-color: #8cc9ff;
   font-size: clamp(16px, 5.6cqw, 35px); box-shadow: 0 0 16px #4d86ad88, 0 12px 25px #00000055;
+  padding: 0; overflow: hidden;
 }
+.company-bubble.company-load-log img { display: block; width: 100%; height: 100%; object-fit: cover; border-radius: 50%; }
 .portal-logo-bubble img {
   position: absolute; inset: 0; display: none; width: 100%; height: 100%;
   border-radius: 50%; object-fit: cover; object-position: center;
