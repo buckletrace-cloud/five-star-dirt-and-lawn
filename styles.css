@@ -1213,3 +1213,8 @@ body.ground-breakers-theme .ground-screen fieldset legend { margin-bottom: 4px; 
   #groundStaffLiveContent .ground-customer-grid:not(.ground-crew-grid) td:first-child::before { content: none; }
   #groundLiveInboxList .ground-load-grid:not(.ground-crew-grid) td.ground-inbox-check:first-child { font-size: 16px; font-weight: 700; }
 }
+@media (max-width: 680px) {
+  #groundStaffLiveContent .ground-work-grid:not(.ground-crew-grid) td:first-child::before,
+  #groundStaffLiveContent .ground-equipment-grid:not(.ground-crew-grid) td:first-child::before { content: none; }
+  #groundStaffLiveContent .ground-work-grid td[data-label="Status"], #groundStaffLiveContent .ground-work-grid td[data-label="Work to be done"] { grid-column: 1 / -1; }
+}

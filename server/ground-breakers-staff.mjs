@@ -80,6 +80,34 @@ function parseCustomer(value) {
   return { id, source_request_id: source, name: text(value.name, 200, true), phone: text(value.phone ?? "", 100),
     email: email(value.email ?? ""), address: text(value.address ?? "", 500), pid: pidText, notes };
 }
+const equipmentStatuses = ["Available", "In Use", "Down for Repair", "Retired"];
+const workOrderStatuses = ["Open", "In-Progress", "Closed"];
+function parseEquipment(value) {
+  if (!noExtra(value, ["id", "unit", "type", "make", "model", "year", "serial", "status", "notes"]) ||
+      !equipmentStatuses.includes(value.status ?? "Available") ||
+      (value.year != null && (!Number.isInteger(value.year) || value.year < 1900 || value.year > 2100))) throw new Error("Invalid equipment.");
+  return { id: parseId(value.id ?? null), unit: text(value.unit ?? "", 60), type: text(value.type, 100, true),
+    make: text(value.make ?? "", 100), model: text(value.model ?? "", 100), year: value.year ?? null,
+    serial: text(value.serial ?? "", 100), status: value.status ?? "Available", notes: text(value.notes ?? "", 10000) };
+}
+function idList(value) {
+  if (!Array.isArray(value) || value.length > 100 || value.some(id => typeof id !== "string" || !idPattern.test(id))) throw new Error("Invalid list.");
+  return [...new Set(value)];
+}
+function parseWorkOrder(value) {
+  if (!noExtra(value, ["id", "status", "customer_id", "customer_name", "customer_phone", "customer_email", "address", "pid",
+      "work", "notes", "scheduled_date", "equipment_ids", "crew_ids", "quote_amount"]) || !workOrderStatuses.includes(value.status ?? "Open") ||
+      (value.quote_amount != null && (typeof value.quote_amount !== "number" || !Number.isFinite(value.quote_amount) ||
+        value.quote_amount < 0 || value.quote_amount > 99999999.99 || Math.round(value.quote_amount * 100) !== Number((value.quote_amount * 100).toFixed(6)))) ||
+      (value.scheduled_date != null && value.scheduled_date !== "" && !validDate(value.scheduled_date))) throw new Error("Invalid work order.");
+  const pidText = text(value.pid ?? "", 4096);
+  if (pidText && (!segmenter || [...segmenter.segment(pidText)].length > 10)) throw new Error("Invalid PID.");
+  return { id: parseId(value.id ?? null), status: value.status ?? "Open", customer_id: parseId(value.customer_id ?? null),
+    customer_name: text(value.customer_name ?? "", 200), customer_phone: text(value.customer_phone ?? "", 100),
+    customer_email: email(value.customer_email ?? ""), address: text(value.address ?? "", 500), pid: pidText,
+    work: text(value.work, 10000, true), notes: text(value.notes ?? "", 10000), scheduled_date: value.scheduled_date || null,
+    equipment_ids: idList(value.equipment_ids ?? []), crew_ids: idList(value.crew_ids ?? []), quote_amount: value.quote_amount ?? null };
+}
 function parseLoadForm(value) {
   if (!value || Array.isArray(value) || Object.keys(value).sort().join(",") !== [...loadFormFields].sort().join(",") ||
       loadFormFields.some(key => typeof value[key] !== "boolean")) throw new Error("Invalid load form settings.");
@@ -204,7 +232,8 @@ export async function handleGroundStaffRoute(request, deps = {}) {
       return reply(200, { loads: result });
     }
     const lists = { "/staff/destinations": "destinations", "/staff/materials": "materials", "/staff/available-drivers": "availableDrivers",
-      "/staff/pids": "pids", "/staff/properties": "properties", "/staff/crew": "crew", "/staff/customers": "customers" };
+      "/staff/pids": "pids", "/staff/properties": "properties", "/staff/crew": "crew", "/staff/customers": "customers",
+      "/staff/equipment": "equipment", "/staff/work-orders": "workOrders" };
     if (request.method === "GET" && Object.hasOwn(lists, path)) {
       const params = new URL(request.url).searchParams;
       if ([...params.keys()].some(key => key !== "offset") || params.getAll("offset").length > 1 ||
@@ -271,6 +300,32 @@ export async function handleGroundStaffRoute(request, deps = {}) {
       if (result?.error === "archived") return reply(409, { error: "Restore the crew profile before changing its status." });
       if (!["active", "inactive"].includes(result?.status)) throw new Error("Invalid crew status result.");
       return reply(200, { status: result.status === "active" ? "Active" : "Inactive" });
+    }
+    const managerSaves = { "/staff/equipment": [parseEquipment, "saveEquipment"], "/staff/work-orders": [parseWorkOrder, "saveWorkOrder"] };
+    if (request.method === "POST" && Object.hasOwn(managerSaves, path)) {
+      const [parse, method] = managerSaves[path];
+      let data;
+      try { data = parse(await readJson(request)); }
+      catch { return reply(400, { error: "Check the details and try again." }); }
+      const saved = await deps.staff[method](identity.id, data);
+      if (saved?.error === "denied") return reply(403, { error: "Access denied." });
+      if (saved?.error === "missing") return reply(404, { error: "A linked record was not found. Refresh and try again." });
+      if (saved?.error === "invalid") return reply(400, { error: "Check the details and try again." });
+      if (!saved || !idPattern.test(saved.id || "")) throw new Error("Invalid save result.");
+      return reply(200, { id: saved.id });
+    }
+    if (request.method === "POST" && path === "/staff/work-orders/status") {
+      let payload;
+      try {
+        payload = await readJson(request);
+        if (!payload || Array.isArray(payload) || Object.keys(payload).sort().join(",") !== "id,status" ||
+            !idPattern.test(payload.id || "") || !workOrderStatuses.includes(payload.status)) throw new Error("Invalid status.");
+      } catch { return reply(400, { error: "Invalid work order status." }); }
+      const result = await deps.staff.setWorkOrderStatus(identity.id, payload.id, payload.status);
+      if (result?.error === "denied") return reply(403, { error: "Access denied." });
+      if (result?.error === "missing") return reply(404, { error: "Work order not found." });
+      if (!workOrderStatuses.includes(result?.status)) throw new Error("Invalid status result.");
+      return reply(200, { status: result.status });
     }
     if (request.method === "POST" && path === "/staff/customers") {
       let data;
@@ -390,6 +445,50 @@ export function groundStaffDependencies({ enabled, projectUrl, anonKey, serviceK
       },
       customers: (token, offset) => list(token, "ground_breakers_customers",
         "id,name,phone,email,address,pid,notes,source_request_id,source_kind,created_at", offset),
+      equipment: (token, offset) => list(token, "ground_breakers_equipment",
+        "id,unit,type,make,model,year,serial,status,notes,created_at", offset),
+      async workOrders(token, offset) {
+        const rows = await list(token, "ground_breakers_work_orders",
+          "id,number,invoice_number,quote_amount,status,customer_id,customer_name,customer_phone,customer_email,address,pid,work,notes,scheduled_date,created_at,closed_at," +
+          "ground_breakers_work_order_equipment(equipment_id),ground_breakers_work_order_crew(crew_id)", offset);
+        return rows.map(({ ground_breakers_work_order_equipment: equipment = [], ground_breakers_work_order_crew: crewRows = [], ...row }) =>
+          ({ ...row, equipment_ids: equipment.map(item => item.equipment_id), crew_ids: crewRows.map(item => item.crew_id) }));
+      },
+      async saveEquipment(actor, value) {
+        const result = await serviceClient().rpc("ground_breakers_save_equipment", {
+          p_actor: actor, p_id: value.id, p_unit: value.unit, p_type: value.type, p_make: value.make, p_model: value.model,
+          p_year: value.year, p_serial: value.serial, p_status: value.status, p_notes: value.notes
+        });
+        if (result.error) {
+          const error = { "42501": "denied", "P0002": "missing", "23514": "invalid" }[result.error.code];
+          if (error) return { error };
+          throw new Error("Equipment persistence unavailable.");
+        }
+        return { id: result.data };
+      },
+      async saveWorkOrder(actor, value) {
+        const result = await serviceClient().rpc("ground_breakers_save_work_order", {
+          p_actor: actor, p_id: value.id, p_status: value.status, p_customer: value.customer_id,
+          p_customer_name: value.customer_name, p_customer_phone: value.customer_phone, p_customer_email: value.customer_email,
+          p_address: value.address, p_pid: value.pid, p_work: value.work, p_notes: value.notes, p_scheduled: value.scheduled_date,
+          p_equipment: value.equipment_ids, p_crew: value.crew_ids, p_quote: value.quote_amount
+        });
+        if (result.error) {
+          const error = { "42501": "denied", "P0002": "missing", "23503": "missing", "23514": "invalid" }[result.error.code];
+          if (error) return { error };
+          throw new Error("Work order persistence unavailable.");
+        }
+        return { id: result.data };
+      },
+      async setWorkOrderStatus(actor, id, status) {
+        const result = await serviceClient().rpc("ground_breakers_set_work_order_status", { p_actor: actor, p_id: id, p_status: status });
+        if (result.error) {
+          const error = { "42501": "denied", "P0002": "missing" }[result.error.code];
+          if (error) return { error };
+          throw new Error("Work order status unavailable.");
+        }
+        return { status: result.data };
+      },
       async saveCustomer(actor, value) {
         const result = await serviceClient().rpc("ground_breakers_save_customer", {
           p_actor: actor, p_id: value.id, p_source_request: value.source_request_id, p_name: value.name, p_phone: value.phone,

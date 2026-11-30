@@ -438,6 +438,30 @@
     .ground-inbox-box { min-height:64px; font-size:20px; }
     .ground-inbox-grid .button { width:100%; min-height:48px; }
   }
+  .ground-work-ids { font-size:18px; font-weight:700; color:#ffb360; }
+  .ground-work-form fieldset { margin:14px 0; padding:12px; border:1px solid #80502c; border-radius:10px; }
+  .ground-work-form legend { padding:0 6px; color:#ffb360; font-weight:700; }
+  .ground-work-picker { display:grid; grid-template-columns:repeat(auto-fill, minmax(240px, 1fr)); gap:4px 14px; }
+  .ground-work-picker legend { grid-column:1 / -1; }
+  .ground-quote-input { font-size:20px; }
+  .ground-work-open h3 { border-bottom-color:#ff8a24; }
+  .ground-work-in-progress h3 { color:#ffd166; border-bottom-color:#ffd166; }
+  .ground-work-closed h3 { color:#ded0c2; border-bottom-color:#80502c; }
+  .ground-work-closed tbody td { color:#bfb3a8; }
+  .ground-work-grid td[data-label="WO / Invoice"], .ground-work-grid td[data-label="Customer"] { white-space:pre-line; }
+  .ground-work-grid td[data-label="WO / Invoice"] { font-weight:700; }
+  .ground-work-grid td[data-label="Work to be done"] { min-width:180px; max-width:260px; white-space:normal; }
+  .ground-work-grid td[data-label="Workers"], .ground-work-grid td[data-label="Equipment"] { max-width:170px; white-space:normal; }
+  .ground-work-grid select { min-height:38px; padding:4px 8px; border:1px solid #80502c; border-radius:6px; background:#171615; color:#fff3e6; }
+  .ground-equipment-status { font-weight:700; }
+  .ground-equipment-available { color:#8fd18f; }
+  .ground-equipment-in-use { color:#ffd166; }
+  .ground-equipment-down-for-repair { color:#ff8a80; }
+  .ground-equipment-retired { color:#9e9286; }
+  @media (max-width:600px) {
+    .ground-work-picker { grid-template-columns:1fr; }
+    .ground-work-grid select { width:100%; min-height:48px; font-size:16px; }
+  }
   .ground-history-tools { display:grid; grid-template-columns:repeat(3, minmax(0, 1fr)); gap:10px; margin:0 0 16px; }
   .ground-history-tools .button { width:100%; min-height:48px; margin:0; background:#4a382c; border:2px solid #ff8a24; color:#fff3e6; font-size:16px; }
   .ground-sub-menu { margin-top:8px; }
@@ -1410,10 +1434,10 @@
   newLoadButton.addEventListener("click", newLoad);
   todayButton.addEventListener("click", today);
   crewButton.addEventListener("click", crew);
-  equipmentButton.addEventListener("click", () => comingSoon("Equipment"));
+  equipmentButton.addEventListener("click", () => equipmentPage());
   historyButton.addEventListener("click", loadHistory);
   propertyButton.addEventListener("click", propertyManagement);
-  workButton.addEventListener("click", () => comingSoon("Work Orders"));
+  workButton.addEventListener("click", () => workOrders());
   customersButton.addEventListener("click", () => customers());
   // Messages and Quotes boxes: unread counts refresh on sign-in, every minute and when returning to this screen.
   let inboxTimer = null;
@@ -1465,6 +1489,7 @@
         });
         const actions = element("td", null, row); actions.className = "ground-crew-actions";
         action(actions, "View / Edit", () => customerEditor(item));
+        action(actions, "New work order", () => workOrderEditor(null, { customer: item }));
       });
       makeSortable(table, labels.map(label => label ? { label, type: label === "Added" ? "date" : "text" } : null));
       search.addEventListener("input", () => {
@@ -1510,6 +1535,244 @@
         if (current === epoch && revision === viewRevision) status.textContent = error?.status === 409
           ? "This message or quote is already a customer." : "Could not save the customer. Check the details and try again.";
       } finally { busy = false; save.disabled = false; }
+    });
+  }
+  // ---------- Equipment ----------
+  const equipmentStatuses = ["Available", "In Use", "Down for Repair", "Retired"];
+  async function equipmentPage() {
+    resetView("Equipment"); const current = epoch, revision = viewRevision;
+    const toolbar = element("div", null, content); toolbar.className = "ground-crew-toolbar";
+    action(toolbar, "Add Equipment", () => equipmentEditor(null)).className = "button button-primary";
+    const searchLabel = element("label", "Search ", toolbar); searchLabel.className = "ground-crew-filter";
+    const search = element("input", null, searchLabel); search.type = "search"; search.placeholder = "Unit, make, model…";
+    status.textContent = "Loading equipment.";
+    try {
+      const items = await all("/staff/equipment", "equipment");
+      if (current !== epoch || revision !== viewRevision) return;
+      const inService = items.filter(item => item.status !== "Retired").length;
+      status.textContent = items.length ? `${items.length} item${items.length === 1 ? "" : "s"} (${inService} in service).` : "No equipment yet. Add your first item.";
+      if (!items.length) return;
+      const scroll = element("div", null, content); scroll.className = "ground-load-scroll";
+      const table = element("table", null, scroll); table.className = "ground-load-grid ground-equipment-grid";
+      const labels = ["Unit #", "Type", "Make", "Model", "Year", "Serial / VIN", "Status", ""];
+      const head = element("tr", null, element("thead", null, table));
+      labels.forEach(label => element("th", label, head));
+      const body = element("tbody", null, table);
+      items.forEach(item => {
+        const row = element("tr", null, body);
+        row.dataset.search = [item.unit, item.type, item.make, item.model, item.year, item.serial, item.status, item.notes].join(" ").toLowerCase();
+        [["Unit #", item.unit || "—"], ["Type", item.type], ["Make", item.make], ["Model", item.model], ["Year", item.year ? String(item.year) : ""],
+          ["Serial / VIN", item.serial], ["Status", item.status]].forEach(([label, value]) => {
+          const cell = element("td", value || "", row); cell.dataset.label = label;
+          if (label === "Status") cell.className = `ground-equipment-status ground-equipment-${item.status.toLowerCase().replaceAll(" ", "-")}`;
+        });
+        const actions = element("td", null, row); actions.className = "ground-crew-actions";
+        action(actions, "View / Edit", () => equipmentEditor(item));
+      });
+      makeSortable(table, labels.map(label => label ? { label, type: label === "Year" ? "number" : "text" } : null));
+      search.addEventListener("input", () => {
+        const term = search.value.trim().toLowerCase();
+        [...body.rows].forEach(row => { row.hidden = !!term && !row.dataset.search.includes(term); });
+      });
+    } catch { if (current === epoch && revision === viewRevision) status.textContent = "Could not load equipment."; }
+  }
+  function equipmentEditor(existing) {
+    resetView(existing ? "View / Edit Equipment" : "Add Equipment", equipmentPage);
+    const current = epoch, revision = viewRevision, form = element("form", null, content);
+    const unit = labeled(form, "Unit #", "unit", existing?.unit); unit.maxLength = 60;
+    const type = labeled(form, "Type (excavator, dump truck, skid steer…)", "type", existing?.type, true); type.maxLength = 100;
+    const make = labeled(form, "Make", "make", existing?.make); make.maxLength = 100;
+    const model = labeled(form, "Model", "model", existing?.model); model.maxLength = 100;
+    const year = labeled(form, "Year", "year", existing?.year ? String(existing.year) : ""); year.inputMode = "numeric";
+    year.pattern = "(19|20)\\d{2}"; year.maxLength = 4; year.title = "Four-digit year";
+    const serial = labeled(form, "Serial / VIN", "serial", existing?.serial); serial.maxLength = 100;
+    const state = choices(form, "Status", "status", equipmentStatuses, existing?.status || "Available");
+    const notesLabel = element("label", "Notes", form), notes = element("textarea", null, notesLabel);
+    notes.rows = 4; notes.maxLength = 10000; notes.value = existing?.notes || "";
+    const save = element("button", "Save Equipment", form); save.type = "submit"; save.className = "button button-primary";
+    action(form, "Cancel", equipmentPage);
+    form.addEventListener("submit", async event => {
+      event.preventDefault(); if (busy || !form.reportValidity()) return;
+      busy = true; save.disabled = true; status.textContent = "Saving equipment.";
+      try {
+        await write("/staff/equipment", { id: existing?.id || null, unit: unit.value, type: type.value, make: make.value, model: model.value,
+          year: year.value ? Number(year.value) : null, serial: serial.value, status: state.value, notes: notes.value });
+        if (current === epoch && revision === viewRevision) { await equipmentPage(); status.textContent = "Equipment saved."; }
+      } catch { if (current === epoch && revision === viewRevision) status.textContent = "Could not save the equipment. Check the details and try again."; }
+      finally { busy = false; save.disabled = false; }
+    });
+  }
+
+  // ---------- Work orders ----------
+  const workStatuses = ["Open", "In-Progress", "Closed"];
+  const money = value => value === null || value === undefined || value === "" ? ""
+    : Number(value).toLocaleString("en-US", { style: "currency", currency: "USD" });
+  let workFilter = "All";
+  const workSort = { col: -1, dir: 1 };
+  async function workOrders() {
+    resetView("Work Orders"); const current = epoch, revision = viewRevision;
+    const toolbar = element("div", null, content); toolbar.className = "ground-crew-toolbar";
+    action(toolbar, "New Work Order", () => workOrderEditor(null)).className = "button button-primary";
+    const filterLabel = element("label", "Show ", toolbar); filterLabel.className = "ground-crew-filter";
+    const filter = element("select", null, filterLabel);
+    ["All", ...workStatuses].forEach(value => filter.append(new Option(value === "All" ? "All work orders" : value, value)));
+    filter.value = workFilter;
+    status.textContent = "Loading work orders.";
+    try {
+      const [orders, crewList, equipmentList] = await Promise.all([all("/staff/work-orders", "workOrders"),
+        all("/staff/crew", "crew"), all("/staff/equipment", "equipment")]);
+      if (current !== epoch || revision !== viewRevision) return;
+      const crewNames = new Map(crewList.map(item => [item.id, `${item.first_name} ${item.last_name}`]));
+      const equipmentNames = new Map(equipmentList.map(item => [item.id, item.unit ? `${item.unit} ${item.type}` : item.type]));
+      const groups = Object.fromEntries(workStatuses.map(name => [name, []]));
+      orders.forEach(order => (groups[order.status] || groups.Open).push(order));
+      Object.values(groups).forEach(list => list.sort((a, b) => Number(b.number) - Number(a.number)));
+      status.textContent = orders.length
+        ? `${orders.length} work order${orders.length === 1 ? "" : "s"}: ${groups.Open.length} open, ${groups["In-Progress"].length} in progress, ${groups.Closed.length} closed.`
+        : "No work orders yet.";
+      const lists = element("div", null, content);
+      const render = () => {
+        lists.replaceChildren();
+        for (const name of workStatuses) {
+          if (workFilter !== "All" && workFilter !== name) continue;
+          const group = element("section", null, lists); group.className = `ground-crew-group ground-work-${name.toLowerCase()}`;
+          const quoted = groups[name].reduce((sum, order) => sum + (Number(order.quote_amount) || 0), 0);
+          element("h3", `${name} (${groups[name].length})${quoted ? ` — quoted ${money(quoted)}` : ""}`, group);
+          if (!groups[name].length) { element("p", `No ${name.toLowerCase()} work orders.`, group).className = "helper"; continue; }
+          const scroll = element("div", null, group); scroll.className = "ground-load-scroll";
+          const table = element("table", null, scroll); table.className = "ground-load-grid ground-work-grid";
+          const labels = ["WO / Invoice", "Customer", "PID", "Work to be done", "Workers", "Equipment", "Scheduled", "Quote", "Status", ""];
+          const head = element("tr", null, element("thead", null, table));
+          labels.forEach(label => element("th", label, head));
+          const body = element("tbody", null, table);
+          groups[name].forEach(order => {
+            const row = element("tr", null, body);
+            const work = order.work.length > 80 ? `${order.work.slice(0, 77)}…` : order.work;
+            [["WO / Invoice", `WO-${order.number}\n${order.invoice_number || ""}`],
+              ["Customer", [order.customer_name, order.address].filter(Boolean).join("\n")],
+              ["PID", order.pid], ["Work to be done", work],
+              ["Workers", order.crew_ids.map(id => crewNames.get(id)).filter(Boolean).join(", ")],
+              ["Equipment", order.equipment_ids.map(id => equipmentNames.get(id)).filter(Boolean).join(", ")],
+              ["Scheduled", order.scheduled_date || ""], ["Quote", money(order.quote_amount)]].forEach(([label, value]) => {
+              const cell = element("td", value || "", row); cell.dataset.label = label;
+              if (label === "Quote") cell.className = "ground-hauled";
+            });
+            const statusCell = element("td", null, row); statusCell.dataset.label = "Status";
+            const select = element("select", null, statusCell);
+            select.setAttribute("aria-label", `Status for WO-${order.number}`);
+            workStatuses.forEach(value => select.append(new Option(value, value))); select.value = name;
+            select.addEventListener("change", () => changeWorkStatus(order, select, name));
+            const actions = element("td", null, row); actions.className = "ground-crew-actions";
+            action(actions, "View / Edit", () => workOrderEditor(order));
+          });
+          makeSortable(table, labels.map(label => !label ? null
+            : { label, type: ["WO / Invoice", "Quote"].includes(label) ? "number" : label === "Scheduled" ? "date" : "text" }), workSort, () => render());
+        }
+      };
+      filter.addEventListener("change", () => { workFilter = filter.value; render(); });
+      render();
+    } catch { if (current === epoch && revision === viewRevision) status.textContent = "Could not load work orders."; }
+  }
+  async function changeWorkStatus(order, select, previous) {
+    if (busy) { select.value = previous; return; }
+    busy = true; select.disabled = true; status.textContent = `Setting WO-${order.number} to ${select.value}.`;
+    const current = epoch, revision = viewRevision;
+    try {
+      await write("/staff/work-orders/status", { id: order.id, status: select.value });
+      if (current === epoch && revision === viewRevision) await workOrders();
+    } catch {
+      select.value = previous;
+      if (current === epoch && revision === viewRevision) status.textContent = "Could not change the status. Refresh and try again.";
+    } finally { busy = false; select.disabled = false; }
+  }
+  // prefill = { customer } when starting from the Customers list.
+  async function workOrderEditor(existing, prefill = null) {
+    const back = prefill ? customers : workOrders;
+    resetView(existing ? `Work Order WO-${existing.number}` : "New Work Order", back);
+    const current = epoch, revision = viewRevision;
+    status.textContent = "Loading customers, crew and equipment.";
+    let customerList = [], crewList = [], equipmentList = [], pidList = [];
+    try {
+      [customerList, crewList, equipmentList, pidList] = await Promise.all([all("/staff/customers", "customers"),
+        all("/staff/crew", "crew"), all("/staff/equipment", "equipment"), all("/staff/pids", "pids").catch(() => [])]);
+    } catch { if (current === epoch && revision === viewRevision) status.textContent = "Could not load customers, crew or equipment."; return; }
+    if (current !== epoch || revision !== viewRevision) return;
+    status.textContent = "";
+    const form = element("form", null, content); form.className = "ground-work-form";
+    if (existing) element("p", `Work order WO-${existing.number} · Invoice ${existing.invoice_number}`, form).className = "ground-work-ids";
+    else element("p", "The work order and invoice numbers are assigned when you save.", form).className = "helper";
+
+    const customerSection = element("fieldset", null, form); element("legend", "Customer", customerSection);
+    const pickLabel = element("label", "Choose a customer", customerSection), pick = element("select", null, pickLabel);
+    pick.append(new Option("— Not in the customer list —", ""));
+    [...customerList].sort((a, b) => a.name.localeCompare(b.name))
+      .forEach(item => pick.append(new Option(item.pid ? `${item.name} (${item.pid})` : item.name, item.id)));
+    const start = existing || (prefill?.customer ? { customer_id: prefill.customer.id, customer_name: prefill.customer.name,
+      customer_phone: prefill.customer.phone, customer_email: prefill.customer.email, address: prefill.customer.address,
+      pid: prefill.customer.pid } : {});
+    pick.value = start.customer_id && customerList.some(item => item.id === start.customer_id) ? start.customer_id : "";
+    const name = labeled(customerSection, "Customer name", "customer_name", start.customer_name); name.maxLength = 200;
+    const phone = labeled(customerSection, "Phone", "customer_phone", start.customer_phone, false, "tel"); phone.maxLength = 100;
+    const mail = labeled(customerSection, "Email", "customer_email", start.customer_email, false, "email"); mail.maxLength = 254;
+    const address = labeled(form, "Job address", "address", start.address); address.maxLength = 500;
+    const pidInput = labeled(form, "PID (optional)", "pid", start.pid); pidInput.maxLength = 10;
+    const pidOptions = element("datalist", null, form); pidOptions.id = `groundWorkPids${viewRevision}`;
+    pidInput.setAttribute("list", pidOptions.id);
+    pidList.forEach(item => pidOptions.append(new Option(item.company ? `${item.pid} - ${item.company}` : item.pid, item.pid)));
+    // Choosing a customer fills in their details (still editable).
+    pick.addEventListener("change", () => {
+      const chosen = customerList.find(item => item.id === pick.value);
+      if (!chosen) return;
+      name.value = chosen.name || ""; phone.value = chosen.phone || ""; mail.value = chosen.email || "";
+      address.value = chosen.address || ""; if (chosen.pid) pidInput.value = chosen.pid;
+      status.textContent = `Filled in ${chosen.name}'s details.`;
+    });
+
+    const workLabel = element("label", "Work to be done", form), work = element("textarea", null, workLabel);
+    work.rows = 4; work.required = true; work.maxLength = 10000; work.value = existing?.work || "";
+    const quote = labeled(form, "Quoted amount ($)", "quote_amount",
+      existing?.quote_amount !== null && existing?.quote_amount !== undefined ? Number(existing.quote_amount).toFixed(2) : "");
+    quote.inputMode = "decimal"; quote.pattern = "\\d{1,8}(\\.\\d{1,2})?"; quote.title = "Dollar amount, for example 4850 or 4850.50";
+    quote.placeholder = "0.00"; quote.className = "ground-quote-input";
+    const scheduled = labeled(form, "Scheduled date", "scheduled_date", existing?.scheduled_date || "", false, "date");
+    const state = choices(form, "Status", "status", workStatuses, existing?.status || "Open");
+
+    const picker = (legend, items, selected, describe) => {
+      const set = element("fieldset", null, form); set.className = "ground-work-picker"; element("legend", legend, set);
+      const boxes = [];
+      if (!items.length) element("p", "None added yet.", set).className = "helper";
+      items.forEach(item => {
+        const wrapper = element("label", null, set), box = element("input", null, wrapper);
+        box.type = "checkbox"; box.value = item.id; box.checked = selected.includes(item.id);
+        wrapper.append(document.createTextNode(` ${describe(item)}`)); boxes.push(box);
+      });
+      return () => boxes.filter(box => box.checked).map(box => box.value);
+    };
+    const activeCrew = crewList.filter(item => item.status !== "Inactive" || existing?.crew_ids?.includes(item.id))
+      .sort((a, b) => `${a.last_name} ${a.first_name}`.localeCompare(`${b.last_name} ${b.first_name}`));
+    const chosenCrew = picker("Workers", activeCrew, existing?.crew_ids || [], item => `${item.first_name} ${item.last_name} — ${item.position}`);
+    const usableEquipment = equipmentList.filter(item => item.status !== "Retired" || existing?.equipment_ids?.includes(item.id));
+    const chosenEquipment = picker("Equipment", usableEquipment, existing?.equipment_ids || [],
+      item => [item.unit, item.type, item.make, item.model].filter(Boolean).join(" · ") + (item.status !== "Available" ? ` (${item.status})` : ""));
+    const notesLabel = element("label", "Notes", form), notes = element("textarea", null, notesLabel);
+    notes.rows = 5; notes.maxLength = 10000; notes.value = existing?.notes || "";
+    notes.placeholder = "Gate codes, site contacts, materials, anything the crew should know…";
+    const save = element("button", existing ? "Save Work Order" : "Create Work Order", form); save.type = "submit"; save.className = "button button-primary";
+    action(form, "Cancel", back);
+    form.addEventListener("submit", async event => {
+      event.preventDefault(); if (busy || !form.reportValidity()) return;
+      if (pidInput.value.trim() && !pidLengthOkay(pidInput.value.trim())) { status.textContent = "PID can be up to 10 characters."; return; }
+      const amount = quote.value.trim() ? Number(quote.value.trim()) : null;
+      if (amount !== null && (!Number.isFinite(amount) || amount < 0 || amount > 99999999.99)) { status.textContent = "Enter the quote as a dollar amount, like 4850.50."; return; }
+      busy = true; save.disabled = true; status.textContent = "Saving work order.";
+      try {
+        await write("/staff/work-orders", { id: existing?.id || null, status: state.value, customer_id: pick.value || null,
+          customer_name: name.value, customer_phone: phone.value, customer_email: mail.value, address: address.value,
+          pid: pidInput.value.trim(), work: work.value, notes: notes.value, scheduled_date: scheduled.value || null,
+          equipment_ids: chosenEquipment(), crew_ids: chosenCrew(), quote_amount: amount === null ? null : Math.round(amount * 100) / 100 });
+        if (current === epoch && revision === viewRevision) { await workOrders(); status.textContent = "Work order saved."; }
+      } catch { if (current === epoch && revision === viewRevision) status.textContent = "Could not save the work order. Check the details and try again."; }
+      finally { busy = false; save.disabled = false; }
     });
   }
   window.groundBreakersMakeSortable = makeSortable;

@@ -221,6 +221,44 @@ test("customer routes are manager-only, validate details and map conversion conf
   assert.equal((await handleGroundStaffRoute(request("/staff/customers", customer), deps)).status, 409);
 });
 
+test("equipment and work order routes are manager-only and validate quotes, dates, PIDs and links", async () => {
+  let identity = { verified: true, company: "ground-breakers", id: user, role: "laborer" };
+  const saved = [], statuses = [];
+  const deps = { enabled: true, verifyIdentity: async () => identity, staff: {
+    equipment: async () => [], workOrders: async () => [],
+    saveEquipment: async (...args) => { saved.push(args); return { id: record }; },
+    saveWorkOrder: async (...args) => { saved.push(args); return { id: record }; },
+    setWorkOrderStatus: async (...args) => { statuses.push(args); return { status: args[2] }; }
+  } };
+  const equipment = { id: null, unit: "E-1", type: "Excavator", make: "Caterpillar", model: "320", year: 2019, serial: "", status: "Available", notes: "" };
+  const order = { id: null, status: "Open", customer_id: other, customer_name: "Pat", customer_phone: "", customer_email: "pat@example.invalid",
+    address: "1 Example Rd", pid: "GB-101", work: "Building pad", notes: "", scheduled_date: "2026-12-02",
+    equipment_ids: [record, record], crew_ids: [driver], quote_amount: 4850.5 };
+  for (const path of ["/staff/equipment", "/staff/work-orders"]) assert.equal((await handleGroundStaffRoute(request(path), deps)).status, 403);
+  assert.equal((await handleGroundStaffRoute(request("/staff/work-orders/status", { id: record, status: "Closed" }), deps)).status, 403);
+  identity.role = "admin";
+  assert.equal((await handleGroundStaffRoute(request("/staff/equipment"), deps)).status, 200);
+  assert.equal((await handleGroundStaffRoute(request("/staff/work-orders"), deps)).status, 200);
+  assert.equal((await handleGroundStaffRoute(request("/staff/equipment", equipment), deps)).status, 200);
+  assert.equal((await handleGroundStaffRoute(request("/staff/work-orders", order), deps)).status, 200);
+  assert.deepEqual(saved[1][1].equipment_ids, [record]);
+  assert.equal(saved[1][1].quote_amount, 4850.5);
+  assert.equal((await handleGroundStaffRoute(request("/staff/work-orders", { ...order, quote_amount: 19.99 }), deps)).status, 200);
+  for (const bad of [{ ...equipment, type: " " }, { ...equipment, year: 1800 }, { ...equipment, status: "Lost" }]) {
+    assert.equal((await handleGroundStaffRoute(request("/staff/equipment", bad), deps)).status, 400);
+  }
+  for (const bad of [{ ...order, work: " " }, { ...order, status: "Done" }, { ...order, quote_amount: -1 },
+    { ...order, quote_amount: 1.234 }, { ...order, quote_amount: "100" }, { ...order, quote_amount: 100000000 },
+    { ...order, scheduled_date: "2026-02-30" }, { ...order, pid: "ABCDEFGHIJK" }, { ...order, crew_ids: ["x"] }, { ...order, extra: 1 }]) {
+    assert.equal((await handleGroundStaffRoute(request("/staff/work-orders", bad), deps)).status, 400);
+  }
+  const changed = await handleGroundStaffRoute(request("/staff/work-orders/status", { id: record, status: "In-Progress" }), deps);
+  assert.deepEqual(await changed.json(), { status: "In-Progress" });
+  assert.equal((await handleGroundStaffRoute(request("/staff/work-orders/status", { id: record, status: "Paused" }), deps)).status, 400);
+  deps.staff.saveWorkOrder = async () => ({ error: "missing" });
+  assert.equal((await handleGroundStaffRoute(request("/staff/work-orders", order), deps)).status, 404);
+});
+
 test("crew sign-in provisioning: admins create only, never change, never Foreman; inactive crew refused", async () => {
   const profile = { id: record, first_name: "Sample", last_name: "Person", truck: "T", dot: "", phone: "", company: "",
     position: "Laborer", driver_user_id: null, status: "Active" };

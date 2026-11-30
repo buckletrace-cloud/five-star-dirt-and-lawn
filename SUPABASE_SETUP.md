@@ -424,10 +424,11 @@ Applied to the `ground-breakers-testing` branch (`zsnjuqipjzvfzidxokaw`) only; *
 5. `ground_breakers_load_weights_preparation.sql` – In-Weight / Exit-Weight (whole pounds, 0–999,999), Amount Hauled = |Exit − In|, and the manager Driver Form checklist. Checked fields show on the driver's load form and are required; unchecked fields are hidden and stored empty. Load date and PID are always required. The database enforces this.
 6. `ground_breakers_contact_preparation.sql`, `ground_breakers_contact_budget_preparation.sql`, `ground_breakers_contact_limits_preparation.sql` – customer-portal messages and quotes, 5 submissions per visitor per 10 minutes plus a shared 120 per 10 minutes, and the photo-cleanup heartbeat.
 7. `ground_breakers_customers_preparation.sql` – customers (optional PID), including "Make customer" from a message or quote (one customer per message/quote; marks it read).
+8. `ground_breakers_equipment_work_orders_preparation.sql` – equipment inventory (unit, type, make, model, year, serial/VIN, status, notes) and work orders (WO-1001 onward, each with a matching INV- invoice number and optional quoted dollar amount; Open / In-Progress / Closed; customer details copied from a chosen customer and still editable; optional PID; any number of equipment items and workers; notes). Managers only.
 
 A private `ground-breakers-quote-photos` bucket (2 MB, JPEG/PNG/WebP, no storage policies) also exists on the test branch.
 
-Admins can now set a crew member's username and PIN only while adding them (not afterwards, and not for Foreman); the owner can still change sign-ins. The staff home shows Crew Management, Equipment, Load History, Property Management, Work Orders and Customers, with Messages and Quotes boxes and unread counts above them. Equipment and Work Orders are placeholders.
+Admins can now set a crew member's username and PIN only while adding them (not afterwards, and not for Foreman); the owner can still change sign-ins. The staff home shows Crew Management, Equipment, Load History, Property Management, Work Orders and Customers, with Messages and Quotes boxes and unread counts above them. Equipment and Work Orders are full pages (see item 8).
 
 Netlify environment variables added for the test site (in addition to the existing `GB_*` and `BBB_*` settings):
 
@@ -439,4 +440,4 @@ Photos are shrunk in the browser (longest side 1600 px, JPEG) so five fit within
 
 Fixed: an inbox that was switched off used to switch off the whole Ground Breakers service on Netlify (including PIN sign-in).
 
-Verified with 85 automated tests (local PostgreSQL-compatible engine and fake providers), rolled-back workflow checks against the test branch database, and browser checks with a mock backend. Not yet verified: a real browser sign-in and form submission against a deployed site, because this workspace cannot reach Supabase or Netlify.
+Verified with 87 automated tests (local PostgreSQL-compatible engine and fake providers), rolled-back workflow checks against the test branch database, and browser checks with a mock backend. Not yet verified: a real browser sign-in and form submission against a deployed site, because this workspace cannot reach Supabase or Netlify.
