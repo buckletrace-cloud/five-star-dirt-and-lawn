@@ -1,10 +1,11 @@
 # LIVE site settings (bbblogistics.org). The site is uploaded by hand from a computer with:
 #   npx netlify-cli deploy --build --prod
+# Server packages are always fetched for Netlify's Linux servers, even when uploading from Windows.
 # The build copies only the website files into ./site and adds the Ground Breakers server.
 # The Ground Breakers functions refuse to run unless the Netlify environment points at exactly the
 # live pairing (main Ground Breakers project + Five Star for BBB owner sign-in) or the test pairing.
 [build]
-  command = "npm --prefix server ci --omit=dev && node server/build-production-site.mjs"
+  command = "npm --prefix server ci --omit=dev --os=linux --cpu=x64 --libc=glibc --ignore-scripts && node server/build-production-site.mjs"
   publish = "site"
   functions = "server/netlify-functions"
   edge_functions = "server/netlify-edge"
