@@ -1,7 +1,11 @@
-# This configuration is for a separate, test-only Netlify site.
+# LIVE site settings (bbblogistics.org). The site is uploaded by hand from a computer with:
+#   npx netlify-cli deploy --build --prod
+# The build copies only the website files into ./site and adds the Ground Breakers server.
+# The Ground Breakers functions refuse to run unless the Netlify environment points at exactly the
+# live pairing (main Ground Breakers project + Five Star for BBB owner sign-in) or the test pairing.
 [build]
-  command = "npm --prefix server ci --omit=dev && node server/build-isolated-preview.mjs"
-  publish = "preview-site"
+  command = "npm --prefix server ci --omit=dev && node server/build-production-site.mjs"
+  publish = "site"
   functions = "server/netlify-functions"
   edge_functions = "server/netlify-edge"
 
@@ -24,6 +28,4 @@
 [[headers]]
   for = "/*"
   [headers.values]
-    Content-Security-Policy = "default-src 'self'; script-src 'self' https://cdn.jsdelivr.net https://challenges.cloudflare.com; frame-src https://challenges.cloudflare.com; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; connect-src 'self' https://zjpyzzewgpffjjsjsypy.supabase.co https://zsnjuqipjzvfzidxokaw.supabase.co; object-src 'none'; base-uri 'self'; form-action 'none'"
     X-Content-Type-Options = "nosniff"
-    X-Robots-Tag = "noindex, nofollow"

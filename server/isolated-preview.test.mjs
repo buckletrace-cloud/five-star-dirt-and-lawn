@@ -74,3 +74,37 @@ test("preview functions reject production or missing project configuration", asy
     }
   }
 });
+
+test("Ground Breakers server runs only on the exact test or live pairing, and the live build is clean", async () => {
+  const { isApprovedGroundBreakersEnvironment, isProductionEnvironment, BBB_PRODUCTION_OWNER_URL, GROUND_BREAKERS_PRODUCTION_URL } =
+    await import("./isolated-preview-projects.mjs");
+  const live = { BBB_OWNER_AUTH_URL: BBB_PRODUCTION_OWNER_URL, GB_SUPABASE_URL: GROUND_BREAKERS_PRODUCTION_URL };
+  const testPair = { BBB_OWNER_AUTH_URL: BBB_TEST_URL, GB_SUPABASE_URL: GROUND_BREAKERS_TEST_URL };
+  assert.equal(isProductionEnvironment(live), true);
+  assert.equal(isApprovedGroundBreakersEnvironment(live), true);
+  assert.equal(isApprovedGroundBreakersEnvironment(testPair), true);
+  // Mixing live and test projects, or anything unknown, is refused.
+  assert.equal(isApprovedGroundBreakersEnvironment({ ...live, GB_SUPABASE_URL: GROUND_BREAKERS_TEST_URL }), false);
+  assert.equal(isApprovedGroundBreakersEnvironment({ ...testPair, BBB_OWNER_AUTH_URL: BBB_PRODUCTION_OWNER_URL }), false);
+  assert.equal(isApprovedGroundBreakersEnvironment({}), false);
+
+  const { mkdtemp, readdir, readFile, rm } = await import("node:fs/promises");
+  const { tmpdir } = await import("node:os");
+  const { join } = await import("node:path");
+  const { buildProductionSite } = await import("./build-production-site.mjs");
+  const output = await mkdtemp(join(tmpdir(), "gb-live-site-"));
+  try {
+    await buildProductionSite(output);
+    const files = await readdir(output);
+    for (const required of ["index.html", "app.js", "styles.css", "ground-breakers-live.js", "five-star-config.js", "dirtworks-config.js", "assets"]) {
+      assert.ok(files.includes(required), required);
+    }
+    for (const excluded of ["server", "supabase", "local-preview", "netlify.toml", "netlify-preview.toml", "SUPABASE_SETUP.md", ".gitignore"]) {
+      assert.ok(!files.includes(excluded), excluded);
+    }
+    const html = await readFile(join(output, "index.html"), "utf8");
+    assert.equal(html.split('<script src="/__ground-breakers-config.js"></script>').length, 2);
+    assert.ok(html.indexOf("/__ground-breakers-config.js") < html.indexOf('src="ground-breakers-live.js"'));
+    assert.ok(!html.includes("TEST PREVIEW"));
+  } finally { await rm(output, { recursive: true, force: true }); }
+});

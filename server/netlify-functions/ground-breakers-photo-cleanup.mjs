@@ -1,9 +1,9 @@
 import { sweepGroundPhotos } from "../ground-breakers-netlify.mjs";
-import { isIsolatedPreviewEnvironment } from "../isolated-preview-projects.mjs";
+import { isApprovedGroundBreakersEnvironment } from "../isolated-preview-projects.mjs";
 
 // Scheduled (see netlify.toml): removes photos from abandoned quote uploads and records that cleanup ran.
 export const handler = async () => {
-  if (!isIsolatedPreviewEnvironment(process.env) || process.env.GB_CONTACT_ENABLED !== "true") {
+  if (!isApprovedGroundBreakersEnvironment(process.env) || process.env.GB_CONTACT_ENABLED !== "true") {
     return { statusCode: 204, body: "" };
   }
   try {
