@@ -29,8 +29,11 @@ export function groundBreakersBrowserConfig(env = process.env) {
     login,
     staff,
     driverLinking: staff && env.GB_DRIVER_LINKING_ENABLED === "true",
-    submit: false,
-    inbox: false,
+    submit: ready && env.GB_CONTACT_ENABLED === "true",
+    captchaMode: (env.GB_TURNSTILE_SECRET || "").trim() && (env.GB_TURNSTILE_SITE_KEY || "").trim() ? "turnstile" : "none",
+    ...((env.GB_TURNSTILE_SECRET || "").trim() && (env.GB_TURNSTILE_SITE_KEY || "").trim()
+      ? { captchaSiteKey: env.GB_TURNSTILE_SITE_KEY.trim() } : {}),
+    inbox: staff && env.GB_INBOX_ENABLED === "true",
     projectUrl: ready ? projectUrl : "",
     anonKey: ready ? anonKey : ""
   };

@@ -31,14 +31,17 @@ export function groundInboxDependencies({ enabled, projectUrl, anonKey, serviceK
       async list(token, kind) {
         const client = userClient(token);
         const result = await client.from("ground_breakers_requests")
-          .select("id,name,phone,email,address,body,created_at,is_read,ground_breakers_request_photos(position)")
+          .select("id,name,phone,email,address,body,created_at,is_read,ground_breakers_request_photos(position),ground_breakers_customers(id)")
           .eq("kind", kind).order("created_at", { ascending: false }).limit(200);
         if (result.error || !Array.isArray(result.data)) throw new Error("Inbox unavailable.");
         const count = await client.from("ground_breakers_requests").select("id", { count: "exact", head: true })
           .eq("kind", kind).eq("is_read", false);
         if (count.error || !Number.isSafeInteger(count.count)) throw new Error("Inbox count unavailable.");
-        return { entries: result.data.map(({ ground_breakers_request_photos, ...row }) =>
-          ({ ...row, photo_count: ground_breakers_request_photos.length })), unread: count.count };
+        // A message or quote that has become a customer carries that customer's id.
+        const customerId = link => (Array.isArray(link) ? link[0]?.id : link?.id) || null;
+        return { entries: result.data.map(({ ground_breakers_request_photos, ground_breakers_customers, ...row }) =>
+          ({ ...row, photo_count: ground_breakers_request_photos.length, customer_id: customerId(ground_breakers_customers) })),
+          unread: count.count };
       },
       async setRead(token, id, read) {
         const result = await userClient(token).from("ground_breakers_requests")

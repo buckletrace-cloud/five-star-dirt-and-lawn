@@ -1031,3 +1031,185 @@ input:focus, select:focus, textarea:focus { outline: 2px solid #8cc9ff; outline-
   .pid-note-footer { align-items: stretch; flex-direction: column; }
   .cell-number-row { align-items: flex-start; }
 }
+/* ---------- Ground Breakers theme: every Ground Breakers screen ---------- */
+:root:has(body.ground-breakers-theme) { background: #0e0b09; }
+.ground-brand { display: none; }
+body.ground-breakers-theme {
+  background: radial-gradient(ellipse at 50% 0%, #4a2b12 0%, #1f160f 42%, #0e0b09 88%) fixed;
+  color: #f7f2eb;
+}
+body.ground-breakers-theme::before {
+  background: url("ground-breakers-scene.png") center 20% / cover no-repeat;
+  opacity: .22; filter: blur(3px) saturate(1.15);
+}
+/* No BBB Logistics branding on Ground Breakers screens (BBB owner management keeps its dashboard header). */
+body.ground-breakers-branded .brand-title,
+body.ground-breakers-branded .bbb-contact-button,
+body.ground-breakers-branded .owner-controls { display: none; }
+body.ground-breakers-branded.bbb-contact-enabled .topbar { padding-top: 12px; }
+body.ground-breakers-branded:not(.ground-breakers-portal) .ground-brand {
+  display: flex; align-items: center; gap: 12px; width: min(100%, 920px); margin: 0 0 6px;
+  color: #fff3e6; font: 800 clamp(20px, 5vw, 28px)/1.1 "Arial Black", Arial, sans-serif; letter-spacing: .5px; text-transform: uppercase;
+}
+.ground-brand img { flex: 0 0 auto; width: 56px; height: 56px; border: 2px solid #ff8a24; border-radius: 50%; }
+.ground-brand small { display: block; color: #ff9a37; font: 700 .55em Arial, sans-serif; letter-spacing: 1px; }
+body.ground-breakers-theme .topbar-actions { gap: 10px; }
+body.ground-breakers-theme .topbar-actions .button { min-height: 44px; width: auto; padding: 10px 18px; }
+button.ground-back-bbb { background: #4a382c; color: #fff3e6; border: 2px solid #80502c; }
+button.ground-back-bbb:hover { border-color: #ff8a24; }
+button.ground-back-bbb:focus-visible, button.ground-sign-in:focus-visible { outline: 3px solid #8cc9ff; outline-offset: 2px; }
+
+/* Customer menu fills the page with Ground Breakers. */
+body.ground-breakers-portal .app-shell { max-width: 1100px; padding-top: 12px; }
+body.ground-breakers-portal #groundBreakersScreen {
+  padding: clamp(20px, 4vw, 44px) clamp(20px, 4vw, 44px) clamp(28px, 4vw, 48px);
+  border: 1px solid #73502d; border-top: 5px solid #ff8a24;
+
+  background: linear-gradient(180deg, rgb(23 22 21 / 72%), rgb(23 22 21 / 90%));
+  backdrop-filter: blur(2px);
+}
+body.ground-breakers-portal #groundBreakersScreen::before { opacity: .45; top: 0; filter: blur(1px); }
+body.ground-breakers-portal #groundBreakersScreen::after {
+  content: ""; position: absolute; left: 0; right: 0; bottom: 0; height: 8px; pointer-events: none;
+  background: repeating-linear-gradient(-45deg, #ff8a24 0 14px, #171615 14px 28px);
+}
+body.ground-breakers-portal .ground-portal-intro { gap: clamp(18px, 4vw, 40px); }
+body.ground-breakers-portal .ground-portal-intro img {
+  flex: 0 0 clamp(150px, 26vw, 220px); width: clamp(150px, 26vw, 220px); height: auto; aspect-ratio: 1;
+  border-width: 3px; box-shadow: 0 0 0 6px #17161599, 0 10px 30px #000a;
+}
+.ground-portal-title { min-width: 0; }
+body.ground-breakers-portal .ground-portal-heading {
+  position: static; width: auto; height: auto; margin: 0 0 8px; overflow: visible; clip: auto; white-space: normal;
+  color: #fff3e6; font: 900 clamp(30px, 6vw, 56px)/1 "Arial Black", Arial, sans-serif; text-transform: uppercase; letter-spacing: .5px;
+  text-shadow: 0 3px 0 #000, 0 0 18px #000;
+}
+.ground-portal-heading span { display: block; margin-top: 8px; color: #ff9a37; font-size: .42em; letter-spacing: 2px; }
+body.ground-breakers-portal .ground-portal-slogan { font-size: clamp(18px, 3vw, 24px); }
+.ground-portal-hero-call { display: none; }
+body.ground-breakers-portal .ground-portal-hero-call {
+  display: inline-flex; align-items: center; justify-content: center; min-height: 48px; margin-top: 16px; padding: 10px 22px;
+  border-radius: 10px; background: #ff8a24; color: #171615; font: 800 18px Arial, sans-serif; text-decoration: none;
+  box-shadow: 0 6px 18px #ff8a2455;
+}
+body.ground-breakers-portal .ground-portal-hero-call:focus-visible { outline: 3px solid #8cc9ff; outline-offset: 3px; }
+body.ground-breakers-portal .ground-portal-actions { max-width: none; margin-top: clamp(24px, 4vw, 40px); gap: clamp(12px, 2vw, 20px); }
+body.ground-breakers-portal .ground-portal-card summary { min-height: 72px; display: flex; align-items: center; }
+body.ground-breakers-portal .ground-portal-card .button, body.ground-breakers-portal .ground-portal-card input { min-height: 44px; }
+body.ground-breakers-theme .ground-screen .panel, body.ground-breakers-theme #groundBreakersLoginScreen .panel {
+  background: rgb(38 34 31 / 92%);
+}
+body.ground-breakers-theme .ground-screen .section-heading h2,
+body.ground-breakers-theme .ground-screen .intro h2,
+body.ground-breakers-theme #groundBreakersLoginScreen h2 { color: #fff3e6; }
+body.ground-breakers-theme main input:not([type="checkbox"]):not([type="radio"]):not([type="file"]),
+body.ground-breakers-theme main textarea {
+  background: #171615; border-color: #80502c; color: #fff3e6;
+}
+body.ground-breakers-theme main input:focus-visible, body.ground-breakers-theme main textarea:focus-visible,
+body.ground-breakers-theme main select:focus-visible { outline: 3px solid #ff8a24; outline-offset: 1px; }
+body.ground-breakers-branded main .button-secondary { background: #4a382c; color: #fff3e6; box-shadow: none; }
+body.ground-breakers-branded main .button-primary { background: #ff8a24; color: #171615; }
+body.ground-breakers-theme .ground-screen select {
+  min-height: 44px; border: 1px solid #80502c; border-radius: 6px; background: #171615; color: #fff3e6; font-size: 16px;
+}
+body.ground-breakers-theme .ground-screen input[type="checkbox"] {
+  display: inline-block; flex: 0 0 auto; width: 24px; height: 24px; min-height: 24px; margin: 0; accent-color: #ff8a24;
+}
+body.ground-breakers-theme .ground-screen label:has(> input[type="checkbox"]) {
+  display: flex; align-items: center; gap: 12px; min-height: 44px; margin: 2px 0; cursor: pointer;
+}
+body.ground-breakers-theme .ground-screen fieldset legend { margin-bottom: 4px; color: #ffb360; font-weight: 700; }
+@media (max-width: 600px) {
+  body.ground-breakers-theme #groundStaffLiveContent form .button { width: 100%; min-height: 48px; margin: 6px 0 0; }
+}
+
+/* Crew list: stacked cards on phones. */
+@media (max-width: 680px) {
+  #groundStaffLiveScreen .ground-crew-toolbar { flex-direction: column; align-items: stretch; }
+  #groundStaffLiveScreen .ground-crew-toolbar .button { width: 100%; min-height: 48px; }
+  #groundStaffLiveScreen .ground-crew-filter { margin-left: 0; justify-content: space-between; }
+  #groundStaffLiveScreen .ground-crew-filter select { flex: 1; min-height: 48px; font-size: 16px; }
+  #groundStaffLiveScreen .ground-crew-grid, #groundStaffLiveScreen .ground-crew-grid tbody, #groundStaffLiveScreen .ground-crew-grid tr, #groundStaffLiveScreen .ground-crew-grid td { display: block; width: 100%; }
+  #groundStaffLiveScreen .ground-crew-grid thead { display: none; }
+  #groundStaffLiveScreen .ground-crew-grid tr { margin: 0 0 12px; padding: 10px 12px; border: 1px solid #80502c; border-radius: 10px; background: #221d19; }
+  #groundStaffLiveScreen .ground-crew-grid tbody tr:nth-child(even) { background: #221d19; }
+  #groundStaffLiveScreen .ground-crew-grid td { border: 0; padding: 4px 0; white-space: normal; }
+  #groundStaffLiveScreen .ground-crew-grid td:first-child { font-size: 18px; font-weight: 700; color: #fff3e6; }
+  #groundStaffLiveScreen .ground-crew-grid td:nth-child(2)::before { content: "Position: "; color: #ffb360; }
+  #groundStaffLiveScreen .ground-crew-grid td:nth-child(3)::before { content: "Truck #: "; color: #ffb360; }
+  #groundStaffLiveScreen .ground-crew-grid td:nth-child(4)::before { content: "Phone: "; color: #ffb360; }
+  #groundStaffLiveScreen .ground-crew-grid td:nth-child(5)::before { content: "Sign-in: "; color: #ffb360; }
+  #groundStaffLiveScreen .ground-crew-grid td:nth-child(3):empty, #groundStaffLiveScreen .ground-crew-grid td:nth-child(4):empty { display: none; }
+  #groundStaffLiveScreen .ground-crew-grid select { width: 100%; min-height: 48px; margin: 6px 0; font-size: 16px; }
+  #groundStaffLiveScreen .ground-crew-grid td.ground-crew-actions { display: flex; flex-wrap: wrap; gap: 8px; padding-top: 8px; }
+  #groundStaffLiveScreen .ground-crew-actions .button { flex: 1 1 140px; min-height: 48px; }
+  #groundStaffLiveScreen .ground-load-scroll:has(.ground-crew-grid) { overflow: visible; }
+}
+
+/* Phones: Ground Breakers header and customer menu. */
+@media (max-width: 600px) {
+  body.ground-breakers-theme .topbar { padding: 10px 12px 0; }
+  body.ground-breakers-theme .topbar-actions { justify-content: stretch; }
+  body.ground-breakers-theme .topbar-actions .button:not(.hidden) { flex: 1 1 0; min-height: 48px; font-size: 17px; }
+  body.ground-breakers-portal .app-shell { padding: 10px 10px 40px; }
+  body.ground-breakers-portal #groundBreakersScreen { border-radius: 12px; }
+  body.ground-breakers-portal .ground-portal-intro { flex-direction: column; text-align: center; }
+  body.ground-breakers-portal .ground-portal-hero-call { width: 100%; }
+  body.ground-breakers-portal .ground-portal-actions { grid-template-columns: 1fr; }
+  body.ground-breakers-portal .ground-portal-services { grid-template-columns: 1fr 1fr; }
+  .ground-brand img { width: 44px; height: 44px; }
+}
+
+/* Staff screens: wider on desktop so every load column fits; headers may wrap. */
+@media (min-width: 900px) {
+  body.ground-breakers-theme .app-shell:has(#groundStaffLiveScreen:not(.hidden)),
+  body.ground-breakers-theme .app-shell:has(#groundLiveInboxScreen:not(.hidden)) { max-width: 1240px; }
+}
+#groundStaffLiveContent .ground-load-grid th { white-space: normal; }
+#groundStaffLiveContent .ground-sort-button { white-space: normal; line-height: 1.15; }
+
+/* Phones: load tables become cards so Amount Hauled and every value is visible without sideways scrolling. */
+@media (max-width: 680px) {
+  :is(#groundStaffLiveContent, #groundLiveInboxList) .ground-load-scroll:has(.ground-load-grid) { overflow: visible; }
+  :is(#groundStaffLiveContent, #groundLiveInboxList) .ground-load-grid:not(.ground-crew-grid),
+  :is(#groundStaffLiveContent, #groundLiveInboxList) .ground-load-grid:not(.ground-crew-grid) tbody { display: block; width: 100%; }
+  :is(#groundStaffLiveContent, #groundLiveInboxList) .ground-load-grid:not(.ground-crew-grid) thead { display: none; }
+  :is(#groundStaffLiveContent, #groundLiveInboxList) .ground-load-grid:not(.ground-crew-grid) tr {
+    display: grid; grid-template-columns: 1fr 1fr; gap: 8px 14px; margin: 0 0 10px; padding: 12px;
+    border: 1px solid #80502c; border-radius: 10px; background: #221d19;
+  }
+  :is(#groundStaffLiveContent, #groundLiveInboxList) .ground-load-grid:not(.ground-crew-grid) tbody tr:nth-child(even) { background: #221d19; }
+  :is(#groundStaffLiveContent, #groundLiveInboxList) .ground-load-grid:not(.ground-crew-grid) td {
+    display: block; padding: 0; border: 0; white-space: normal; font-size: 16px; color: #fff3e6;
+  }
+  :is(#groundStaffLiveContent, #groundLiveInboxList) .ground-load-grid:not(.ground-crew-grid) td::before {
+    content: attr(data-label); display: block; margin-bottom: 2px; color: #ffb360; font-size: 12px; font-weight: 700;
+  }
+  :is(#groundStaffLiveContent, #groundLiveInboxList) .ground-load-grid:not(.ground-crew-grid) td:first-child {
+    grid-column: 1 / -1; padding-bottom: 6px; border-bottom: 1px solid #80502c; font-size: 18px; font-weight: 700;
+  }
+  :is(#groundStaffLiveContent, #groundLiveInboxList) .ground-load-grid:not(.ground-crew-grid) td:first-child::before {
+    content: attr(data-label) " "; display: inline; font-size: inherit;
+  }
+  :is(#groundStaffLiveContent, #groundLiveInboxList) .ground-load-grid:not(.ground-crew-grid) td.ground-hauled {
+    grid-column: 1 / -1; padding: 8px 10px; border-radius: 8px; background: #3a2a1d; color: #ffb360; font-size: 20px;
+  }
+  :is(#groundStaffLiveContent, #groundLiveInboxList) .ground-load-grid:not(.ground-crew-grid) td:empty { display: none; }
+}
+
+#groundLiveInboxList .ground-load-grid td { white-space: normal; overflow-wrap: anywhere; }
+#groundLiveInboxList .ground-load-grid th { white-space: normal; }
+@media (max-width: 680px) {
+  #groundLiveInboxList .ground-load-grid tr.ground-inbox-unread { border-color: #ff8a24; }
+  #groundLiveInboxList .ground-load-grid td.ground-inbox-check { grid-column: 1 / -1; order: -1; border: 0; padding: 0; font-size: 16px; }
+  #groundLiveInboxList .ground-load-grid td.ground-inbox-check::before { content: none; }
+  #groundLiveInboxList .ground-load-grid td.ground-inbox-name { grid-column: 1 / -1; font-size: 18px; }
+  #groundLiveInboxList .ground-load-grid td.ground-inbox-actions, #groundLiveInboxList .ground-load-grid td[data-label="Customer"] { grid-column: 1 / -1; }
+  #groundLiveInboxList .ground-load-grid td.ground-inbox-actions::before { content: none; }
+}
+@media (max-width: 680px) {
+  #groundLiveInboxList .ground-load-grid:not(.ground-crew-grid) td.ground-inbox-check:first-child::before,
+  #groundStaffLiveContent .ground-customer-grid:not(.ground-crew-grid) td:first-child::before { content: none; }
+  #groundLiveInboxList .ground-load-grid:not(.ground-crew-grid) td.ground-inbox-check:first-child { font-size: 16px; font-weight: 700; }
+}

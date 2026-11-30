@@ -57,26 +57,63 @@
       queueMicrotask(() => {
         fieldset.disabled = busy;
         get("groundContactNotice").textContent = captchaMode === "none"
-          ? "This form does not use CAPTCHA." : "Verify to send a request.";
+          ? "Fill in the form and send. Ground Breakers will get back to you." : "Complete the quick check below, then send.";
       });
     }, true);
-    document.addEventListener("change", event => {
+    // Phone photos are shrunk in the browser (longest side 1600px, JPEG) so five fit in one request.
+    async function shrinkPhoto(file) {
+      if (!file.type.startsWith("image/") || !file.size || file.size > 30 * 1024 * 1024) throw new Error("Unsupported photo.");
+      const bitmap = await createImageBitmap(file, { imageOrientation: "from-image" });
+      try {
+        for (const [edge, quality] of [[1600, 0.82], [1280, 0.72], [1024, 0.65]]) {
+          const scale = Math.min(1, edge / Math.max(bitmap.width, bitmap.height));
+          const canvas = document.createElement("canvas");
+          canvas.width = Math.max(1, Math.round(bitmap.width * scale)); canvas.height = Math.max(1, Math.round(bitmap.height * scale));
+          canvas.getContext("2d").drawImage(bitmap, 0, 0, canvas.width, canvas.height);
+          const blob = await new Promise(resolve => canvas.toBlob(resolve, "image/jpeg", quality));
+          if (blob && blob.size <= 850 * 1024) return new File([blob], `photo-${Date.now()}.jpg`, { type: "image/jpeg" });
+        }
+        throw new Error("Photo is too large.");
+      } finally { bitmap.close?.(); }
+    }
+    let preparing = 0;
+    document.addEventListener("change", async event => {
       const input = event.target;
       if (!["groundPhotoPicker", "groundPhotoCamera"].includes(input.id)) return;
       event.stopImmediatePropagation();
       const selected = Array.from(input.files);
       input.value = "";
+      if (!selected.length) return;
       if (photos.length + selected.length > 5) return renderPhotos("Please choose no more than 5 photos.");
-      if (selected.some(file => !["image/jpeg", "image/png", "image/webp"].includes(file.type) || !file.size || file.size > 2 * 1024 * 1024)) {
-        return renderPhotos("Each photo must be a JPEG, PNG or WebP image no larger than 2 MB.");
+      const currentDraft = draft; preparing++;
+      get("groundContactSubmit").disabled = true;
+      get("groundPhotoStatus").textContent = "Preparing photos…";
+      try {
+        const ready = [];
+        for (const file of selected) ready.push(await shrinkPhoto(file));
+        if (currentDraft !== draft) return;
+        if (photos.length + ready.length > 5) return renderPhotos("Please choose no more than 5 photos.");
+        photos.push(...ready); requestId = ""; renderPhotos();
+      } catch {
+        if (currentDraft === draft) renderPhotos("That photo couldn't be read. Try a different photo, or take a screenshot of it and add that.");
+      } finally {
+        preparing--;
+        if (!preparing) get("groundContactSubmit").disabled = false;
       }
-      photos.push(...selected); requestId = ""; renderPhotos();
     }, true);
+    // The customer menu cards stop saying "not connected" once the forms are live.
+    for (const [kind, text] of [["message", "Send us a message and we'll get back to you."],
+      ["quote", "Tell us about your project, add photos if you like, and we'll get back to you with a quote."]]) {
+      const card = document.querySelector(`[data-ground-contact="${kind}"]`)?.closest(".ground-portal-card-content");
+      const note = card?.querySelector("p");
+      if (note) note.textContent = text;
+    }
     form.addEventListener("input", () => { if (!busy) requestId = ""; }, true);
     form.addEventListener("submit", async event => {
       event.preventDefault();
       event.stopImmediatePropagation();
       if (busy || !form.reportValidity()) return;
+      if (preparing) { status.textContent = "Photos are still being prepared. Try again in a moment."; return; }
       if (["groundContactName", "groundContactPhone", "groundContactEmail", "groundContactMessage"]
         .some(id => !get(id).value.trim()) || (kind === "quote" && !get("groundContactAddress").value.trim())) {
         status.textContent = "Please complete all required fields."; return;
@@ -155,10 +192,14 @@
     const [messages, quotes] = await Promise.all(["message", "quote"].map(async kind =>
       (await (await call(`/inbox?kind=${kind}`)).json()).unread));
     if (epoch !== authEpoch) throw new Error("Sign-in changed.");
-    for (const [id, count] of [["groundMessageCount", messages], ["groundQuoteCount", quotes]]) {
-      if (!Number.isSafeInteger(count) || count < 0) throw new Error("Invalid inbox count.");
-      get(id).textContent = String(count); get(id).classList.toggle("hidden", count === 0);
-    }
+      for (const [id, count, kind] of [["groundMessageCount", messages, "message"], ["groundQuoteCount", quotes, "quote"]]) {
+        if (!Number.isSafeInteger(count) || count < 0) throw new Error("Invalid inbox count.");
+        get(id).textContent = String(count); get(id).classList.toggle("hidden", count === 0);
+        document.querySelectorAll(`[data-ground-unread="${kind}"]`).forEach(badge => {
+          badge.textContent = count > 99 ? "99+" : String(count); badge.hidden = count === 0;
+          badge.setAttribute("aria-label", `${count} unread`);
+        });
+      }
   }
   async function refresh() {
     clearDetail();
@@ -169,38 +210,92 @@
       const result = await (await call(`/inbox?kind=${activeKind}`)).json();
       if (current !== generation || epoch !== authEpoch) return;
       if (!Array.isArray(result.entries)) throw new Error("Invalid inbox.");
-      status.textContent = result.entries.length ? `${result.entries.length} requests shown.` : "No requests.";
-      result.entries.forEach(entry => {
-        const row = document.createElement("div"), button = document.createElement("button");
-        button.type = "button"; button.className = "button button-secondary";
-        button.textContent = `${entry.is_read ? "" : "Unread: "}${entry.name}`;
-        button.addEventListener("click", () => showDetail(entry));
-        row.append(button); list.append(row);
-      });
+      const noun = activeKind === "quote" ? "quote" : "message";
+      const unread = result.entries.filter(entry => !entry.is_read).length;
+      status.textContent = result.entries.length
+        ? `${result.entries.length} ${noun}${result.entries.length === 1 ? "" : "s"}, ${unread} unread.` : `No ${noun}s yet.`;
+      if (result.entries.length) renderTable(result.entries);
       await refreshCounts();
     } catch { if (current === generation && epoch === authEpoch) status.textContent = "Could not load requests. Check your sign-in and try again."; }
+  }
+  const cellText = (row, label, value, className = "") => {
+    const cell = document.createElement("td"); cell.dataset.label = label; cell.textContent = value || "";
+    if (className) cell.className = className; row.append(cell); return cell;
+  };
+  const shortDate = value => {
+    const date = new Date(value);
+    return Number.isNaN(date.getTime()) ? "" : date.toLocaleString("en-US", { month: "short", day: "numeric", hour: "numeric", minute: "2-digit" });
+  };
+  function renderTable(entries) {
+    const list = get("groundLiveInboxList"), quote = activeKind === "quote";
+    const scroll = document.createElement("div"), table = document.createElement("table");
+    scroll.className = "ground-load-scroll"; table.className = "ground-load-grid ground-inbox-grid";
+    const head = table.createTHead().insertRow();
+    const labels = ["Read", "Received", "Name", "Phone", "Email", ...(quote ? ["Address", "Photos"] : []), "Customer", ""];
+    labels.forEach(label => { const th = document.createElement("th"); th.textContent = label; head.append(th); });
+    const body = table.createTBody();
+    entries.forEach(entry => {
+      const row = body.insertRow(); row.className = entry.is_read ? "ground-inbox-read" : "ground-inbox-unread";
+      const readCell = document.createElement("td"); readCell.dataset.label = "Read"; readCell.className = "ground-inbox-check";
+      const label = document.createElement("label"), box = document.createElement("input");
+      box.type = "checkbox"; box.checked = entry.is_read === true;
+      box.setAttribute("aria-label", `Mark ${entry.name} as read`);
+      label.append(box, document.createTextNode(" Read")); readCell.append(label); row.append(readCell);
+      box.addEventListener("change", async () => {
+        box.disabled = true;
+        try {
+          await call(`/inbox/${encodeURIComponent(entry.id)}/read`, {
+            method: "PATCH", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ is_read: box.checked })
+          });
+          entry.is_read = box.checked; row.className = box.checked ? "ground-inbox-read" : "ground-inbox-unread";
+          await refreshCounts();
+          const unread = entries.filter(item => !item.is_read).length;
+          get("groundLiveInboxStatus").textContent = `${entries.length} ${quote ? "quote" : "message"}${entries.length === 1 ? "" : "s"}, ${unread} unread.`;
+        } catch { box.checked = !box.checked; get("groundLiveInboxStatus").textContent = "Could not update read status."; }
+        finally { box.disabled = false; }
+      });
+      cellText(row, "Received", shortDate(entry.created_at));
+      cellText(row, "Name", entry.name, "ground-inbox-name");
+      cellText(row, "Phone", entry.phone);
+      cellText(row, "Email", entry.email);
+      if (quote) { cellText(row, "Address", entry.address); cellText(row, "Photos", entry.photo_count ? String(entry.photo_count) : ""); }
+      const customerCell = cellText(row, "Customer", "");
+      if (entry.customer_id) customerCell.textContent = "Customer added";
+      else if (window.groundBreakersLiveStaff?.canMakeCustomer?.()) {
+        const make = document.createElement("button"); make.type = "button"; make.className = "button button-primary";
+        make.textContent = "Make customer";
+        make.addEventListener("click", () => window.groundBreakersLiveStaff.customerFromRequest(entry, activeKind));
+        customerCell.append(make);
+      }
+      const actions = document.createElement("td"); actions.className = "ground-inbox-actions";
+      const view = document.createElement("button"); view.type = "button"; view.className = "button button-secondary";
+      view.textContent = quote ? "View quote" : "View message";
+      view.addEventListener("click", () => { showDetail(entry); get("groundLiveInboxDetail").scrollIntoView({ behavior: "smooth", block: "start" }); });
+      actions.append(view); row.append(actions);
+    });
+    scroll.append(table); list.append(scroll);
+    if (typeof window.groundBreakersMakeSortable === "function") {
+      window.groundBreakersMakeSortable(table, labels.map(label => ["Read", ""].includes(label) ? null
+        : { label, type: label === "Received" ? "date" : label === "Photos" ? "number" : "text" }));
+    }
   }
   function showDetail(entry) {
     clearDetail();
     const detail = get("groundLiveInboxDetail");
+    detail.className = "ground-inbox-detail";
+    const heading = document.createElement("h3"); heading.textContent = `${activeKind === "quote" ? "Quote" : "Message"} from ${entry.name}`;
+    detail.append(heading);
     for (const [label, value] of [["Name", entry.name], ["Phone", entry.phone], ["Email", entry.email],
-      ["Address", entry.address], ["Message", entry.body], ["Received", entry.created_at]]) {
+      ["Address", entry.address], ["Message", entry.body], ["Received", shortDate(entry.created_at)]]) {
       if (!value) continue;
       const p = document.createElement("p"); p.textContent = `${label}: ${value}`; detail.append(p);
     }
-    const readLabel = document.createElement("label"), checkbox = document.createElement("input");
-    checkbox.type = "checkbox"; checkbox.checked = entry.is_read === true;
-    readLabel.append(checkbox, document.createTextNode(" Read")); detail.append(readLabel);
-    checkbox.addEventListener("change", async () => {
-      checkbox.disabled = true;
-      try {
-        await call(`/inbox/${encodeURIComponent(entry.id)}/read`, {
-          method: "PATCH", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ is_read: checkbox.checked })
-        });
-        await refresh();
-      } catch { checkbox.checked = !checkbox.checked; get("groundLiveInboxStatus").textContent = "Could not update read status."; }
-      finally { checkbox.disabled = false; }
-    });
+    if (!entry.customer_id && window.groundBreakersLiveStaff?.canMakeCustomer?.()) {
+      const make = document.createElement("button"); make.type = "button"; make.className = "button button-primary";
+      make.textContent = "Make customer";
+      make.addEventListener("click", () => window.groundBreakersLiveStaff.customerFromRequest(entry, activeKind));
+      detail.append(make);
+    }
     const count = Number.isInteger(entry.photo_count) ? Math.min(5, Math.max(0, entry.photo_count)) : 0;
     for (let index = 0; index < count; index++) {
       const button = document.createElement("button");
@@ -224,8 +319,12 @@
     get(id).addEventListener("click", () => window.groundBreakersLiveInbox.open(kind));
   }
   get("groundLiveInboxRefresh").addEventListener("click", refresh);
-  get("groundLiveInboxBack").addEventListener("click", () => { clearDetail(); showScreen(backScreen); });
+  get("groundLiveInboxBack").addEventListener("click", () => {
+    clearDetail(); showScreen(backScreen); refreshCounts().catch(() => {});
+  });
   window.groundBreakersLiveInbox = {
+    refreshCounts() { return started ? refreshCounts() : Promise.resolve(); },
+    get started() { return started; },
     async start() {
       try {
         const epoch = authEpoch;
@@ -240,7 +339,7 @@
       if (!started || !["message", "quote"].includes(kind)) throw new Error("Inbox access unavailable.");
       activeKind = kind;
       backScreen = fromStaff === true ? "groundStaffLiveHome" : "groundBreakersForemanScreen";
-      get("groundLiveInboxBack").textContent = fromStaff === true ? "Back to Staff" : "Back to Foreman";
+      get("groundLiveInboxBack").textContent = "Back";
       get("groundLiveInboxTitle").textContent = kind === "quote" ? "Quotes" : "Messages";
       showScreen(screen.id); refresh();
     },
@@ -265,6 +364,12 @@
   const home = document.createElement("section");
   home.id = "groundStaffLiveHome"; home.className = "screen ground-screen hidden";
   home.innerHTML = `<div class="intro"><h2>Ground Breakers Staff</h2></div>
+    <nav class="ground-inbox-boxes" aria-label="Customer portal inbox" hidden>
+      <button type="button" class="ground-inbox-box" data-ground-inbox="message"><span>Messages</span>
+        <span class="ground-unread-badge" data-ground-unread="message" hidden></span></button>
+      <button type="button" class="ground-inbox-box" data-ground-inbox="quote"><span>Quotes</span>
+        <span class="ground-unread-badge" data-ground-unread="quote" hidden></span></button>
+    </nav>
     <div class="home-role-grid ground-breakers-menu"></div>
     <p id="groundStaffLiveHomeStatus" role="status" aria-live="polite"></p>
     <button id="groundStaffLiveExit" class="button button-secondary" type="button">Back to Ground Breakers</button>`;
@@ -275,14 +380,14 @@
     button.type = "button"; button.className = "home-role-button company-role-bubble ground-breakers-resources";
     button.textContent = text; button.hidden = true; parent.append(button); return button;
   };
-  const materialsButton = makeButton("Materials", menu);
-  const pidButton = makeButton("PIDs", menu);
-  const propertyButton = makeButton("Properties", menu);
   const crewButton = makeButton("Crew Management", menu);
+  const equipmentButton = makeButton("Equipment", menu);
   const historyButton = makeButton("Load History", menu);
-  const reportButton = makeButton("PID Loads", menu);
-  const messagesButton = makeButton("Messages", menu);
-  const quotesButton = makeButton("Quotes", menu);
+  const propertyButton = makeButton("Property Management", menu);
+  const workButton = makeButton("Work Orders", menu);
+  const customersButton = makeButton("Customers", menu);
+  const managerButtons = [crewButton, equipmentButton, historyButton, propertyButton, workButton, customersButton];
+  const inboxBoxes = home.querySelector(".ground-inbox-boxes");
   const newLoadButton = makeButton("New Load", menu);
   const todayButton = makeButton("Today's Loads", menu);
   const section = document.createElement("section");
@@ -294,6 +399,68 @@
   get("groundBreakersCrewScreen").after(section); screens.push(section.id);
   const style = document.createElement("style");
   style.textContent = `#groundStaffLiveHome button[hidden] { display:none; }
+  .ground-load-grid th:has(.ground-sort-button) { padding:0; }
+  .ground-sort-button { display:flex; align-items:center; justify-content:space-between; gap:8px; width:100%; min-height:40px;
+    padding:6px 9px; border:0; background:transparent; color:inherit; font:inherit; font-weight:700; text-align:left; cursor:pointer; }
+  .ground-sort-button:hover { background:#5a4030; }
+  .ground-sort-button:focus-visible { outline:3px solid #ff8a24; outline-offset:-3px; }
+  .ground-sort-icon { font-size:11px; opacity:.6; }
+  th[aria-sort="ascending"] .ground-sort-icon, th[aria-sort="descending"] .ground-sort-icon { opacity:1; color:#ffb360; }
+  .ground-sort-mobile { display:none; }
+  @media (max-width:680px) {
+    .ground-sort-mobile { display:flex; align-items:center; gap:8px; margin:0 0 10px; color:#ffe0be; font-weight:700; }
+    .ground-sort-mobile select { flex:1; min-height:48px; padding:6px 8px; border:1px solid #80502c; border-radius:6px;
+      background:#171615; color:#fff3e6; font-size:16px; }
+  }
+  .ground-inbox-boxes { display:grid; grid-template-columns:repeat(2, minmax(0, 1fr)); gap:14px; max-width:640px; margin:0 auto 22px; }
+  .ground-inbox-boxes[hidden] { display:none; }
+  .ground-inbox-box { position:relative; min-height:72px; padding:14px 18px; border:2px solid #ff8a24; border-radius:12px; background:#171615;
+    color:#ffd1a5; font:bold 24px "Times New Roman", Times, serif; cursor:pointer; box-shadow:0 0 12px #ff8a2444; }
+  .ground-inbox-box:hover { background:#241c16; }
+  .ground-inbox-box:focus-visible { outline:3px solid #8cc9ff; outline-offset:3px; }
+  .ground-unread-badge { position:absolute; top:-12px; right:-10px; min-width:32px; height:32px; padding:0 8px; border:2px solid #171615;
+    border-radius:999px; background:#d92d20; color:#fff; font:bold 16px/28px Arial, sans-serif; text-align:center;
+    box-shadow:0 2px 8px #000a; animation:ground-pop .35s ease-out; }
+  .ground-unread-badge[hidden] { display:none; }
+  @keyframes ground-pop { 0% { transform:scale(.4); } 70% { transform:scale(1.15); } 100% { transform:scale(1); } }
+  @media (prefers-reduced-motion: reduce) { .ground-unread-badge { animation:none; } }
+  .ground-inbox-unread td { font-weight:700; color:#fff3e6; }
+  .ground-inbox-unread td.ground-inbox-name::before { content:"● "; color:#d92d20; }
+  .ground-inbox-read td { color:#cbbfb3; }
+  .ground-inbox-check label { display:flex; align-items:center; gap:8px; min-height:40px; cursor:pointer; white-space:nowrap; }
+  .ground-inbox-check input { width:22px; height:22px; accent-color:#ff8a24; }
+  .ground-inbox-grid .button, .ground-inbox-actions .button { width:auto; min-height:38px; margin:0; padding:6px 10px; white-space:nowrap; }
+  .ground-inbox-detail { margin-top:16px; padding:14px; border:1px solid #ff8a24; border-radius:10px; background:#2b221b; }
+  .ground-inbox-detail:empty { display:none; }
+  .ground-inbox-detail .button { width:auto; margin:6px 8px 0 0; }
+  @media (max-width:600px) {
+    .ground-inbox-boxes { gap:12px; }
+    .ground-inbox-box { min-height:64px; font-size:20px; }
+    .ground-inbox-grid .button { width:100%; min-height:48px; }
+  }
+  .ground-history-tools { display:grid; grid-template-columns:repeat(3, minmax(0, 1fr)); gap:10px; margin:0 0 16px; }
+  .ground-history-tools .button { width:100%; min-height:48px; margin:0; background:#4a382c; border:2px solid #ff8a24; color:#fff3e6; font-size:16px; }
+  .ground-sub-menu { margin-top:8px; }
+  .ground-driver-form-settings label { font-size:18px; }
+  .ground-hauled { font-weight:700; color:#ffb360; }
+  .ground-hauled-total { margin:4px 0 12px; font-weight:700; color:#ffb360; }
+  .ground-weight-summary { margin:0 0 22px; padding:12px; border:1px solid #ff8a24; border-radius:10px; background:#2b221b; }
+  .ground-weight-input { font-size:20px; letter-spacing:1px; }
+  .ground-unit-switch { display:flex; align-items:center; gap:10px; margin:6px 0 14px; color:#ffe0be; font-weight:700; }
+  .ground-unit-switch select { min-height:44px; padding:4px 10px; border:1px solid #ff8a24; border-radius:6px; background:#171615; color:#fff3e6; font-size:16px; }
+  @media (max-width:600px) { .ground-unit-switch select { flex:1; min-height:48px; } }
+  @media (max-width:600px) { .ground-history-tools { grid-template-columns:1fr; } }
+  .ground-crew-toolbar { display:flex; flex-wrap:wrap; align-items:center; gap:10px; margin:0 0 14px; }
+  .ground-crew-toolbar .button { width:auto; margin:0; }
+  .ground-crew-filter { display:flex; align-items:center; gap:8px; margin-left:auto; color:#ffe0be; font-weight:700; }
+  .ground-crew-filter select, .ground-crew-grid select { min-height:38px; padding:4px 8px; border:1px solid #80502c; border-radius:6px; background:#171615; color:#fff3e6; }
+  .ground-crew-group { margin:0 0 18px; }
+  .ground-crew-group h3 { margin:0 0 8px; padding-bottom:6px; border-bottom:2px solid #ff8a24; color:#ffb360; }
+  .ground-crew-inactive h3 { border-bottom-color:#80502c; color:#ded0c2; }
+  .ground-crew-inactive tbody td { color:#bfb3a8; }
+  .ground-crew-grid td { vertical-align:middle; }
+  .ground-crew-actions { display:flex; gap:6px; }
+  .ground-crew-actions .button { width:auto; min-height:36px; margin:0; padding:6px 10px; }
   .ground-load-scroll { overflow-x:auto; margin:8px 0 14px; }
   .ground-load-grid { width:100%; border-collapse:collapse; table-layout:auto; font-size:14px; }
   .ground-load-grid th, .ground-load-grid td { border:1px solid #80502c; padding:6px 9px; text-align:left; white-space:nowrap; }
@@ -353,29 +520,137 @@
   };
   // Date, PID, driver, truck, pickup, drop-off, material; the same grid is used on screen and in print.
   const timeOnly = value => String(value ?? "").replace(/^.*[T ](\d{2}:\d{2}).*$/, "$1");
-  function loadGrid(parent, rows) {
+  // Sortable tables: tap a column header to sort by it (tap again to reverse). Phones also get a "Sort by" menu.
+  const sortCollator = new Intl.Collator(undefined, { numeric: true, sensitivity: "base" });
+  const sortWords = { text: ["A to Z", "Z to A"], number: ["Low to high", "High to low"], date: ["Oldest first", "Newest first"],
+    time: ["Earliest first", "Latest first"] };
+  function makeSortable(table, columns, state = { col: -1, dir: 1 }, onChange = () => {}) {
+    const body = table.tBodies[0], original = [...body.rows], headers = [...table.tHead.rows[0].cells];
+    const cellValue = (row, index) => {
+      const cell = row.cells[index], select = cell?.querySelector("select");
+      return (select ? select.value : cell?.textContent || "").trim();
+    };
+    const mobile = document.createElement("label"); mobile.className = "ground-sort-mobile"; mobile.textContent = "Sort by ";
+    const picker = document.createElement("select"); mobile.append(picker);
+    picker.append(new Option("Default order", ""));
+    columns.forEach((column, index) => {
+      if (!column) return;
+      const [up, down] = sortWords[column.type || "text"];
+      picker.append(new Option(`${column.label}: ${up}`, `${index}:1`), new Option(`${column.label}: ${down}`, `${index}:-1`));
+    });
+    (table.closest(".ground-load-scroll") || table).before(mobile);
+    const apply = () => {
+      const column = columns[state.col];
+      const rows = !column ? original : original.map((row, position) => ({ row, position, value: cellValue(row, state.col) }))
+        .sort((a, b) => {
+          if (!a.value !== !b.value) return a.value ? -1 : 1; // blanks always last
+          const number = value => parseFloat(value.replace(/[^0-9.-]/g, "")) || 0;
+          const result = column.type === "number" ? number(a.value) - number(b.value)
+            : sortCollator.compare(a.value, b.value);
+          return state.dir * result || a.position - b.position;
+        }).map(item => item.row);
+      body.append(...rows);
+      headers.forEach((header, index) => {
+        if (!columns[index]) return;
+        const active = index === state.col;
+        header.setAttribute("aria-sort", active ? (state.dir > 0 ? "ascending" : "descending") : "none");
+        header.querySelector(".ground-sort-icon").textContent = active ? (state.dir > 0 ? "▲" : "▼") : "↕";
+      });
+      picker.value = column ? `${state.col}:${state.dir}` : "";
+    };
+    headers.forEach((header, index) => {
+      if (!columns[index]) return;
+      const label = header.textContent, button = document.createElement("button");
+      button.type = "button"; button.className = "ground-sort-button";
+      button.setAttribute("aria-label", `Sort by ${label}`);
+      const text = document.createElement("span"); text.textContent = label;
+      const icon = document.createElement("span"); icon.className = "ground-sort-icon"; icon.setAttribute("aria-hidden", "true");
+      button.append(text, icon); header.replaceChildren(button);
+      button.addEventListener("click", () => {
+        state.dir = state.col === index ? -state.dir : 1; state.col = index;
+        apply(); onChange(state);
+      });
+    });
+    picker.addEventListener("change", () => {
+      const [col, dir] = picker.value ? picker.value.split(":").map(Number) : [-1, 1];
+      state.col = col; state.dir = dir; apply(); onChange(state);
+    });
+    apply();
+    return { order: () => [...body.rows] };
+  }
+  // Weights are stored in pounds; managers can view them in pounds or US tons (2,000 lb). The choice is kept on this device.
+  let weightUnit = "lb";
+  try { if (localStorage.getItem("groundBreakersWeightUnit") === "ton") weightUnit = "ton"; } catch {}
+  const unitName = () => weightUnit === "ton" ? "tons" : "lb";
+  const weight = value => !Number.isFinite(value) ? "" : weightUnit === "ton"
+    ? (value / 2000).toLocaleString("en-US", { minimumFractionDigits: 2, maximumFractionDigits: 2 })
+    : value.toLocaleString("en-US");
+  const weightWithUnit = value => `${weight(value)} ${unitName()}`;
+  function unitSwitch(parent, onChange) {
+    const wrapper = element("label", "Show weights in ", parent); wrapper.className = "ground-unit-switch";
+    const select = element("select", null, wrapper);
+    select.append(new Option("Pounds (lb)", "lb"), new Option("Tons", "ton")); select.value = weightUnit;
+    select.addEventListener("change", () => {
+      weightUnit = select.value;
+      try { localStorage.setItem("groundBreakersWeightUnit", weightUnit); } catch {}
+      onChange();
+    });
+    return wrapper;
+  }
+  const hauled = row => Number.isInteger(row.amount_hauled) ? row.amount_hauled
+    : Number.isInteger(row.in_weight) && Number.isInteger(row.exit_weight) ? Math.abs(row.exit_weight - row.in_weight) : null;
+  // Optional columns (material, times, weights) only appear when at least one load in the table has a value.
+  const loadColumns = [
+    { label: "Load #", type: "number", value: (row, number) => number },
+    { label: "Date", type: "date", value: row => row.load_date }, { label: "PID", value: row => row.pid },
+    { label: "Driver", value: row => row.driver_name }, { label: "Truck #", value: row => row.truck },
+    { label: "Pickup", type: "time", optional: true, value: row => row.pickup_local ? timeOnly(row.pickup_local) : "" },
+    { label: "Drop-off", type: "time", optional: true, value: row => row.dropoff_local ? timeOnly(row.dropoff_local) : "" },
+    { label: "Material", optional: true, value: row => row.material || "" },
+    { label: "In-Weight", unit: true, type: "number", optional: true, value: row => weight(row.in_weight) },
+    { label: "Exit-Weight", unit: true, type: "number", optional: true, value: row => weight(row.exit_weight) },
+    { label: "Amount Hauled", unit: true, type: "number", optional: true, value: row => weight(hauled(row)) }];
+  const columnLabel = column => column.unit ? `${column.label} (${unitName()})` : column.label;
+  // Sortable on screen; printed copies pass print: true and the on-screen order (each load keeps its Load #).
+  function loadGrid(parent, rows, { print = false, numbers = rows.map((_, index) => index + 1) } = {}) {
     const scroll = element("div", null, parent), table = element("table", null, scroll);
     scroll.className = "ground-load-scroll"; table.className = "ground-load-grid";
+    const columns = loadColumns.filter(column => !column.optional || rows.some(row => column.value(row) !== ""));
     const head = element("tr", null, element("thead", null, table));
-    ["Load #", "Date", "PID", "Driver", "Truck #", "Pickup", "Drop-off", "Material"].forEach(label => element("th", label, head));
+    columns.forEach(column => element("th", columnLabel(column), head));
     const body = element("tbody", null, table);
     rows.forEach((row, index) => {
-      const line = element("tr", null, body);
-      [index + 1, row.load_date, row.pid, row.driver_name, row.truck, timeOnly(row.pickup_local), timeOnly(row.dropoff_local), row.material]
-        .forEach(value => element("td", value === null || value === undefined ? "" : String(value), line));
+      const line = element("tr", null, body); line.dataset.index = String(index);
+      columns.forEach(column => {
+        const value = column.value(row, numbers[index]);
+        const cell = element("td", value === null || value === undefined ? "" : String(value), line);
+        cell.dataset.label = columnLabel(column);
+        if (column.label === "Amount Hauled") cell.className = "ground-hauled";
+      });
     });
+    const totalHauled = rows.reduce((sum, row) => sum + (hauled(row) || 0), 0);
+    if (rows.some(row => hauled(row) !== null)) {
+      element("p", `Total amount hauled: ${weightWithUnit(totalHauled)}`, parent).className = "ground-hauled-total";
+    }
+    const sorter = print ? null : makeSortable(table, columns.map(column => ({ ...column, label: columnLabel(column) })));
+    table.currentOrder = () => {
+      const indexes = sorter ? sorter.order().map(line => Number(line.dataset.index)) : rows.map((_, index) => index);
+      return { rows: indexes.map(index => rows[index]), numbers: indexes.map(index => numbers[index]) };
+    };
     return table;
   }
   function printHeader(target, pid) {
     element("h1", "Ground Breakers Construction LLC", target).className = "ground-print-title";
     if (pid) element("h2", `PID ${pid}`, target).className = "ground-print-pid";
   }
-  function resetView(title) {
+  let backTo = null;
+  function resetView(title, back = null) {
     viewRevision++; content.replaceChildren(); status.textContent = ""; get("groundStaffLiveTitle").textContent = title;
+    backTo = back;
     showScreen(section.id);
   }
   async function materials() {
-    resetView("Materials"); status.textContent = "Loading materials.";
+    resetView("Materials", loadHistory); status.textContent = "Loading materials.";
     const current = epoch, revision = viewRevision;
     try {
       const [list, versions] = await Promise.all([all("/staff/materials", "materials"), archiveVersions("material")]);
@@ -415,7 +690,7 @@
   };
   const write = (path, body) => call(path, { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(body) });
   async function archivePage(kind, label, back) {
-    resetView(`Archived ${label}`);
+    resetView(`Archived ${label}`, back);
     action(content, "Back", back);
     status.textContent = "Loading archived records.";
     const current = epoch, revision = viewRevision;
@@ -460,8 +735,55 @@
     select.name = name; select.required = true; select.add(new Option("Select", ""));
     values.forEach(value => select.add(new Option(value, value))); select.value = selected || ""; return select;
   }
+  const subMenu = items => {
+    const grid = element("div", null, content); grid.className = "home-role-grid ground-breakers-menu ground-sub-menu";
+    items.forEach(([label, handler]) => {
+      const button = element("button", label, grid); button.type = "button";
+      button.className = "home-role-button company-role-bubble ground-breakers-resources";
+      button.addEventListener("click", handler);
+    });
+  };
+  function propertyManagement() {
+    resetView("Property Management");
+    subMenu([["PIDs", pids], ["Properties", properties]]);
+  }
+  function comingSoon(title) {
+    resetView(title);
+    element("p", `${title} isn't set up yet. Tell us what you'd like to track here and it will be added.`, content).className = "helper";
+  }
+  const loadHistory = () => report(false);
+  const loadFormFields = [["material", "Material"], ["pickup", "Pickup time"], ["dropoff", "Drop-off time"],
+    ["in_weight", "In-Weight"], ["exit_weight", "Exit-Weight"]];
+  async function driverForm() {
+    resetView("Driver Form", loadHistory); status.textContent = "Loading driver form settings.";
+    const current = epoch, revision = viewRevision;
+    try {
+      const { settings } = await call("/staff/load-form");
+      if (current !== epoch || revision !== viewRevision) return;
+      status.textContent = "";
+      const form = element("form", null, content); form.className = "ground-driver-form-settings";
+      element("p", "Checked items show on the driver's load form and must be filled in. Unchecked items don't appear on the form at all. Load date and PID always show.", form).className = "helper";
+      const boxes = {};
+      for (const [key, label] of loadFormFields) {
+        const wrapper = element("label", null, form), box = element("input", null, wrapper);
+        box.type = "checkbox"; box.name = key; box.checked = settings[key] === true; boxes[key] = box;
+        wrapper.append(document.createTextNode(` ${label}`));
+      }
+      element("p", "Amount Hauled is worked out automatically as the difference between In-Weight and Exit-Weight when both are checked.", form).className = "helper";
+      const save = element("button", "Save Driver Form", form); save.type = "submit"; save.className = "button button-primary";
+      form.addEventListener("submit", async event => {
+        event.preventDefault(); if (busy) return;
+        busy = true; save.disabled = true; status.textContent = "Saving driver form.";
+        try {
+          await write("/staff/load-form", Object.fromEntries(loadFormFields.map(([key]) => [key, boxes[key].checked])));
+          if (current === epoch && revision === viewRevision) status.textContent = "Driver form saved. Drivers see the change the next time they open New Load.";
+        } catch { if (current === epoch && revision === viewRevision) status.textContent = "Could not save the driver form. Try again."; }
+        finally { busy = false; save.disabled = false; }
+      });
+    } catch { if (current === epoch && revision === viewRevision) status.textContent = "Could not load driver form settings."; }
+  }
   async function pids() {
-    resetView("PIDs"); const current = epoch, revision = viewRevision;
+    resetView("PIDs", propertyManagement); const current = epoch, revision = viewRevision;
     action(content, "Add PID", () => pidEditor(null));
     try {
       const items = await all("/staff/pids", "pids");
@@ -474,7 +796,7 @@
     } catch { if (current === epoch && revision === viewRevision) status.textContent = "Could not load PIDs."; }
   }
   function pidEditor(existing) {
-    resetView(existing?.id ? "View / Edit PID" : "Add PID");
+    resetView(existing?.id ? "View / Edit PID" : "Add PID", pids);
     const current = epoch, revision = viewRevision, form = element("form", null, content);
     const code = labeled(form, "PID", "pid", existing?.pid, true);
     const company = labeled(form, "Company name", "company", existing?.company, true);
@@ -507,7 +829,7 @@
     });
   }
   async function properties() {
-    resetView("Properties"); const current = epoch, revision = viewRevision;
+    resetView("Properties", propertyManagement); const current = epoch, revision = viewRevision;
     action(content, "Add Property", () => propertyEditor(null, null));
     try {
       const [items, versions] = await Promise.all([all("/staff/properties", "properties"), archiveVersions("property")]);
@@ -531,7 +853,7 @@
     } catch { if (current === epoch && revision === viewRevision) status.textContent = "Could not load properties."; }
   }
   function propertyEditor(existing, pidDraft) {
-    resetView(existing ? "View / Edit Property" : "Add Property");
+    resetView(existing ? "View / Edit Property" : "Add Property", () => pidDraft ? pidEditor(pidDraft) : properties());
     const current = epoch, revision = viewRevision, form = element("form", null, content);
     const code = labeled(form, "PID", "pid", pidDraft?.pid || existing?.ground_breakers_pids?.pid, true); code.readOnly = !!pidDraft;
     const category = choices(form, "Property category", "category", ["Haul", "Construction", "SOD", "EPA", "Space-Force"], existing?.category);
@@ -574,28 +896,95 @@
       } finally { busy = false; save.disabled = blocked; }
     });
   }
+  let crewFilter = "All";
+  const crewSort = { col: -1, dir: 1 };
+  const crewColumns = [{ label: "Name" }, { label: "Position" }, { label: "Truck #" }, { label: "Phone" }, { label: "Sign-in" },
+    { label: "Status" }, null];
   async function crew() {
     resetView("Crew Management"); const current = epoch, revision = viewRevision;
-    action(content, "Add Crew Member", () => crewEditor(null));
+    const toolbar = element("div", null, content); toolbar.className = "ground-crew-toolbar";
+    action(toolbar, "Add Crew Member", () => crewEditor(null)).className = "button button-primary";
+    const filterLabel = element("label", "Show ", toolbar); filterLabel.className = "ground-crew-filter";
+    const filter = element("select", null, filterLabel);
+    ["All", "Active", "Inactive"].forEach(value => filter.append(new Option(value === "All" ? "All crew" : value, value)));
+    filter.value = crewFilter;
+    status.textContent = "Loading crew.";
     try {
       const [items, versions] = await Promise.all([all("/staff/crew", "crew"), archiveVersions("crew")]);
       if (current !== epoch || revision !== viewRevision) return;
-      if (canArchiveItems()) action(content, "Archived Crew", () => archivePage("crew", "Crew", crew));
-      status.textContent = items.length ? `${items.length} crew profiles.` : "No crew profiles yet.";
-      items.forEach(item => {
-        const row = element("div", null, content); element("span", `${item.last_name}, ${item.first_name} - ${item.position} `, row);
-        action(row, "View / Edit", () => crewEditor(item));
-        if (canArchiveItems()) {
-          const version = versions.get(item.id);
-          if (!version) throw new Error("Crew archive version unavailable.");
-          action(row, "Archive", () => changeArchive("crew",
-            { id: item.id, label: `${item.last_name}, ${item.first_name}`, version }, true, crew));
+      if (canArchiveItems()) action(toolbar, "Archived Crew", () => archivePage("crew", "Crew", crew));
+      const groups = { Active: [], Inactive: [] };
+      items.forEach(item => groups[item.status === "Inactive" ? "Inactive" : "Active"].push(item));
+      const byName = (a, b) => `${a.last_name} ${a.first_name}`.localeCompare(`${b.last_name} ${b.first_name}`);
+      groups.Active.sort(byName); groups.Inactive.sort(byName);
+      status.textContent = items.length
+        ? `${items.length} crew member${items.length === 1 ? "" : "s"}: ${groups.Active.length} active, ${groups.Inactive.length} inactive.`
+        : "No crew members yet.";
+      const lists = element("div", null, content);
+      const render = () => {
+        lists.replaceChildren();
+        for (const name of ["Active", "Inactive"]) {
+          if (crewFilter !== "All" && crewFilter !== name) continue;
+          const group = element("section", null, lists); group.className = `ground-crew-group ground-crew-${name.toLowerCase()}`;
+          element("h3", `${name} (${groups[name].length})`, group);
+          if (!groups[name].length) { element("p", `No ${name.toLowerCase()} crew members.`, group).className = "helper"; continue; }
+          const scroll = element("div", null, group); scroll.className = "ground-load-scroll";
+          const table = element("table", null, scroll); table.className = "ground-load-grid ground-crew-grid";
+          const head = element("tr", null, element("thead", null, table));
+          ["Name", "Position", "Truck #", "Phone", "Sign-in", "Status", ""].forEach(label => element("th", label, head));
+          const body = element("tbody", null, table);
+          groups[name].forEach(item => {
+            const row = element("tr", null, body);
+            element("td", `${item.last_name}, ${item.first_name}`, row);
+            element("td", item.position, row);
+            element("td", item.truck || "", row);
+            element("td", item.phone || "", row);
+            element("td", item.login_username || "None", row);
+            const statusCell = element("td", null, row);
+            const select = element("select", null, statusCell);
+            select.setAttribute("aria-label", `Status for ${item.first_name} ${item.last_name}`);
+            ["Active", "Inactive"].forEach(value => select.append(new Option(value, value)));
+            select.value = name;
+            select.disabled = !canArchiveItems();
+            select.addEventListener("change", () => changeCrewStatus(item, select, name));
+            const actions = element("td", null, row); actions.className = "ground-crew-actions";
+            action(actions, "View / Edit", () => crewEditor(item));
+            if (canArchiveItems()) {
+              const version = versions.get(item.id);
+              if (!version) throw new Error("Crew archive version unavailable.");
+              action(actions, "Archive", () => changeArchive("crew",
+                { id: item.id, label: `${item.last_name}, ${item.first_name}`, version }, true, crew));
+            }
+          });
+          // Both sections share one sort choice, so changing it in one re-sorts the other too.
+          makeSortable(table, crewColumns, crewSort, () => render());
         }
-      });
-    } catch { if (current === epoch && revision === viewRevision) status.textContent = "Could not load crew profiles."; }
+      };
+      filter.addEventListener("change", () => { crewFilter = filter.value; render(); });
+      render();
+    } catch { if (current === epoch && revision === viewRevision) status.textContent = "Could not load crew members."; }
+  }
+  async function changeCrewStatus(item, select, previous) {
+    const next = select.value, person = `${item.first_name} ${item.last_name}`;
+    const effect = !item.login_username ? "" : next === "Inactive"
+      ? "\n\nTheir sign-in will stop working and anyone signed in as them will be signed out."
+      : "\n\nTheir existing sign-in and PIN will work again.";
+    if (busy || !window.confirm(`Set ${person} to ${next}?${effect}`)) { select.value = previous; return; }
+    busy = true; select.disabled = true; status.textContent = `Setting ${person} to ${next}.`;
+    const current = epoch, revision = viewRevision;
+    try {
+      await write("/staff/crew-status", { id: item.id, status: next });
+      if (current === epoch && revision === viewRevision) await crew();
+    } catch (error) {
+      select.value = previous;
+      if (current === epoch && revision === viewRevision) status.textContent = error?.status === 403
+        ? "You can't change this crew member's status (you can't change your own)."
+        : error?.status === 409 ? "Restore this crew member from Archived Crew before changing their status."
+        : "Could not confirm the status change. Refresh the crew list before trying again.";
+    } finally { busy = false; select.disabled = !canArchiveItems(); }
   }
   function crewEditor(existing) {
-    resetView(existing ? "View / Edit Crew" : "Add Crew Member");
+    resetView(existing ? "View / Edit Crew" : "Add Crew Member", crew);
     const current = epoch, revision = viewRevision, form = element("form", null, content);
     const first = labeled(form, "First name", "first", existing?.first_name, true);
     const last = labeled(form, "Last name", "last", existing?.last_name, true);
@@ -606,10 +995,17 @@
     const position = choices(form, "Position", "position", ["Foreman", "Admin", "Truck Driver", "Operator", "Laborer"], existing?.position);
     let driverAccount = null, unlinkDriver = null;
     let driverAccounts = [];
-    const ownerLogin = role === "owner" && config.login === true;
+    // The owner can create or change sign-ins; an admin can set one only while adding a new crew member.
+    const ownerLogin = config.login === true && (role === "owner" || (role === "admin" && !existing));
     let provisionLogin = null, loginUsername = null, loginPin = null;
+    if (role === "admin" && existing) {
+      element("p", existing.login_username
+        ? `Sign-in: ${existing.login_username}. Only the owner can change a sign-in or PIN after it is created.`
+        : "This crew member has no sign-in. Sign-ins can only be set when a crew member is added; ask the owner to add one.", form)
+        .className = "helper";
+    }
     if (ownerLogin) {
-      const wrapper = element("label", "Create or update crew sign-in", form);
+      const wrapper = element("label", role === "admin" ? "Create a sign-in for this crew member" : "Create or update crew sign-in", form);
       provisionLogin = element("input", null, wrapper); provisionLogin.type = "checkbox";
       provisionLogin.checked = !!existing?.login_username;
       const credentials = element("div", null, form);
@@ -624,12 +1020,14 @@
         loginUsername.required = provisionLogin.checked;
         loginPin.required = provisionLogin.checked && !existing?.login_username;
       });
-      if (!existing?.login_username) element("p", "A four-digit PIN is required when creating a sign-in.", credentials);
+      if (!existing?.login_username) element("p", role === "admin"
+        ? "A four-digit PIN is required. You can't change the username or PIN after the crew member is saved. Foreman sign-ins are created by the owner."
+        : "A four-digit PIN is required when creating a sign-in.", credentials);
     } else if (role === "owner") {
       element("p", "Crew PIN sign-in is unavailable until the Ground Breakers identity service is configured.", form);
     }
     if (existing?.driver_user_id) {
-      element("p", "Suspend the existing driver account before unlinking or changing its position.", form);
+      element("p", "To unlink this sign-in or change its position, first set the crew member Inactive in the crew list.", form);
       if (config.driverLinking === true) {
         const wrapper = element("label", null, form);
         unlinkDriver = element("input", null, wrapper); unlinkDriver.type = "checkbox";
@@ -653,7 +1051,7 @@
       }).catch(() => {
         if (current === epoch && revision === viewRevision) status.textContent = "Driver accounts could not be loaded; this profile can still be saved without a new link.";
       });
-    } else if (!ownerLogin) element("p", "This profile does not create or assign a sign-in account.", form);
+    } else if (!ownerLogin && role !== "admin") element("p", "This profile does not create or assign a sign-in account.", form);
     const save = element("button", "Save Crew", form); save.type = "submit"; save.className = "button button-primary";
     action(form, "Cancel", crew);
     form.addEventListener("submit", async event => {
@@ -669,6 +1067,9 @@
       }
       if (selectedAccount && selectedAccount.role !== data.position.toLowerCase().replaceAll(" ", "_")) {
         status.textContent = "Choose an account with the same position as this crew profile."; return;
+      }
+      if (provisionLogin?.checked && role === "admin" && data.position === "Foreman") {
+        status.textContent = "Only the owner can create a Foreman sign-in. Uncheck the sign-in box or choose another position."; return;
       }
       if (provisionLogin?.checked && (!/^[a-z0-9._-]{3,32}$/i.test(loginUsername.value.trim()) ||
           (!existing?.login_username && !/^\d{4}$/.test(loginPin.value)))) {
@@ -729,7 +1130,7 @@
             }
             if (!result.load) { status.textContent = "Previous load was not found. Retry the same details or check with your foreman."; return; }
             const previous = result.load;
-            status.textContent = `Previous load saved: PID ${previous.pid}, ${previous.load_date}, ${previous.material}.`;
+            status.textContent = `Previous load saved: PID ${previous.pid}, ${previous.load_date}${previous.material ? `, ${previous.material}` : ""}.`;
             check.remove();
             action(pendingControls, "Previous load confirmed; start a new load", () => {
               try { sessionStorage.removeItem(pendingKey); }
@@ -742,12 +1143,15 @@
         });
         status.textContent = "A previous load was not confirmed. Check it or retry the same details.";
       }
+      const { settings } = await call("/staff/load-form");
       const [assignment, destinations, materialsList] = await Promise.all([
-        call("/staff/assignment"), all("/staff/destinations", "destinations"), all("/staff/materials", "materials")
+        call("/staff/assignment"), all("/staff/destinations", "destinations"),
+        settings.material ? all("/staff/materials", "materials") : Promise.resolve([])
       ]);
       if (current !== epoch || revision !== viewRevision) return;
-      if (!assignment.assignment || !destinations.length || !materialsList.length) {
-        status.textContent = "A driver assignment, active destination and material are required."; return;
+      if (!assignment.assignment || !destinations.length || (settings.material && !materialsList.length)) {
+        status.textContent = settings.material ? "A driver assignment, active destination and material are required."
+          : "A driver assignment and active destination are required."; return;
       }
       element("p", `Driver: ${assignment.assignment.driver_name}`, form);
       element("p", `Truck: ${assignment.assignment.truck}`, form);
@@ -767,13 +1171,27 @@
         });
       };
       stamp(date, "Set to Today", true);
-      const pickup = field(form, "Pickup date and time", "datetime-local", "pickup");
-      stamp(pickup, "Set pickup to Now");
-      const dropoff = field(form, "Drop-off date and time", "datetime-local", "dropoff");
-      stamp(dropoff, "Set drop-off to Now");
-      const material = select("Material", "material", materialsList, item => item.name);
+      let pickup = null, dropoff = null, material = null, inWeight = null, exitWeight = null;
+      if (settings.pickup) { pickup = field(form, "Pickup date and time", "datetime-local", "pickup"); stamp(pickup, "Set pickup to Now"); }
+      if (settings.dropoff) { dropoff = field(form, "Drop-off date and time", "datetime-local", "dropoff"); stamp(dropoff, "Set drop-off to Now"); }
+      if (settings.material) material = select("Material", "material", materialsList, item => item.name);
+      const weightField = (label, name) => {
+        const input = field(form, label, "text", name);
+        input.inputMode = "numeric"; input.pattern = "\\d{1,6}"; input.maxLength = 6; input.autocomplete = "off";
+        input.title = "Whole number, up to 6 digits"; input.className = "ground-weight-input";
+        input.addEventListener("input", () => { input.value = input.value.replace(/\D/g, "").slice(0, 6); showHauled(); });
+        return input;
+      };
+      const hauledLine = element("p", "", form); hauledLine.className = "ground-hauled-total";
+      const showHauled = () => {
+        hauledLine.textContent = inWeight?.value && exitWeight?.value
+          ? `Amount hauled: ${Math.abs(Number(exitWeight.value) - Number(inWeight.value)).toLocaleString("en-US")} lb` : "";
+      };
+      if (settings.in_weight) inWeight = weightField("In-Weight (lb)", "in_weight");
+      if (settings.exit_weight) exitWeight = weightField("Exit-Weight (lb)", "exit_weight");
+      form.append(hauledLine);
       const submit = element("button", "Submit load", form); submit.className = "button button-primary"; submit.type = "submit";
-      if (!loadId) status.textContent = "Choose an active destination and material.";
+      if (!loadId) status.textContent = settings.material ? "Choose an active destination and material." : "Choose an active destination.";
       form.addEventListener("submit", async event => {
         event.preventDefault();
         if (busy || !form.reportValidity()) return;
@@ -788,16 +1206,19 @@
         status.textContent = "Saving load.";
         try {
           await call("/staff/loads", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({
-            id: loadId, property_id: destination.value, material_id: material.value, load_date: date.value,
-            pickup: pickup.value, dropoff: dropoff.value
+            id: loadId, property_id: destination.value, material_id: material?.value || null, load_date: date.value,
+            pickup: pickup?.value || null, dropoff: dropoff?.value || null,
+            in_weight: inWeight ? Number(inWeight.value) : null, exit_weight: exitWeight ? Number(exitWeight.value) : null
           }) });
           if (current === epoch && revision === viewRevision) {
             try { sessionStorage.removeItem(pendingKey); }
             catch { status.textContent = "Load saved, but retry information could not be cleared. Check tab storage."; return; }
-            form.reset(); pendingControls.replaceChildren(); loadId = ""; status.textContent = "Load saved.";
+            form.reset(); showHauled(); pendingControls.replaceChildren(); loadId = ""; status.textContent = "Load saved.";
           }
         } catch (error) {
-          if (current === epoch && revision === viewRevision) status.textContent = error?.status === 409
+          if (current === epoch && revision === viewRevision) status.textContent = error?.status === 422
+            ? "The load form was changed by your manager. Go back and open New Load again."
+            : error?.status === 409
             ? "This retry ID was used for different details. Check the previous load before starting another."
             : "Could not confirm the load. Retry without changing it, or check with your foreman.";
         }
@@ -812,11 +1233,12 @@
       const rows = await all("/staff/today-loads", "loads");
       if (current !== epoch || revision !== viewRevision) return;
       status.textContent = rows.length ? `${rows.length} load${rows.length === 1 ? "" : "s"} submitted today.` : "No loads submitted today.";
+      if (rows.some(row => hauled(row) !== null)) unitSwitch(content, today);
       const groups = new Map();
       rows.forEach(row => { if (!groups.has(row.pid)) groups.set(row.pid, []); groups.get(row.pid).push(row); });
       for (const [pid, loads] of groups) {
         const group = element("section", null, content); element("h3", `PID ${pid}`, group);
-        loadGrid(group, loads);
+        const grid = loadGrid(group, loads);
         const print = element("button", "Print / Save as PDF", group); print.type = "button"; print.className = "button button-secondary";
         print.addEventListener("click", async () => {
           print.disabled = true;
@@ -830,7 +1252,7 @@
           }
           const target = get("groundStaffLivePrint"); target.replaceChildren();
           printHeader(target, pid);
-          loadGrid(target, loads);
+          loadGrid(target, grid.currentOrder().rows, { print: true, numbers: grid.currentOrder().numbers });
           document.body.classList.add("printing-ground-staff");
           try { window.print(); } catch { status.textContent = "Could not open the print dialog."; document.body.classList.remove("printing-ground-staff"); target.replaceChildren(); }
           finally { print.disabled = false; }
@@ -839,7 +1261,13 @@
     } catch { if (current === epoch && revision === viewRevision) status.textContent = "Could not load today's loads. Check sign-in and operating timezone."; }
   }
   async function report(byPid) {
-    resetView(byPid ? "PID Loads" : "Load History");
+    resetView(byPid ? "PID Loads" : "Load History", byPid ? loadHistory : null);
+    if (!byPid) {
+      const tools = element("div", null, content); tools.className = "ground-history-tools";
+      [["Materials", materials], ["PID Loads", () => report(true)], ["Driver Form", driverForm]].forEach(([label, handler]) => {
+        action(tools, label, handler);
+      });
+    }
     const current = epoch, revision = viewRevision, form = element("form", null, content);
     let date;
     date = field(form, byPid ? "Report date (optional)" : "Report date", "date", "date", !byPid);
@@ -848,6 +1276,7 @@
       date.value = new Date(now.getTime() - now.getTimezoneOffset() * 60000).toISOString().slice(0, 10);
     }
     const refresh = element("button", "Refresh", form); refresh.type = "submit"; refresh.className = "button button-secondary";
+    unitSwitch(content, () => render());
     const results = element("div", null, content);
     let requestRevision = 0;
     async function render() {
@@ -897,12 +1326,40 @@
               }
               const target = get("groundStaffLivePrint"); target.replaceChildren();
               printHeader(target);
-              loadGrid(target, selected);
+              loadGrid(target, selected, { print: true });
               document.body.classList.add("printing-ground-staff");
               try { window.print(); } catch { status.textContent = "Could not open the print dialog."; document.body.classList.remove("printing-ground-staff"); target.replaceChildren(); }
             } catch { if (current === epoch && revision === viewRevision) status.textContent = "Could not refresh loads for printing."; }
             finally { selectedPrint.disabled = chosen.size === 0; }
           });
+        }
+        if (byPid && rows.length) {
+          const totals = new Map();
+          for (const row of rows) {
+            const entry = totals.get(row.pid) || { loads: 0, weighed: 0, hauled: 0 };
+            entry.loads++;
+            if (hauled(row) !== null) { entry.weighed++; entry.hauled += hauled(row); }
+            totals.set(row.pid, entry);
+          }
+          const summary = element("section", null, results); summary.className = "ground-weight-summary";
+          element("h3", "Weight hauled by PID", summary);
+          const scroll = element("div", null, summary), table = element("table", null, scroll);
+          scroll.className = "ground-load-scroll"; table.className = "ground-load-grid";
+          const headRow = element("tr", null, element("thead", null, table));
+          ["PID", "Loads", "Weighed loads", `Amount Hauled (${unitName()})`].forEach(label => element("th", label, headRow));
+          const body = element("tbody", null, table);
+          for (const [pid, entry] of totals) {
+            const line = element("tr", null, body);
+            [["PID", pid], ["Loads", entry.loads], ["Weighed loads", entry.weighed],
+              [`Amount Hauled (${unitName()})`, entry.weighed ? weight(entry.hauled) : ""]].forEach(([label, value]) => {
+              const cell = element("td", String(value), line); cell.dataset.label = label;
+              if (label.startsWith("Amount Hauled")) cell.className = "ground-hauled";
+            });
+          }
+          const grand = [...totals.values()].reduce((sum, entry) => sum + entry.hauled, 0);
+          element("p", `All PIDs: ${rows.length} load${rows.length === 1 ? "" : "s"}, ${weightWithUnit(grand)} hauled.`, summary).className = "ground-hauled-total";
+          makeSortable(table, [{ label: "PID" }, { label: "Loads", type: "number" }, { label: "Weighed loads", type: "number" },
+            { label: `Amount Hauled (${unitName()})`, type: "number" }]);
         }
         const groups = new Map();
         for (const row of rows) {
@@ -916,11 +1373,11 @@
           element("h3", heading, group);
           if (byPid) {
             const totals = new Map();
-            groupRows.forEach(row => totals.set(row.material, (totals.get(row.material) || 0) + 1));
+            groupRows.forEach(row => totals.set(row.material || "No material", (totals.get(row.material || "No material") || 0) + 1));
             const summary = element("ul", null, group);
             for (const [material, count] of totals) element("li", `${material}: ${count}`, summary);
           }
-          loadGrid(group, groupRows);
+          const grid = loadGrid(group, groupRows);
           const print = element("button", "Print / Save as PDF", group); print.type = "button"; print.className = "button button-secondary";
           print.addEventListener("click", async () => {
             print.disabled = true;
@@ -933,7 +1390,7 @@
               }
               const target = get("groundStaffLivePrint"); target.replaceChildren();
               printHeader(target, first.pid);
-              loadGrid(target, groupRows);
+              loadGrid(target, grid.currentOrder().rows, { print: true, numbers: grid.currentOrder().numbers });
               document.body.classList.add("printing-ground-staff");
               try { window.print(); } catch { status.textContent = "Could not open the print dialog."; document.body.classList.remove("printing-ground-staff"); target.replaceChildren(); }
             } catch { if (current === epoch && revision === viewRevision) status.textContent = "Could not refresh loads for printing."; }
@@ -950,27 +1407,116 @@
     if (date) date.addEventListener("change", () => { requestRevision++; results.replaceChildren(); status.textContent = "Date changed. Select Refresh."; });
     await render();
   }
-  materialsButton.addEventListener("click", materials); newLoadButton.addEventListener("click", newLoad);
+  newLoadButton.addEventListener("click", newLoad);
   todayButton.addEventListener("click", today);
-  pidButton.addEventListener("click", pids); propertyButton.addEventListener("click", properties);
   crewButton.addEventListener("click", crew);
-  historyButton.addEventListener("click", () => report(false));
-  reportButton.addEventListener("click", () => report(true));
-  async function openInbox(kind) {
-    const current = epoch, homeStatus = get("groundStaffLiveHomeStatus");
-    messagesButton.disabled = quotesButton.disabled = true;
-    homeStatus.textContent = "Checking inbox access.";
+  equipmentButton.addEventListener("click", () => comingSoon("Equipment"));
+  historyButton.addEventListener("click", loadHistory);
+  propertyButton.addEventListener("click", propertyManagement);
+  workButton.addEventListener("click", () => comingSoon("Work Orders"));
+  customersButton.addEventListener("click", () => customers());
+  // Messages and Quotes boxes: unread counts refresh on sign-in, every minute and when returning to this screen.
+  let inboxTimer = null;
+  async function startInbox() {
+    const current = epoch;
+    if (!window.groundBreakersLiveInbox) return;
     try {
       await window.groundBreakersLiveInbox.start();
       if (current !== epoch) return;
-      homeStatus.textContent = "";
-      window.groundBreakersLiveInbox.open(kind, true);
-    } catch { if (current === epoch) homeStatus.textContent = "Could not verify inbox access."; }
-    finally { messagesButton.disabled = quotesButton.disabled = false; }
+      inboxBoxes.hidden = false;
+      clearInterval(inboxTimer);
+      inboxTimer = setInterval(() => { if (!home.classList.contains("hidden")) window.groundBreakersLiveInbox.refreshCounts().catch(() => {}); }, 60000);
+    } catch { if (current === epoch) inboxBoxes.hidden = true; }
   }
-  messagesButton.addEventListener("click", () => openInbox("message"));
-  quotesButton.addEventListener("click", () => openInbox("quote"));
-  get("groundStaffLiveBack").addEventListener("click", () => { viewRevision++; content.replaceChildren(); showScreen(home.id); });
+  inboxBoxes.querySelectorAll("[data-ground-inbox]").forEach(box => box.addEventListener("click", () => {
+    try { window.groundBreakersLiveInbox.open(box.dataset.groundInbox, true); }
+    catch { get("groundStaffLiveHomeStatus").textContent = "Messages and quotes are unavailable right now."; }
+  }));
+  new MutationObserver(() => {
+    if (!home.classList.contains("hidden") && !inboxBoxes.hidden) window.groundBreakersLiveInbox?.refreshCounts().catch(() => {});
+  }).observe(home, { attributes: true, attributeFilter: ["class"] });
+
+  // ---------- Customers ----------
+  async function customers() {
+    resetView("Customers"); const current = epoch, revision = viewRevision;
+    const toolbar = element("div", null, content); toolbar.className = "ground-crew-toolbar";
+    action(toolbar, "Add Customer", () => customerEditor(null)).className = "button button-primary";
+    const searchLabel = element("label", "Search ", toolbar); searchLabel.className = "ground-crew-filter";
+    const search = element("input", null, searchLabel); search.type = "search"; search.placeholder = "Name, phone, PID…";
+    status.textContent = "Loading customers.";
+    try {
+      const items = await all("/staff/customers", "customers");
+      if (current !== epoch || revision !== viewRevision) return;
+      status.textContent = items.length ? `${items.length} customer${items.length === 1 ? "" : "s"}.` : "No customers yet. Add one, or use Make customer on a message or quote.";
+      if (!items.length) return;
+      const scroll = element("div", null, content); scroll.className = "ground-load-scroll";
+      const table = element("table", null, scroll); table.className = "ground-load-grid ground-customer-grid";
+      const labels = ["Name", "Phone", "Email", "Address", "PID", "From", "Added", ""];
+      const head = element("tr", null, element("thead", null, table));
+      labels.forEach(label => element("th", label, head));
+      const body = element("tbody", null, table);
+      items.forEach(item => {
+        const row = element("tr", null, body);
+        row.dataset.search = [item.name, item.phone, item.email, item.address, item.pid, item.notes].join(" ").toLowerCase();
+        [["Name", item.name], ["Phone", item.phone], ["Email", item.email], ["Address", item.address], ["PID", item.pid],
+          ["From", item.source_kind === "quote" ? "Quote" : item.source_kind === "message" ? "Message" : "Added"],
+          ["Added", (item.created_at || "").slice(0, 10)]].forEach(([label, value]) => {
+          const cell = element("td", value || "", row); cell.dataset.label = label;
+        });
+        const actions = element("td", null, row); actions.className = "ground-crew-actions";
+        action(actions, "View / Edit", () => customerEditor(item));
+      });
+      makeSortable(table, labels.map(label => label ? { label, type: label === "Added" ? "date" : "text" } : null));
+      search.addEventListener("input", () => {
+        const term = search.value.trim().toLowerCase();
+        [...body.rows].forEach(row => { row.hidden = !!term && !row.dataset.search.includes(term); });
+      });
+    } catch { if (current === epoch && revision === viewRevision) status.textContent = "Could not load customers."; }
+  }
+  // source = { entry, kind } when making a customer from a message or quote.
+  function customerEditor(existing, source = null) {
+    const back = source ? () => window.groundBreakersLiveInbox.open(source.kind, true) : customers;
+    resetView(existing ? "View / Edit Customer" : "Add Customer", back);
+    const current = epoch, revision = viewRevision, form = element("form", null, content);
+    if (source) element("p", `From the ${source.kind} sent by ${source.entry.name}. Check the details, add a PID if you have one, and save.`, form).className = "helper";
+    const prefill = existing || (source ? { name: source.entry.name, phone: source.entry.phone, email: source.entry.email,
+      address: source.entry.address, notes: source.entry.body } : {});
+    const name = labeled(form, "Name", "name", prefill.name, true); name.maxLength = 200;
+    const phone = labeled(form, "Phone", "phone", prefill.phone, false, "tel"); phone.maxLength = 100;
+    const mail = labeled(form, "Email", "email", prefill.email, false, "email"); mail.maxLength = 254;
+    const address = labeled(form, "Address", "address", prefill.address); address.maxLength = 500;
+    const pidInput = labeled(form, "PID (optional)", "pid", prefill.pid); pidInput.maxLength = 10;
+    const pidList = element("datalist", null, form); pidList.id = `groundCustomerPids${viewRevision}`;
+    pidInput.setAttribute("list", pidList.id);
+    all("/staff/pids", "pids").then(items => {
+      if (current !== epoch || revision !== viewRevision) return;
+      items.forEach(item => pidList.append(new Option(item.company ? `${item.pid} - ${item.company}` : item.pid, item.pid)));
+    }).catch(() => {});
+    const notesLabel = element("label", "Notes", form), notes = element("textarea", null, notesLabel);
+    notes.name = "notes"; notes.rows = 5; notes.maxLength = 10000; notes.value = prefill.notes || "";
+    const save = element("button", source ? "Save as customer" : "Save Customer", form); save.type = "submit"; save.className = "button button-primary";
+    action(form, "Cancel", back);
+    form.addEventListener("submit", async event => {
+      event.preventDefault(); if (busy || !form.reportValidity()) return;
+      if (pidInput.value.trim() && !pidLengthOkay(pidInput.value.trim())) { status.textContent = "PID can be up to 10 characters."; return; }
+      busy = true; save.disabled = true; status.textContent = "Saving customer.";
+      try {
+        await write("/staff/customers", { id: existing?.id || null, source_request_id: source ? source.entry.id : null,
+          name: name.value, phone: phone.value, email: mail.value, address: address.value, pid: pidInput.value.trim(), notes: notes.value });
+        if (current !== epoch || revision !== viewRevision) return;
+        if (source) { window.groundBreakersLiveInbox.open(source.kind, true); return; }
+        await customers(); status.textContent = "Customer saved.";
+      } catch (error) {
+        if (current === epoch && revision === viewRevision) status.textContent = error?.status === 409
+          ? "This message or quote is already a customer." : "Could not save the customer. Check the details and try again.";
+      } finally { busy = false; save.disabled = false; }
+    });
+  }
+  window.groundBreakersMakeSortable = makeSortable;
+  get("groundStaffLiveBack").addEventListener("click", () => {
+    if (typeof backTo === "function") { backTo(); return; }
+    viewRevision++; content.replaceChildren(); showScreen(home.id);
+  });
   window.addEventListener("afterprint", () => { document.body.classList.remove("printing-ground-staff"); get("groundStaffLivePrint").replaceChildren(); });
   window.groundBreakersLiveStaff = {
     async start() {
@@ -981,9 +1527,14 @@
       role = identity.role;
       pendingKey = `ground-breakers-pending-load:${identity.id}`;
       const loadWorker = ["truck_driver", "operator", "laborer"].includes(role);
-      materialsButton.hidden = pidButton.hidden = propertyButton.hidden = crewButton.hidden = historyButton.hidden = reportButton.hidden = loadWorker;
-      messagesButton.hidden = quotesButton.hidden = loadWorker || !window.groundBreakersLiveInbox;
+      managerButtons.forEach(button => { button.hidden = loadWorker; });
       newLoadButton.hidden = todayButton.hidden = !loadWorker;
+      if (!loadWorker) await startInbox();
+    },
+    canMakeCustomer() { return ["owner", "foreman", "admin"].includes(role); },
+    customerFromRequest(entry, kind) {
+      if (!["owner", "foreman", "admin"].includes(role)) return;
+      customerEditor(null, { entry, kind });
     },
     open() {
       if (!role) throw new Error("Staff access unavailable.");
@@ -991,8 +1542,8 @@
     },
     stop() {
       epoch++; viewRevision++; role = ""; loadId = ""; pendingKey = "";
-      materialsButton.hidden = pidButton.hidden = propertyButton.hidden = crewButton.hidden = historyButton.hidden = reportButton.hidden = newLoadButton.hidden = todayButton.hidden = true;
-      messagesButton.hidden = quotesButton.hidden = true; get("groundStaffLiveHomeStatus").textContent = "";
+      managerButtons.forEach(button => { button.hidden = true; }); newLoadButton.hidden = todayButton.hidden = true;
+      inboxBoxes.hidden = true; clearInterval(inboxTimer); inboxTimer = null; get("groundStaffLiveHomeStatus").textContent = "";
       window.groundBreakersLiveInbox?.stop();
       content.replaceChildren(); status.textContent = "";
       document.body.classList.remove("printing-ground-staff"); get("groundStaffLivePrint").replaceChildren();

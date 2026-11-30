@@ -11,11 +11,13 @@
   <header class="topbar">
     <button id="bbbContactButton" class="button button-quiet bbb-contact-button hidden" type="button">Contact Us</button>
     <h1 class="brand-title"><img src="bbb-logistics-header.png" alt="BBB Logistics"></h1>
+    <p class="ground-brand" aria-hidden="true"><img src="ground-breakers-logo.png" alt="" width="56" height="56"><span>Ground Breakers <small>Construction LLC</small></span></p>
     <div class="topbar-actions">
       <button id="bbbOwnerSignOut" class="button button-secondary hidden" type="button">BBB Sign Out</button>
       <button id="bbbManageCustomers" class="button button-secondary hidden" type="button">Customers</button>
       <button id="bbbWorkflow" class="button button-secondary hidden" type="button" disabled title="Workflow is not available yet" aria-label="Workflow, not available yet">Workflow</button>
       <button id="fiveStarSignIn" class="button five-star-sign-in hidden" type="button">Sign In</button>
+      <button id="groundBackToBbb" class="button ground-back-bbb hidden" type="button">Back to BBB</button>
       <button id="groundBreakersSignIn" class="button ground-sign-in hidden" type="button" aria-label="Ground Breakers Sign In">Sign In</button>
     </div>
   </header>
@@ -438,10 +440,11 @@
 
     <section id="groundBreakersScreen" class="screen hidden">
       <div class="ground-portal-intro">
-        <img src="ground-breakers-logo.png" alt="" width="150" height="150">
-        <div>
-          <h2 class="ground-portal-heading">Ground Breakers Construction LLC</h2>
+        <img src="ground-breakers-logo.png" alt="Ground Breakers Construction LLC logo" width="220" height="220">
+        <div class="ground-portal-title">
+          <h2 class="ground-portal-heading">Ground Breakers <span>Construction LLC</span></h2>
           <p class="ground-portal-slogan">Let's get your project moving!</p>
+          <a class="ground-portal-hero-call" href="tel:+14172623441">Call 417-262-3441</a>
         </div>
       </div>
       <div class="ground-portal-actions">
@@ -507,7 +510,6 @@
         </details>
       </div>
       <p class="ground-portal-social"><a href="https://www.facebook.com/profile.php?id=100076296803147" target="_blank" rel="noopener noreferrer">Visit Ground Breakers on Facebook <span>(opens in a new tab)</span></a></p>
-      <button id="backFromGroundBreakers" class="button button-secondary company-back-button" type="button">Back to Companies</button>
     </section>
 
     <section id="groundBreakersContactScreen" class="screen ground-screen hidden">
@@ -524,10 +526,10 @@
           <p id="groundContactWordCount" class="helper">0 / 250 words</p>
           <div id="groundQuotePhotos" class="hidden">
             <label for="groundPhotoPicker">Photos (optional)</label>
-            <p class="helper">Choose up to 5 JPEG, PNG or WebP images, up to 2 MB each.</p>
-            <input id="groundPhotoPicker" type="file" accept="image/jpeg,image/png,image/webp" multiple>
+            <p class="helper">Choose up to 5 photos. Large photos are shrunk automatically before sending.</p>
+            <input id="groundPhotoPicker" type="file" accept="image/*" multiple>
             <label for="groundPhotoCamera">Or take a photo</label>
-            <input id="groundPhotoCamera" type="file" accept="image/jpeg,image/png,image/webp" capture="environment">
+            <input id="groundPhotoCamera" type="file" accept="image/*" capture="environment">
             <p id="groundPhotoStatus" class="helper" role="status" aria-live="polite">0 of 5 photos selected.</p>
             <div id="groundPhotoPreview" class="ground-photo-list"></div>
           </div>

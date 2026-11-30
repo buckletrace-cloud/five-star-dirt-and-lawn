@@ -133,7 +133,124 @@ test("staff routes verify identity, roles, input and grapheme limits before pers
     { profile_id: record, username: " Sample.User ", pin: "1234" }), deps);
   assert.equal(login.status, 200);
   assert.deepEqual(await login.json(), { id: record, username: "sample.user" });
-  assert.deepEqual(loginCalls[0], [user, { profile_id: record, username: "sample.user", pin: "1234" }]);
+  assert.deepEqual(loginCalls[0], [user, { profile_id: record, username: "sample.user", pin: "1234" }, "owner"]);
+  // Admins reach crew-login (the adapter only lets them create a new sign-in); load workers never do.
+  identity.role = "admin";
+  assert.equal((await handleGroundStaffRoute(request("/staff/crew-login",
+    { profile_id: record, username: "new.user", pin: "4321" }), deps)).status, 200);
+  assert.deepEqual(loginCalls[1], [user, { profile_id: record, username: "new.user", pin: "4321" }, "admin"]);
+  deps.staff.provisionCrewLogin = async () => ({ error: "inactive" });
+  assert.equal((await handleGroundStaffRoute(request("/staff/crew-login",
+    { profile_id: record, username: "new.user", pin: "4321" }), deps)).status, 409);
+  identity.role = "laborer";
+  assert.equal((await handleGroundStaffRoute(request("/staff/crew-login",
+    { profile_id: record, username: "new.user", pin: "4321" }), deps)).status, 403);
+
+  // Crew status: managers only, strict body, mapped errors.
+  const statusCalls = [];
+  deps.staff.setCrewStatus = async (...args) => { statusCalls.push(args); return { status: args[2].toLowerCase() }; };
+  assert.equal((await handleGroundStaffRoute(request("/staff/crew-status", { id: record, status: "Inactive" }), deps)).status, 403);
+  for (const managerRole of ["owner", "foreman", "admin"]) {
+    identity.role = managerRole;
+    const changed = await handleGroundStaffRoute(request("/staff/crew-status", { id: record, status: "Inactive" }), deps);
+    assert.equal(changed.status, 200);
+    assert.deepEqual(await changed.json(), { status: "Inactive" });
+  }
+  assert.deepEqual(statusCalls[0], [user, record, "Inactive"]);
+  for (const bad of [{ id: record, status: "Paused" }, { id: "x", status: "Active" }, { id: record, status: "Active", extra: 1 }]) {
+    assert.equal((await handleGroundStaffRoute(request("/staff/crew-status", bad), deps)).status, 400);
+  }
+  deps.staff.setCrewStatus = async () => ({ error: "denied" });
+  assert.equal((await handleGroundStaffRoute(request("/staff/crew-status", { id: record, status: "Active" }), deps)).status, 403);
+  deps.staff.setCrewStatus = async () => ({ error: "archived" });
+  assert.equal((await handleGroundStaffRoute(request("/staff/crew-status", { id: record, status: "Active" }), deps)).status, 409);
+});
+
+test("load submissions accept optional fields and bounded weights; driver form settings are manager-only", async () => {
+  let identity = { verified: true, company: "ground-breakers", id: user, role: "truck_driver" };
+  const submitted = [], saved = [];
+  const deps = { enabled: true, verifyIdentity: async () => identity, staff: {
+    submitLoad: async (...args) => { submitted.push(args[1]); return { id: record }; },
+    loadForm: async () => ({ material: true, pickup: false, dropoff: false, in_weight: true, exit_weight: true }),
+    saveLoadForm: async (...args) => { saved.push(args); return { ok: true }; }
+  } };
+  const base = { id: record, property_id: user, load_date: "2026-11-30" };
+  assert.equal((await handleGroundStaffRoute(request("/staff/loads", { ...base, material_id: other, in_weight: 15000, exit_weight: 999999 }), deps)).status, 200);
+  assert.deepEqual(submitted[0], { ...base, material_id: other, pickup: null, dropoff: null, in_weight: 15000, exit_weight: 999999 });
+  for (const bad of [{ in_weight: 1000000 }, { in_weight: -1 }, { exit_weight: 12.5 }, { exit_weight: "100" }, { pickup: "07:00" }, { material_id: "x" }]) {
+    assert.equal((await handleGroundStaffRoute(request("/staff/loads", { ...base, ...bad }), deps)).status, 400);
+  }
+  deps.staff.submitLoad = async () => ({ error: "incomplete" });
+  assert.equal((await handleGroundStaffRoute(request("/staff/loads", base), deps)).status, 422);
+  const read = await handleGroundStaffRoute(request("/staff/load-form"), deps);
+  assert.equal(read.status, 200);
+  assert.deepEqual((await read.json()).settings, { material: true, pickup: false, dropoff: false, in_weight: true, exit_weight: true });
+  const all = { material: true, pickup: true, dropoff: true, in_weight: true, exit_weight: false };
+  assert.equal((await handleGroundStaffRoute(request("/staff/load-form", all), deps)).status, 403);
+  identity.role = "admin";
+  assert.equal((await handleGroundStaffRoute(request("/staff/load-form", { ...all, extra: true }), deps)).status, 400);
+  assert.equal((await handleGroundStaffRoute(request("/staff/load-form", { ...all, pickup: "yes" }), deps)).status, 400);
+  assert.equal((await handleGroundStaffRoute(request("/staff/load-form", all), deps)).status, 200);
+  assert.deepEqual(saved[0], [user, all]);
+});
+
+test("customer routes are manager-only, validate details and map conversion conflicts", async () => {
+  let identity = { verified: true, company: "ground-breakers", id: user, role: "truck_driver" };
+  const saved = [];
+  const deps = { enabled: true, verifyIdentity: async () => identity, staff: {
+    customers: async () => [{ id: record, name: "Pat Example" }],
+    saveCustomer: async (...args) => { saved.push(args); return { id: record }; }
+  } };
+  const customer = { id: null, source_request_id: other, name: " Pat Example ", phone: "417-555-0100", email: "pat@example.invalid",
+    address: "1 Example Rd", pid: "GB-101", notes: "Building pad" };
+  assert.equal((await handleGroundStaffRoute(request("/staff/customers"), deps)).status, 403);
+  assert.equal((await handleGroundStaffRoute(request("/staff/customers", customer), deps)).status, 403);
+  for (const managerRole of ["owner", "foreman", "admin"]) {
+    identity.role = managerRole;
+    assert.equal((await handleGroundStaffRoute(request("/staff/customers"), deps)).status, 200);
+  }
+  assert.equal((await handleGroundStaffRoute(request("/staff/customers", customer), deps)).status, 200);
+  assert.deepEqual(saved[0], [user, { ...customer, name: "Pat Example" }]);
+  for (const bad of [{ ...customer, name: " " }, { ...customer, pid: "ABCDEFGHIJK" }, { ...customer, email: "not-an-email" },
+    { ...customer, id: record }, { ...customer, extra: true }]) {
+    assert.equal((await handleGroundStaffRoute(request("/staff/customers", bad), deps)).status, 400);
+  }
+  assert.equal((await handleGroundStaffRoute(request("/staff/customers", { name: "Lee" }), deps)).status, 200);
+  assert.deepEqual(saved[1][1], { id: null, source_request_id: null, name: "Lee", phone: "", email: "", address: "", pid: "", notes: "" });
+  deps.staff.saveCustomer = async () => ({ error: "conflict" });
+  assert.equal((await handleGroundStaffRoute(request("/staff/customers", customer), deps)).status, 409);
+});
+
+test("crew sign-in provisioning: admins create only, never change, never Foreman; inactive crew refused", async () => {
+  const profile = { id: record, first_name: "Sample", last_name: "Person", truck: "T", dot: "", phone: "", company: "",
+    position: "Laborer", driver_user_id: null, status: "Active" };
+  let mapped = null, created = 0;
+  const adapter = groundStaffDependencies({ enabled: true, projectUrl: "https://example.supabase.co",
+    anonKey: "fictional", serviceKey: "fictional", pinPepper: "fictional-pin-pepper-that-is-more-than-32-characters",
+    createClient: () => ({
+      from: table => ({
+        select: () => ({ eq: () => ({ maybeSingle: async () => ({ data: table === "ground_breakers_crew" ? { ...profile } : mapped }) }) }),
+        insert: async () => ({}), delete: () => ({ eq: async () => ({}) })
+      }),
+      auth: { admin: { createUser: async () => { created++; return { data: { user: { id: other, email: `gb-${other}@ground-breakers.invalid` } } }; } } },
+      rpc: async () => ({ data: record })
+    }) });
+  const provision = (role, value = {}) => adapter.staff.provisionCrewLogin(user, { profile_id: record, username: "sample", pin: "1234", ...value }, role);
+  assert.deepEqual(await provision(undefined), { error: "denied" });
+  assert.deepEqual(await provision("foreman"), { error: "denied" });
+  assert.equal(created, 0);
+  assert.deepEqual(await provision("admin"), { id: other, username: "sample" });
+  assert.equal(created, 1);
+  profile.position = "Foreman";
+  assert.deepEqual(await provision("admin"), { error: "denied" });
+  profile.position = "Laborer";
+  mapped = { user_id: other, username: "sample" };
+  assert.deepEqual(await provision("admin", { username: "changed" }), { error: "denied" });
+  mapped = null;
+  profile.status = "Inactive";
+  assert.deepEqual(await provision("owner"), { error: "inactive" });
+  assert.deepEqual(await provision("admin"), { error: "inactive" });
+  assert.equal(created, 1);
 });
 
 test("staff adapter uses verified user and scoped membership instead of request claims", async () => {

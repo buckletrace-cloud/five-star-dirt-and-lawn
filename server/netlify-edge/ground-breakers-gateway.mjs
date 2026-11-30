@@ -4,7 +4,7 @@ const reply = (status, error) => new Response(JSON.stringify({ error }), {
   status, headers: { "Content-Type": "application/json", "Cache-Control": "no-store" }
 });
 
-async function readBody(request) {
+async function readBody(request, limit) {
   if (!request.body) return undefined;
   const reader = request.body.getReader(), chunks = [];
   let length = 0;
@@ -13,7 +13,7 @@ async function readBody(request) {
       const { done, value } = await reader.read();
       if (done) break;
       length += value.byteLength;
-      if (length > 65536) { await reader.cancel(); throw new RangeError("Request is too large."); }
+      if (length > limit) { await reader.cancel(); throw new RangeError("Request is too large."); }
       chunks.push(value);
     }
     const body = new Uint8Array(length);
@@ -35,7 +35,8 @@ export default async function groundBreakersGateway(request, context) {
   const prefix = "/api/ground-breakers";
   if (!source.pathname.startsWith(`${prefix}/`)) return reply(404, "Not found.");
   let body;
-  try { body = ["GET", "HEAD"].includes(request.method) ? undefined : await readBody(request); }
+  const limit = source.pathname === `${prefix}/contact` ? 4718592 : 65536;
+  try { body = ["GET", "HEAD"].includes(request.method) ? undefined : await readBody(request, limit); }
   catch (error) {
     if (error instanceof RangeError) return reply(413, "Request is too large.");
     console.error("Ground Breakers gateway request could not be read.");

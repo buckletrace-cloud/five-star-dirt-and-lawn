@@ -29,6 +29,17 @@ export function createGroundNetlifyGateway(env = process.env, clientFactory = cr
       verifiedIp = ip;
       return true;
     },
+    // Public Contact Us / Get Quote: 5 per visitor per 10 minutes, then a shared cap for everyone.
+    async reserveContactAttempt() {
+      if (!verifiedIp) throw new Error("Gateway identity unavailable.");
+      const digest = createHmac("sha256", secret).update(`ground-breakers-contact-ip:${verifiedIp}`).digest("hex");
+      const visitor = await client.rpc("ground_breakers_contact_reserve_visitor", { p_visitor: digest });
+      if (visitor.error || typeof visitor.data !== "boolean") throw new Error("Visitor contact protection unavailable.");
+      if (!visitor.data) return false;
+      const shared = await client.rpc("ground_breakers_contact_reserve_attempt");
+      if (shared.error || typeof shared.data !== "boolean") throw new Error("Contact budget unavailable.");
+      return shared.data;
+    },
     async reserveSignInAttempt() {
       if (!verifiedIp) throw new Error("Gateway identity unavailable.");
       const digest = createHmac("sha256", secret).update(`ground-breakers-ip:${verifiedIp}`).digest("hex");

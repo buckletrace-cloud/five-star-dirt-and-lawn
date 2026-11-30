@@ -58,12 +58,32 @@ function validDate(value) {
 function validLocalTime(value) {
   return typeof value === "string" && /^\d{4}-\d{2}-\d{2}T(?:[01]\d|2[0-3]):[0-5]\d$/.test(value) && validDate(value.slice(0, 10));
 }
+const loadFormFields = ["material", "pickup", "dropoff", "in_weight", "exit_weight"];
+const validWeight = value => value === null || (Number.isInteger(value) && value >= 0 && value <= 999999);
+// Optional fields may be null; the database requires whichever ones managers have checked in Driver Form.
 function parseLoad(value) {
-  if (!noExtra(value, ["id", "property_id", "material_id", "load_date", "pickup", "dropoff"]) ||
+  if (!noExtra(value, ["id", "property_id", "material_id", "load_date", "pickup", "dropoff", "in_weight", "exit_weight"]) ||
       !idPattern.test(value.id || "") || !idPattern.test(value.property_id || "") ||
-      !idPattern.test(value.material_id || "") || !validDate(value.load_date) ||
-      !validLocalTime(value.pickup) || !validLocalTime(value.dropoff)) throw new Error("Invalid load.");
-  return value;
+      (value.material_id != null && !idPattern.test(value.material_id)) || !validDate(value.load_date) ||
+      (value.pickup != null && !validLocalTime(value.pickup)) || (value.dropoff != null && !validLocalTime(value.dropoff)) ||
+      !validWeight(value.in_weight ?? null) || !validWeight(value.exit_weight ?? null)) throw new Error("Invalid load.");
+  return { id: value.id, property_id: value.property_id, material_id: value.material_id ?? null, load_date: value.load_date,
+    pickup: value.pickup ?? null, dropoff: value.dropoff ?? null, in_weight: value.in_weight ?? null, exit_weight: value.exit_weight ?? null };
+}
+function parseCustomer(value) {
+  if (!noExtra(value, ["id", "source_request_id", "name", "phone", "email", "address", "pid", "notes"])) throw new Error("Invalid customer.");
+  const id = parseId(value.id ?? null), source = parseId(value.source_request_id ?? null);
+  if (id && source) throw new Error("Invalid customer.");
+  const pidText = text(value.pid ?? "", 4096);
+  if (pidText && (!segmenter || [...segmenter.segment(pidText)].length > 10)) throw new Error("Invalid PID.");
+  const notes = text(value.notes ?? "", 10000);
+  return { id, source_request_id: source, name: text(value.name, 200, true), phone: text(value.phone ?? "", 100),
+    email: email(value.email ?? ""), address: text(value.address ?? "", 500), pid: pidText, notes };
+}
+function parseLoadForm(value) {
+  if (!value || Array.isArray(value) || Object.keys(value).sort().join(",") !== [...loadFormFields].sort().join(",") ||
+      loadFormFields.some(key => typeof value[key] !== "boolean")) throw new Error("Invalid load form settings.");
+  return Object.fromEntries(loadFormFields.map(key => [key, value[key]]));
 }
 function parseMaterial(value) {
   if (!noExtra(value, ["name"]) || typeof value.name !== "string" || !validUnicode(value.name)) {
@@ -140,6 +160,27 @@ export async function handleGroundStaffRoute(request, deps = {}) {
       return reply(503, { error: "Could not load archived records." });
     }
   }
+  if (path === "/staff/load-form") {
+    try {
+      if (request.method === "GET") {
+        const settings = await deps.staff.loadForm(match[1]);
+        if (!settings || loadFormFields.some(key => typeof settings[key] !== "boolean")) throw new Error("Invalid settings.");
+        return reply(200, { settings: Object.fromEntries(loadFormFields.map(key => [key, settings[key]])) });
+      }
+      if (request.method !== "POST") return reply(404, { error: "Not found." });
+      if (!manager(identity.role)) return reply(403, { error: "Access denied." });
+      let settings;
+      try { settings = parseLoadForm(await readJson(request)); }
+      catch { return reply(400, { error: "Invalid driver form settings." }); }
+      const result = await deps.staff.saveLoadForm(identity.id, settings);
+      if (result?.error === "denied") return reply(403, { error: "Access denied." });
+      if (result?.ok !== true) throw new Error("Invalid settings result.");
+      return reply(200, { settings });
+    } catch {
+      console.error("Ground Breakers driver form settings unavailable.");
+      return reply(503, { error: "Driver form settings are temporarily unavailable." });
+    }
+  }
   if (!loadMatch && !["/staff/me", "/staff/destinations", "/staff/materials", "/staff/assignment", "/staff/loads", "/staff/today-loads"].includes(path) &&
       !manager(identity.role)) return reply(403, { error: "Access denied." });
   try {
@@ -163,7 +204,7 @@ export async function handleGroundStaffRoute(request, deps = {}) {
       return reply(200, { loads: result });
     }
     const lists = { "/staff/destinations": "destinations", "/staff/materials": "materials", "/staff/available-drivers": "availableDrivers",
-      "/staff/pids": "pids", "/staff/properties": "properties", "/staff/crew": "crew" };
+      "/staff/pids": "pids", "/staff/properties": "properties", "/staff/crew": "crew", "/staff/customers": "customers" };
     if (request.method === "GET" && Object.hasOwn(lists, path)) {
       const params = new URL(request.url).searchParams;
       if ([...params.keys()].some(key => key !== "offset") || params.getAll("offset").length > 1 ||
@@ -216,10 +257,38 @@ export async function handleGroundStaffRoute(request, deps = {}) {
       if (!["archived", "restored"].includes(result?.status)) throw new Error("Invalid archive result.");
       return reply(200, { status: result.status });
     }
+    if (request.method === "POST" && path === "/staff/crew-status") {
+      if (!manager(identity.role)) return reply(403, { error: "Access denied." });
+      let payload;
+      try {
+        payload = await readJson(request);
+        if (!payload || Array.isArray(payload) || Object.keys(payload).sort().join(",") !== "id,status" ||
+            !idPattern.test(payload.id || "") || !["Active", "Inactive"].includes(payload.status)) throw new Error("Invalid status request.");
+      } catch { return reply(400, { error: "Invalid crew status request." }); }
+      const result = await deps.staff.setCrewStatus(identity.id, payload.id, payload.status);
+      if (result?.error === "denied") return reply(403, { error: "Access denied." });
+      if (result?.error === "missing") return reply(404, { error: "Crew profile not found." });
+      if (result?.error === "archived") return reply(409, { error: "Restore the crew profile before changing its status." });
+      if (!["active", "inactive"].includes(result?.status)) throw new Error("Invalid crew status result.");
+      return reply(200, { status: result.status === "active" ? "Active" : "Inactive" });
+    }
+    if (request.method === "POST" && path === "/staff/customers") {
+      let data;
+      try { data = parseCustomer(await readJson(request)); }
+      catch { return reply(400, { error: "Check the customer details. A name is required and PID is up to 10 characters." }); }
+      const saved = await deps.staff.saveCustomer(identity.id, data);
+      if (saved?.error === "denied") return reply(403, { error: "Access denied." });
+      if (saved?.error === "conflict") return reply(409, { error: "This message or quote is already a customer." });
+      if (saved?.error === "missing") return reply(404, { error: "Customer, message or quote not found." });
+      if (saved?.error === "invalid") return reply(400, { error: "Check the customer details." });
+      if (!saved || !idPattern.test(saved.id || "")) throw new Error("Invalid customer result.");
+      return reply(200, { id: saved.id });
+    }
     if (request.method !== "POST" || !["/staff/pids", "/staff/properties", "/staff/pid-property", "/staff/loads", "/staff/materials", "/staff/crew", "/staff/crew-login"].includes(path)) {
       return reply(404, { error: "Not found." });
     }
-    if (path === "/staff/crew-login" && identity.role !== "owner") return reply(403, { error: "Access denied." });
+    // The owner can create or change any crew sign-in; an admin can only create a new one (never change it afterwards).
+    if (path === "/staff/crew-login" && !["owner", "admin"].includes(identity.role)) return reply(403, { error: "Access denied." });
     if (path === "/staff/loads" && !isLoadRole(identity.role)) return reply(403, { error: "Access denied." });
     if (path === "/staff/materials" && !["owner", "foreman"].includes(identity.role)) return reply(403, { error: "Access denied." });
     let payload, data;
@@ -245,7 +314,7 @@ export async function handleGroundStaffRoute(request, deps = {}) {
         if (data.property.id !== null || data.pid.pid !== data.property.pid) throw new Error("Invalid association.");
       }
     } catch { return reply(400, { error: "Invalid staff request details." }); }
-    const saved = path === "/staff/crew-login" ? await deps.staff.provisionCrewLogin(identity.id, data)
+    const saved = path === "/staff/crew-login" ? await deps.staff.provisionCrewLogin(identity.id, data, identity.role)
       : path === "/staff/loads" ? await deps.staff.submitLoad(match[1], data)
       : path === "/staff/materials" ? await deps.staff.saveMaterial(identity.id, data)
       : await deps.staff.save(identity.id, path, data);
@@ -254,6 +323,8 @@ export async function handleGroundStaffRoute(request, deps = {}) {
     if (saved?.error === "missing") return reply(404, { error: "Requested record is unavailable." });
     if (saved?.error === "invalid") return reply(400, { error: "Invalid staff request details." });
     if (saved?.error === "suspend") return reply(409, { error: "Suspend the existing driver's access before unlinking." });
+    if (saved?.error === "inactive") return reply(409, { error: "Set the crew member Active before changing their sign-in." });
+    if (saved?.error === "incomplete") return reply(422, { error: "The driver form changed. Reload the form and fill in every field." });
     if (!saved || typeof saved.id !== "string" || !idPattern.test(saved.id)) throw new Error("Invalid persistence result.");
     return reply(200, path === "/staff/crew-login" ? { id: saved.id, username: saved.username } : { id: saved.id });
   } catch {
@@ -317,9 +388,50 @@ export function groundStaffDependencies({ enabled, projectUrl, anonKey, serviceK
         }
         return { status: result.data };
       },
+      customers: (token, offset) => list(token, "ground_breakers_customers",
+        "id,name,phone,email,address,pid,notes,source_request_id,source_kind,created_at", offset),
+      async saveCustomer(actor, value) {
+        const result = await serviceClient().rpc("ground_breakers_save_customer", {
+          p_actor: actor, p_id: value.id, p_source_request: value.source_request_id, p_name: value.name, p_phone: value.phone,
+          p_email: value.email, p_address: value.address, p_pid: value.pid, p_notes: value.notes
+        });
+        if (result.error) {
+          const error = { "42501": "denied", "23505": "conflict", "P0002": "missing", "22023": "invalid", "23514": "invalid" }[result.error.code];
+          if (error) return { error };
+          throw new Error("Customer persistence unavailable.");
+        }
+        return { id: result.data };
+      },
+      async loadForm(token) {
+        const result = await userClient(token).from("ground_breakers_load_form_settings")
+          .select("material,pickup,dropoff,in_weight,exit_weight").maybeSingle();
+        if (result.error || !result.data) throw new Error("Driver form settings unavailable.");
+        return result.data;
+      },
+      async saveLoadForm(actor, settings) {
+        const result = await serviceClient().rpc("ground_breakers_save_load_form_settings", {
+          p_actor: actor, p_material: settings.material, p_pickup: settings.pickup, p_dropoff: settings.dropoff,
+          p_in_weight: settings.in_weight, p_exit_weight: settings.exit_weight
+        });
+        if (result.error) {
+          if (result.error.code === "42501") return { error: "denied" };
+          throw new Error("Driver form settings update unavailable.");
+        }
+        return { ok: true };
+      },
+      async setCrewStatus(actor, id, status) {
+        const result = await serviceClient().rpc("ground_breakers_set_crew_status", { p_actor: actor, p_id: id, p_status: status });
+        if (result.error) {
+          if (result.error.code === "42501") return { error: "denied" };
+          if (result.error.code === "P0002") return { error: "missing" };
+          if (result.error.code === "55000") return { error: "archived" };
+          throw new Error("Crew status update unavailable.");
+        }
+        return { status: result.data };
+      },
       async crew(token, offset) {
         const rows = await list(token, "ground_breakers_crew",
-          "id,first_name,last_name,truck,dot,phone,company,position,driver_user_id", offset);
+          "id,first_name,last_name,truck,dot,phone,company,position,driver_user_id,status", offset);
         if (!rows.length) return rows;
         // Signed-in users cannot read login names, so they are looked up server-side for the visible profiles only.
         const logins = await serviceClient().from("ground_breakers_login_names")
@@ -354,7 +466,7 @@ export function groundStaffDependencies({ enabled, projectUrl, anonKey, serviceK
       },
       async loads(token, date, offset) {
         let query = userClient(token).from("ground_breakers_loads")
-          .select("id,driver_id,driver_name,truck,property_id,pid,material_id,material,load_date,pickup_local,dropoff_local,submitted_at")
+          .select("id,driver_id,driver_name,truck,property_id,pid,material_id,material,load_date,pickup_local,dropoff_local,in_weight,exit_weight,amount_hauled,submitted_at")
           .order("submitted_at", { ascending: true }).order("id", { ascending: true }).range(offset, offset + 100);
         if (date) query = query.eq("load_date", date);
         const result = await query;
@@ -363,7 +475,7 @@ export function groundStaffDependencies({ enabled, projectUrl, anonKey, serviceK
       },
       async load(token, id) {
         const result = await userClient(token).from("ground_breakers_loads")
-          .select("id,pid,truck,material,load_date,pickup_local,dropoff_local,submitted_at")
+          .select("id,pid,truck,material,load_date,pickup_local,dropoff_local,in_weight,exit_weight,amount_hauled,submitted_at")
           .eq("id", id).maybeSingle();
         if (result.error) throw new Error("Load lookup unavailable.");
         return result.data;
@@ -392,10 +504,11 @@ export function groundStaffDependencies({ enabled, projectUrl, anonKey, serviceK
       async submitLoad(token, value) {
         const result = await userClient(token).rpc("ground_breakers_submit_load", {
           p_id: value.id, p_property: value.property_id, p_material: value.material_id,
-          p_load_date: value.load_date, p_pickup: value.pickup, p_dropoff: value.dropoff
+          p_load_date: value.load_date, p_pickup: value.pickup, p_dropoff: value.dropoff,
+          p_in_weight: value.in_weight, p_exit_weight: value.exit_weight
         });
         if (result.error) {
-          const error = { "42501": "denied", "23505": "conflict", "P0002": "missing" }[result.error.code];
+          const error = { "42501": "denied", "23505": "conflict", "P0002": "missing", "22023": "incomplete" }[result.error.code];
           if (error) return { error };
           throw new Error("Load persistence unavailable.");
         }
@@ -447,9 +560,10 @@ export function groundStaffDependencies({ enabled, projectUrl, anonKey, serviceK
         }
         return { id: result.data };
       },
-      async provisionCrewLogin(actor, value) {
+      async provisionCrewLogin(actor, value, actorRole) {
+        if (!["owner", "admin"].includes(actorRole)) return { error: "denied" };
         const service = serviceClient(), profileResult = await service.from("ground_breakers_crew")
-          .select("id,first_name,last_name,truck,dot,phone,company,position,driver_user_id")
+          .select("id,first_name,last_name,truck,dot,phone,company,position,driver_user_id,status")
           .eq("id", value.profile_id).maybeSingle();
         if (profileResult.error) throw new Error("Crew profile lookup unavailable.");
         const profile = profileResult.data;
@@ -460,6 +574,9 @@ export function groundStaffDependencies({ enabled, projectUrl, anonKey, serviceK
         if (mapped.error) throw new Error("Crew login lookup unavailable.");
         const existingId = profile.driver_user_id || mapped.data?.user_id || null;
         if (profile.driver_user_id && mapped.data && profile.driver_user_id !== mapped.data.user_id) return { error: "conflict" };
+        // Admins may only set a sign-in while creating it, and may not create Foreman (higher-privilege) sign-ins.
+        if (actorRole === "admin" && (existingId || profile.position === "Foreman")) return { error: "denied" };
+        if (profile.status === "Inactive") return { error: "inactive" };
         if (!existingId && !value.pin) return { error: "invalid" };
         if (value.pin) {
           try { value.credentials = await hashGroundPin(value.pin, pinPepper); }
@@ -513,6 +630,7 @@ export function groundStaffDependencies({ enabled, projectUrl, anonKey, serviceK
             if (updated.error.code === "42501") return { error: "denied" };
             if (updated.error.code === "P0002") return { error: "missing" };
             if (updated.error.code === "22023") return { error: "invalid" };
+            if (updated.error.code === "55000") return { error: "inactive" };
             throw new Error("Crew login update unavailable.");
           }
           const invalidatedAt = Date.parse(updated.data);

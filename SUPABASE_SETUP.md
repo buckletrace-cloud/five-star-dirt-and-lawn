@@ -412,3 +412,31 @@ Invoice lookup requires the customer's verified email to match the email on the 
 
 Lookup shows the recorded amount and status, which are not verified payments. There is no payment processor or online payment collection configured.
 
+
+## Ground Breakers staff, weights, inbox and customers (November 30, 2026)
+
+Applied to the `ground-breakers-testing` branch (`zsnjuqipjzvfzidxokaw`) only; **not** applied to the main Ground Breakers project. Apply in this order after the earlier staff, properties, loads, login, crew, driver-linking, gateway and login-budget drafts:
+
+1. `ground_breakers_bbb_owner_access_preparation.sql` – owner bridge tables used by the `ground-breakers-owner-access` function.
+2. `ground_breakers_archive_items_preparation.sql`
+3. `ground_breakers_service_grants_preparation.sql` – this project's default privileges give API roles no table access, so the service role needs explicit grants for the few direct table operations the server performs.
+4. `ground_breakers_crew_status_preparation.sql` – crew Active/Inactive. Inactive switches off that person's sign-in and ends their sessions; Active restores the existing username and PIN. Nobody can change their own status.
+5. `ground_breakers_load_weights_preparation.sql` – In-Weight / Exit-Weight (whole pounds, 0–999,999), Amount Hauled = |Exit − In|, and the manager Driver Form checklist. Checked fields show on the driver's load form and are required; unchecked fields are hidden and stored empty. Load date and PID are always required. The database enforces this.
+6. `ground_breakers_contact_preparation.sql`, `ground_breakers_contact_budget_preparation.sql`, `ground_breakers_contact_limits_preparation.sql` – customer-portal messages and quotes, 5 submissions per visitor per 10 minutes plus a shared 120 per 10 minutes, and the photo-cleanup heartbeat.
+7. `ground_breakers_customers_preparation.sql` – customers (optional PID), including "Make customer" from a message or quote (one customer per message/quote; marks it read).
+
+A private `ground-breakers-quote-photos` bucket (2 MB, JPEG/PNG/WebP, no storage policies) also exists on the test branch.
+
+Admins can now set a crew member's username and PIN only while adding them (not afterwards, and not for Foreman); the owner can still change sign-ins. The staff home shows Crew Management, Equipment, Load History, Property Management, Work Orders and Customers, with Messages and Quotes boxes and unread counts above them. Equipment and Work Orders are placeholders.
+
+Netlify environment variables added for the test site (in addition to the existing `GB_*` and `BBB_*` settings):
+
+- `GB_INBOX_ENABLED=true` – Messages, Quotes and Customers for managers.
+- `GB_CONTACT_ENABLED=true` – public Contact Us / Get Quote forms.
+- Optional `GB_TURNSTILE_SITE_KEY` and `GB_TURNSTILE_SECRET` – when both are set, Cloudflare Turnstile is required on the forms; otherwise the forms rely on the rate limits above.
+
+Photos are shrunk in the browser (longest side 1600 px, JPEG) so five fit within Netlify's request limit, then re-validated and re-encoded on the server. A scheduled function (`ground-breakers-photo-cleanup`, every 15 minutes) removes photos from abandoned uploads; photo submissions also run cleanup themselves if it hasn't run in 30 minutes.
+
+Fixed: an inbox that was switched off used to switch off the whole Ground Breakers service on Netlify (including PIN sign-in).
+
+Verified with 85 automated tests (local PostgreSQL-compatible engine and fake providers), rolled-back workflow checks against the test branch database, and browser checks with a mock backend. Not yet verified: a real browser sign-in and form submission against a deployed site, because this workspace cannot reach Supabase or Netlify.

@@ -233,6 +233,14 @@ function showScreen(screenId) {
   $("bbbWorkflow").classList.toggle("hidden", !bbbOwnerSignedIn);
   $("fiveStarSignIn").classList.toggle("hidden", screenId !== "fiveStarScreen");
   $("groundBreakersSignIn").classList.toggle("hidden", screenId !== "groundBreakersScreen");
+  $("groundBackToBbb").classList.toggle("hidden", screenId !== "groundBreakersScreen");
+  // Ground Breakers screens use Ground Breakers branding and background instead of BBB Logistics.
+  const groundTheme = /^ground(?:Breakers|StaffLive|LiveInbox|OwnerAccounts)/.test(screenId);
+  document.body.classList.toggle("ground-breakers-theme", groundTheme);
+  document.body.classList.toggle("ground-breakers-branded", groundTheme && !bbbOwnerCompany);
+  document.body.classList.toggle("ground-breakers-portal", screenId === "groundBreakersScreen");
+  document.title = groundTheme ? "Ground Breakers Construction LLC" : "BBB Logistics";
+  document.querySelector('meta[name="theme-color"]')?.setAttribute("content", groundTheme ? "#171615" : "#111820");
   $("fiveStarAlerts").classList.toggle("hidden", !fiveStarSignedIn ||
     !["fiveStarAdminScreen", "fiveStarForemanScreen", "fiveStarInboxScreen", "fiveStarResourcesScreen",
       "fiveStarInvoiceListScreen", "fiveStarCrewScreen", "fiveStarLawnScreen", "fiveStarLoadScreen", "fiveStarLoadHistoryScreen",
@@ -2116,7 +2124,7 @@ document.querySelectorAll("[data-company]").forEach(button => {
     }
   });
 });
-$("backFromGroundBreakers").addEventListener("click", () => showScreen("companyScreen"));
+$("groundBackToBbb").addEventListener("click", () => showScreen("companyScreen"));
 $("groundBreakersSignIn").addEventListener("click", () => showScreen("groundBreakersLoginScreen"));
 $("backFromGroundBreakersLogin").addEventListener("click", () => showScreen("groundBreakersScreen"));
 $("backToGroundBreakers").addEventListener("click", () => showScreen("groundBreakersScreen"));

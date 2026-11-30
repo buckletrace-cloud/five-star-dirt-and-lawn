@@ -211,3 +211,110 @@ test("gateway SQL limits visitors and consumes nonces once", async () => {
     assert.equal((await db.query("select public.ground_breakers_gateway_reserve_visitor($1) as ok", [visitor])).rows[0].ok, true);
   } finally { await db.close(); }
 });
+
+test("public Contact Us / Get Quote: on when enabled, rate limited, photos stored privately, Turnstile only with keys", async () => {
+  const { default: sharp } = await import("sharp");
+  const jpeg = await sharp({ create: { width: 40, height: 30, channels: 3, background: "#c8641e" } }).jpeg().toBuffer();
+  const calls = [], uploads = [];
+  const fakeClient = () => ({
+    rpc: async (name, args) => {
+      calls.push([name, args]);
+      if (name === "ground_breakers_cleanup_is_fresh") return { data: true };
+      if (name === "ground_breakers_begin_attempt") return { data: null };
+      if (name === "ground_breakers_insert_request") return { data: "created" };
+      return { data: null };
+    },
+    storage: {
+      getBucket: async () => ({ data: { public: false } }),
+      from: () => ({ upload: async (key, bytes, options) => { uploads.push([key, bytes.length, options.contentType]); return {}; },
+        remove: async () => ({}) })
+    }
+  });
+  const env = { GB_RELEASE_APPROVED: "true", GB_CONTACT_ENABLED: "true", GB_SUPABASE_URL: "https://test.supabase.co",
+    GB_SUPABASE_ANON_KEY: "fictional-public", GB_SERVICE_ROLE_KEY: "fictional-private", GB_GATEWAY_ORIGIN: "https://gb-test.example" };
+  let allowed = true;
+  const gateway = { authorizeIncoming: async () => true, reserveContactAttempt: async () => allowed };
+  const quote = () => {
+    const form = new FormData();
+    for (const [key, value] of Object.entries({ kind: "quote", name: "Jordan Sample", phone: "417-555-0150",
+      email: "jordan@example.invalid", address: "45 Fiction Rd", body: "Need a building pad.",
+      request_id: crypto.randomUUID() })) form.append(key, value);
+    form.append("photo", new File([jpeg], "pad.jpg", { type: "image/jpeg" }));
+    return form;
+  };
+  const send = async (form, options = {}) => {
+    const request = new Request("https://x.invalid/", { method: "POST", body: form });
+    const body = Buffer.from(await request.arrayBuffer());
+    return handleGroundNetlifyEvent({ httpMethod: "POST", path: "/api/ground-breakers/contact",
+      headers: { "content-type": request.headers.get("content-type") }, body: body.toString("base64"), isBase64Encoded: true },
+      { env, gateway, clientFactory: fakeClient, ...options });
+  };
+  const sent = await send(quote());
+  assert.equal(sent.statusCode, 200, sent.body);
+  assert.deepEqual(JSON.parse(sent.body), { submitted: true });
+  const insert = calls.find(([name]) => name === "ground_breakers_insert_request")[1];
+  assert.equal(insert.p_text.kind, "quote");
+  assert.equal(insert.p_photos.length, 1);
+  assert.equal(uploads.length, 1);
+  assert.match(uploads[0][0], /^ground-breakers\/[0-9a-f-]{36}\/0$/);
+  allowed = false;
+  assert.equal((await send(quote())).statusCode, 429);
+  allowed = true;
+  assert.equal((await send(quote(), { env: { ...env, GB_CONTACT_ENABLED: "false" } })).statusCode, 503);
+  // Requests over the photo budget are refused before reaching the form handler.
+  const huge = await handleGroundNetlifyEvent({ httpMethod: "POST", path: "/api/ground-breakers/contact",
+    headers: { "content-type": "multipart/form-data; boundary=x" }, body: Buffer.alloc(4718593).toString("base64"), isBase64Encoded: true },
+    { env, gateway, clientFactory: fakeClient });
+  assert.equal(huge.statusCode, 413);
+
+  // Browser settings: forms on without a check; Turnstile appears only when both keys exist; the secret never reaches the browser.
+  const browserEnv = { GB_RELEASE_APPROVED: "true", GB_GATEWAY_ENABLED: "true", GB_SUPABASE_URL: "https://test.supabase.co",
+    GB_SUPABASE_ANON_KEY: "sb_publishable_fictional", GB_SERVICE_ROLE_KEY: "fictional-private",
+    GB_PIN_PEPPER: "fictional-private-pin-pepper-at-least-32", GB_GATEWAY_SECRET: "fictional-gateway-secret-at-least-32-chars",
+    GB_GATEWAY_ORIGIN: "https://gb-test.example", GB_TIME_ZONE: "America/Chicago", GB_CONTACT_ENABLED: "true" };
+  const read = source => { const window = {}; runInNewContext(source, { window }); return window.GROUND_BREAKERS_LIVE_CONFIG; };
+  const open = read(groundBreakersBrowserConfig(browserEnv));
+  assert.equal(open.submit, true);
+  assert.equal(open.captchaMode, "none");
+  const checked = groundBreakersBrowserConfig({ ...browserEnv, GB_TURNSTILE_SITE_KEY: "0x-site", GB_TURNSTILE_SECRET: "0x-secret-value" });
+  assert.equal(read(checked).captchaMode, "turnstile");
+  assert.equal(read(checked).captchaSiteKey, "0x-site");
+  assert.equal(checked.includes("0x-secret-value"), false);
+  assert.equal(read(groundBreakersBrowserConfig({ ...browserEnv, GB_CONTACT_ENABLED: "false" })).submit, false);
+});
+
+test("contact limits: 5 per visitor per 10 minutes, shared cap, and cleanup heartbeat", async () => {
+  const db = new PGlite();
+  try {
+    await db.exec("create role anon; create role authenticated; create role service_role;");
+    for (const file of ["ground_breakers_contact_budget_preparation.sql", "ground_breakers_contact_limits_preparation.sql"]) {
+      await db.exec(await readFile(new URL(`../supabase/${file}`, import.meta.url), "utf8"));
+    }
+    await db.exec("set role service_role");
+    const visitor = "a".repeat(64), other = "b".repeat(64);
+    const reserve = async who => (await db.query("select public.ground_breakers_contact_reserve_visitor($1) as ok", [who])).rows[0].ok;
+    for (let i = 0; i < 5; i++) assert.equal(await reserve(visitor), true);
+    assert.equal(await reserve(visitor), false);
+    assert.equal(await reserve(other), true);
+    assert.equal(await reserve("not-a-hash"), false);
+    assert.equal((await db.query("select public.ground_breakers_contact_reserve_attempt() as ok")).rows[0].ok, true);
+    assert.equal((await db.query("select public.ground_breakers_cleanup_is_fresh() as ok")).rows[0].ok, false);
+    await db.query("select public.ground_breakers_cleanup_record_sweep()");
+    assert.equal((await db.query("select public.ground_breakers_cleanup_is_fresh() as ok")).rows[0].ok, true);
+    await db.exec("reset role; set role authenticated");
+    await assert.rejects(() => db.query("select public.ground_breakers_contact_reserve_visitor($1)", [visitor]));
+  } finally { await db.close(); }
+});
+
+test("an inbox that is switched off does not switch off sign-in or the rest of the service", async () => {
+  const result = await handleGroundNetlifyEvent({ httpMethod: "POST", path: "/api/ground-breakers/auth/sign-in",
+    headers: { "content-type": "application/json" }, body: JSON.stringify({ username: "dee.driver", pin: "1234" }) }, {
+    env: { GB_RELEASE_APPROVED: "true", GB_STAFF_ENABLED: "true", GB_LOGIN_ENABLED: "true", GB_SUPABASE_URL: "https://test.supabase.co",
+      GB_SUPABASE_ANON_KEY: "fictional-public", GB_SERVICE_ROLE_KEY: "fictional-private",
+      GB_PIN_PEPPER: "fictional-private-pin-pepper-at-least-32" },
+    gateway: { authorizeIncoming: async () => true, reserveSignInAttempt: async () => false },
+    clientFactory: () => ({ rpc: async () => ({ data: true }) })
+  });
+  assert.notEqual(JSON.parse(result.body).error, "Ground Breakers service is not configured.");
+  assert.equal(result.statusCode, 429);
+});

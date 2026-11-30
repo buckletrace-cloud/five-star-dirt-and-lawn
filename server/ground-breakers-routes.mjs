@@ -55,8 +55,9 @@ export async function handleGroundRoute(request, deps = {}) {
       if (!["message", "quote"].includes(kind)) return response(400, { error: "Select messages or quotes." });
       const result = await deps.inbox.list(match[1], kind);
       if (!result || !Array.isArray(result.entries) || !Number.isSafeInteger(result.unread) || result.unread < 0) throw new Error("Invalid inbox result.");
-      const entries = result.entries.map(({ id, name, phone, email, address, body, created_at, is_read, photo_count }) =>
-        ({ id, name, phone, email, address, body, created_at, is_read, photo_count }));
+      const entries = result.entries.map(({ id, name, phone, email, address, body, created_at, is_read, photo_count, customer_id }) =>
+        ({ id, name, phone, email, address, body, created_at, is_read, photo_count,
+          customer_id: typeof customer_id === "string" && new RegExp(`^${uuid}$`, "i").test(customer_id) ? customer_id : null }));
       return response(200, { entries, unread: result.unread });
     }
     const read = new RegExp(`^/inbox/(${uuid})/read$`, "i").exec(url.pathname);
