@@ -199,6 +199,7 @@ $$;
 drop trigger if exists bbb_load_records_require_active_pid on public.bbb_load_records;
 create trigger bbb_load_records_require_active_pid before insert on public.bbb_load_records
   for each row execute function public.bbb_load_records_require_active_pid();
+revoke all on function public.bbb_load_records_require_active_pid() from public, anon, authenticated;
 
 -- Minutes from pick-up to drop-off for one load (null unless both times were recorded).
 -- A drop-off earlier than the pick-up is taken as the next day.

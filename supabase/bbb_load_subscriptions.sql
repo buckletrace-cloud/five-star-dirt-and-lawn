@@ -73,6 +73,7 @@ $$;
 drop trigger if exists bbb_load_records_require_active on public.bbb_load_records;
 create trigger bbb_load_records_require_active before insert on public.bbb_load_records
   for each row execute function public.bbb_load_records_require_active();
+revoke all on function public.bbb_load_records_require_active() from public, anon, authenticated;
 
 -- Logins can't exceed the tier's user count.
 create or replace function public.bbb_load_members_enforce_limit()
@@ -93,6 +94,7 @@ $$;
 drop trigger if exists bbb_load_members_enforce_limit on public.bbb_load_members;
 create trigger bbb_load_members_enforce_limit before insert on public.bbb_load_members
   for each row execute function public.bbb_load_members_enforce_limit();
+revoke all on function public.bbb_load_members_enforce_limit() from public, anon, authenticated;
 
 -- Called only by the bbb-load-billing server function after it has checked the signed-in,
 -- email-verified user. Creates the company, the person's admin crew profile, links their login
