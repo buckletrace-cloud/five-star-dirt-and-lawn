@@ -1,0 +1,76 @@
+// Link previews: when a portal link such as https://bbblogistics.org/?page=load-log is shared,
+// apps like Facebook, iMessage and Slack read the page's share tags without running any JavaScript.
+// This swaps the default BBB Logistics tags in index.html for the portal named by ?page=.
+const SITE = "https://bbblogistics.org";
+
+const PORTALS = {
+  loadLog: {
+    title: "BBB Load Log",
+    description: "Log loads from your phone. Weights, PIDs and haul times, totaled for you.",
+    image: "/assets/share-load-log.jpg",
+  },
+  groundBreakers: {
+    title: "Ground Breakers Construction LLC",
+    description: "Ground Breakers Construction LLC portal.",
+    image: "/assets/share-ground-breakers.jpg",
+  },
+  fiveStar: {
+    title: "Five Star Dirt and Lawn",
+    description: "Five Star Dirt and Lawn portal.",
+    image: "/assets/share-five-star.jpg",
+  },
+};
+
+const PAGES = {
+  "load-log": "loadLog", "load-sign-in": "loadLog", "load-sign-up": "loadLog",
+  "ground-breakers": "groundBreakers", "ground-breakers-login": "groundBreakers",
+  "five-star": "fiveStar", "five-star-crew": "fiveStar",
+};
+
+const escape = value => value.replace(/[&<>"]/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" })[c]);
+
+export function sharePreviewTags(page) {
+  const portal = PORTALS[PAGES[page]];
+  if (!portal) return null;
+  const title = escape(portal.title), description = escape(portal.description);
+  const url = escape(`${SITE}/?page=${encodeURIComponent(page)}`), image = escape(SITE + portal.image);
+  return [
+    "<!-- share-preview:start -->",
+    `<meta name="description" content="${description}">`,
+    '<meta property="og:type" content="website">',
+    '<meta property="og:site_name" content="BBB Logistics">',
+    `<meta property="og:title" content="${title}">`,
+    `<meta property="og:description" content="${description}">`,
+    `<meta property="og:url" content="${url}">`,
+    `<meta property="og:image" content="${image}">`,
+    '<meta property="og:image:width" content="1200">',
+    '<meta property="og:image:height" content="630">',
+    '<meta name="twitter:card" content="summary_large_image">',
+    `<meta name="twitter:image" content="${image}">`,
+    "<!-- share-preview:end -->",
+  ].join("\n  ");
+}
+
+export function applySharePreview(html, page) {
+  const tags = sharePreviewTags(page);
+  if (!tags) return html;
+  const start = html.indexOf("<!-- share-preview:start");
+  const endMarker = "<!-- share-preview:end -->";
+  const end = html.indexOf(endMarker, start);
+  if (start < 0 || end < 0) return html;
+  return html.slice(0, start) + tags + html.slice(end + endMarker.length);
+}
+
+export default async function sharePreview(request, context) {
+  const page = new URL(request.url).searchParams.get("page") || "";
+  if (!PAGES[page] || !["GET", "HEAD"].includes(request.method)) return;
+  const response = await context.next();
+  if (!(response.headers.get("content-type") || "").includes("text/html")) return response;
+  const html = applySharePreview(await response.text(), page);
+  const headers = new Headers(response.headers);
+  headers.delete("content-length");
+  headers.delete("etag");
+  return new Response(request.method === "HEAD" ? null : html, { status: response.status, headers });
+}
+
+export const config = { path: ["/", "/index.html"] };
