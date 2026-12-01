@@ -260,12 +260,13 @@ async function bbbEntryOpen() {
 
 $("openBbbLogLoad").addEventListener("click", bbbEntryOpen);
 $("bbbEntryCompany").addEventListener("change", () => { bbbEntryLoadDrivers(); bbbEntryLoadOptions(); });
-$("bbbEntryToday").addEventListener("click", () => { $("bbbEntryDate").value = todayLocal(); });
-$("bbbEntryStampPickup").addEventListener("click", () => { $("bbbEntryPickupTime").value = currentTime(); bbbEntryDirty = true; });
-$("bbbEntryStampDropoff").addEventListener("click", () => { $("bbbEntryDropoffTime").value = currentTime(); bbbEntryDirty = true; });
+$("bbbEntryToday").addEventListener("click", () => { $("bbbEntryDate").value = todayLocal(); bbbEntrySaveDraft(); });
+$("bbbEntryStampPickup").addEventListener("click", () => { $("bbbEntryPickupTime").value = currentTime(); bbbEntryDirty = true; bbbEntrySaveDraft(); });
+$("bbbEntryStampDropoff").addEventListener("click", () => { $("bbbEntryDropoffTime").value = currentTime(); bbbEntryDirty = true; bbbEntrySaveDraft(); });
 document.querySelectorAll("[data-bbb-job]").forEach(button => button.addEventListener("click", () => {
   if (bbbLoadSaving) return;
   bbbEntrySetJobType(button.dataset.bbbJob);
+  bbbEntrySaveDraft();
 }));
 $("bbbEntryPid").addEventListener("change", bbbEntryApplyPid);
 for (const id of ["bbbEntryWeightIn", "bbbEntryWeightOut"]) $(id).addEventListener("input", bbbEntryHideMoved);
@@ -274,6 +275,10 @@ for (const id of ["bbbEntryPid", "bbbEntryPickupLocation", "bbbEntryDropoffLocat
   for (const type of ["pointerdown", "focus"]) select.addEventListener(type, () => bbbPidSelectLabels(select, true));
   for (const type of ["change", "blur"]) select.addEventListener(type, () => bbbPidSelectLabels(select, false));
 }
+// Anything typed or picked on Log Load is saved on the device, so a reload (phones do this when
+// switching apps) brings the half-filled load back.
+$("bbbLoadEntryForm").addEventListener("change", () => setTimeout(bbbEntrySaveDraft, 0));
+$("bbbLoadEntryForm").addEventListener("input", () => setTimeout(bbbEntrySaveDraft, 0));
 $("bbbLoadEntryForm").addEventListener("input", event => {
   if (BBB_ENTRY_INPUTS.includes(event.target.id)) {
     bbbEntryDirty = true;
@@ -316,6 +321,7 @@ $("bbbLoadEntryForm").addEventListener("submit", async event => {
     return;
   }
   bbbEntryPending = JSON.stringify(payload);
+  bbbEntrySaveDraft();
   bbbLoadSaving = true;
   $("bbbEntrySave").disabled = true;
   $("bbbEntryStatus").textContent = "Submitting load...";
@@ -348,8 +354,55 @@ $("bbbLoadEntryForm").addEventListener("submit", async event => {
   } finally {
     bbbLoadSaving = false;
     bbbEntryUpdateSave();
+    bbbEntrySaveDraft();
   }
 });
+
+const BBB_ENTRY_DRAFT_INPUTS = ["bbbEntryDate", "bbbEntryDriver", "bbbEntryPid", ...Object.values(BBB_ENTRY_FIELD_INPUTS),
+  "bbbEntryMaterial", "bbbEntryCell"];
+
+function bbbEntrySaveDraft() {
+  if (typeof bbbLoadSavePlace !== "function" || $("bbbLoadEntryScreen").classList.contains("hidden")) return;
+  bbbLoadSavePlace({
+    entry: {
+      values: Object.fromEntries(BBB_ENTRY_DRAFT_INPUTS.map(id => [id, $(id).value])),
+      jobType: bbbEntryJobType, requestId: bbbEntryRequestId, pending: bbbEntryPending, dirty: bbbEntryDirty,
+      savedAt: Date.now()
+    }
+  });
+}
+
+// Reopens Log Load with a saved draft. An unsaved load keeps its date and request number, so a
+// retry after a lost connection still can't make a duplicate.
+async function bbbEntryRestoreDraft(draft) {
+  await bbbEntryOpen();
+  if (!draft || $("bbbLoadEntryScreen").classList.contains("hidden")) return;
+  const values = draft.values || {};
+  const setIfOption = (id, value) => {
+    if (value && [...$(id).options].some(option => option.value === value)) $(id).value = value;
+  };
+  if (!$("bbbEntryDriver").disabled) setIfOption("bbbEntryDriver", values.bbbEntryDriver);
+  if (["backfill", "excavation", "haul"].includes(draft.jobType)) bbbEntrySetJobType(draft.jobType);
+  setIfOption("bbbEntryPid", values.bbbEntryPid);
+  bbbEntryApplyPid();
+  bbbPidSelectLabels($("bbbEntryPid"), false);
+  for (const id of [...Object.values(BBB_ENTRY_FIELD_INPUTS), "bbbEntryMaterial", "bbbEntryCell"]) {
+    if ($(id).tagName === "SELECT") setIfOption(id, values[id]);
+    else $(id).value = values[id] || "";
+  }
+  for (const id of ["bbbEntryPickupLocation", "bbbEntryDropoffLocation"]) bbbPidSelectLabels($(id), false);
+  const unfinished = Boolean(draft.dirty || draft.pending);
+  // A finished draft from an earlier day starts on today's date.
+  if (unfinished && values.bbbEntryDate) $("bbbEntryDate").value = values.bbbEntryDate;
+  if (unfinished && draft.requestId) bbbEntryRequestId = draft.requestId;
+  bbbEntryPending = draft.pending || "";
+  bbbEntryDirty = Boolean(draft.dirty);
+  if (bbbEntryPending) $("bbbEntryStatus").textContent =
+    "Could not confirm the last load was saved. Check the details and submit again; it won't be logged twice.";
+  else if (bbbEntryDirty) $("bbbEntryStatus").textContent = "Your unsaved load was restored.";
+  bbbEntryUpdateSave();
+  bbbEntrySaveDraft();
+}
 
 async function bbbHistoryOpen() {
   const client = bbbLoadActiveClient();

@@ -512,7 +512,65 @@ $("bbbLoadSetupPlans").addEventListener("click", async () => {
 /* ---------- Remembered sign-in ---------- */
 // The Load Log keeps its sign-in on the device, so a page reload (phones do this when switching
 // apps) opens the person's Load Log menu again instead of the sign-in screen.
+// Where each person was in the Load Log (and their Log Load draft), kept per login on the device.
+const BBB_LOAD_PLACE_SCREENS = {
+  bbbLoadMenuScreen: null, bbbLoadEntryScreen: "openBbbLogLoad", bbbLoadHistoryScreen: "openBbbLoadHistory",
+  bbbLoadDriversScreen: "openBbbLoadDrivers", bbbLoadCompanyViewScreen: "openBbbLoadMyCompany"
+};
+let bbbLoadPlaceUser = "";
+let bbbLoadRestoring = false;
+
+function bbbLoadPlaceKey() {
+  return bbbLoadPlaceUser ? `bbb-load-place:${bbbLoadPlaceUser}` : "";
+}
+
+function bbbLoadReadPlace() {
+  try {
+    return JSON.parse(localStorage.getItem(bbbLoadPlaceKey()) || "null") || {};
+  } catch {
+    return {};
+  }
+}
+
+function bbbLoadSavePlace(changes) {
+  const key = bbbLoadPlaceKey();
+  if (!key || !bbbLoadMembership || bbbLoadRestoring) return;
+  try {
+    localStorage.setItem(key, JSON.stringify({ ...bbbLoadReadPlace(), ...changes }));
+  } catch (error) {
+    console.error("Could not remember the Load Log screen.", error);
+  }
+}
+
+function onBbbLoadScreenChange(screenId) {
+  if (Object.hasOwn(BBB_LOAD_PLACE_SCREENS, screenId)) bbbLoadSavePlace({ screen: screenId });
+}
+
+function bbbLoadForgetPlace() {
+  try {
+    if (bbbLoadPlaceKey()) localStorage.removeItem(bbbLoadPlaceKey());
+  } catch {}
+  bbbLoadPlaceUser = "";
+}
+
+// Opens the screen the person was last on, with any Log Load draft.
+async function bbbLoadReturnToPlace() {
+  const place = bbbLoadReadPlace();
+  showScreen("bbbLoadMenuScreen");
+  const button = BBB_LOAD_PLACE_SCREENS[place.screen];
+  if (!button || $(button).classList.contains("hidden")) return;
+  bbbLoadRestoring = true;
+  try {
+    if (place.screen === "bbbLoadEntryScreen") await bbbEntryRestoreDraft(place.entry);
+    else $(button).click();
+  } finally {
+    bbbLoadRestoring = false;
+  }
+  bbbLoadSavePlace({ screen: place.screen });
+}
+
 function bbbLoadForgetSignIn() {
+  bbbLoadForgetPlace();
   bbbLoadMembership = null;
   clearBbbLoadData();
   clearBbbSubscription();
@@ -541,13 +599,14 @@ async function bbbLoadRestoreSignIn() {
     }
     if (bbbLoadMembership || bbbOwnerSignedIn) return;
     bbbLoadMembership = membership;
+    bbbLoadPlaceUser = user.id;
     updateBbbLoadMenu();
-    // Only move to the menu if the person hasn't gone somewhere else while this was loading.
+    bbbRefreshPlanBanner();
+    // Only move if the person hasn't gone somewhere else while this was loading.
     const current = screens.find(id => !$(id).classList.contains("hidden"));
     if (current === startScreen && ["portalHomeScreen", "bbbLoadAuthScreen"].includes(current)) {
-      showScreen("bbbLoadMenuScreen");
+      await bbbLoadReturnToPlace();
     }
-    bbbRefreshPlanBanner();
   } catch (error) {
     console.error("Could not restore the Load Log sign-in.", error);
   }
@@ -555,8 +614,11 @@ async function bbbLoadRestoreSignIn() {
 
 if (bbbLoadClient) {
   // If the sign-in ends on its own (expired or removed by an admin), go back to the Load Log home.
-  bbbLoadClient.auth.onAuthStateChange(event => {
-    if (event === "SIGNED_OUT" && bbbLoadMembership) setTimeout(bbbLoadForgetSignIn, 0);
+  bbbLoadClient.auth.onAuthStateChange((event, session) => {
+    if (event === "SIGNED_OUT") {
+      if (bbbLoadMembership) setTimeout(bbbLoadForgetSignIn, 0);
+      else bbbLoadForgetPlace();
+    } else if (session?.user && event === "SIGNED_IN") bbbLoadPlaceUser = session.user.id;
   });
   bbbLoadRestoreSignIn();
 }

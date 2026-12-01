@@ -222,6 +222,7 @@ function showScreen(screenId) {
     fiveStarFinancialSequence++;
   }
   screens.forEach(id => $(id).classList.toggle("hidden", id !== screenId));
+  if (typeof onBbbLoadScreenChange === "function") onBbbLoadScreenChange(screenId);
   if (bbbOwnerCompany) $("bbbCompanyDashboardScreen").classList.remove("hidden");
   const shell = document.querySelector(".app-shell");
   const inLoadPortal = bbbLoadPortalScreens.has(screenId);
