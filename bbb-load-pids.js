@@ -82,7 +82,7 @@ function bbbFormatWeight(value) {
 
 function bbbPidSettingsDirty() {
   return Boolean(bbbLoadPidViewId) && !$("bbbLoadPidView").classList.contains("hidden") &&
-    JSON.stringify(bbbReadPidSettings()) !== bbbLoadPidViewSaved;
+    JSON.stringify(bbbReadPidSettings($("bbbLoadPidJobSettings"))) !== bbbLoadPidViewSaved;
 }
 
 function closeBbbPidView() {
@@ -103,6 +103,7 @@ function closeBbbPidView() {
 function closeBbbPidForm() {
   bbbLoadPidEditingId = "";
   $("bbbLoadPidForm").reset();
+  $("bbbLoadPidFormJobs").replaceChildren();
   $("bbbLoadPidForm").classList.add("hidden");
   $("bbbLoadPidFormStatus").textContent = "";
 }
@@ -201,6 +202,8 @@ function openBbbPidForm(row) {
   $("bbbLoadPidEnded").value = row?.date_ended || "";
   $("bbbLoadPidActive").checked = row ? row.active !== false : true;
   $("bbbLoadPidStatus").value = row?.job_status || "not_set";
+  // Job types and form fields can be changed here as well as under View.
+  bbbRenderPidJobBoxes($("bbbLoadPidFormJobs"), row?.job_settings);
   $("bbbLoadPidFormStatus").textContent = "";
   $("bbbLoadPidForm").classList.remove("hidden");
   $("bbbLoadPidValue").focus();
@@ -223,18 +226,20 @@ function bbbRenderPidViewDetails(row) {
   ].map(([label, value]) => `<div><dt>${escapeHtml(label)}</dt><dd>${escapeHtml(value || "Not provided")}</dd></div>`).join("");
 }
 
-function bbbReadPidSettings() {
+// The Backfill / Excavation / Haul checkboxes appear in both the PID View and the Add/Edit PID
+// form, so every helper works inside the container it's given.
+function bbbReadPidSettings(container) {
   return Object.fromEntries(BBB_JOB_TYPES.map(({ key }) => [key, {
-    allowed: Boolean(document.querySelector(`[data-pid-job-allowed="${key}"]`)?.checked),
+    allowed: Boolean(container.querySelector(`[data-pid-job-allowed="${key}"]`)?.checked),
     fields: BBB_PID_FIELDS.map(field => field.key).filter(field =>
-      document.querySelector(`[data-pid-job-field="${key}"][value="${field}"]`)?.checked)
+      container.querySelector(`[data-pid-job-field="${key}"][value="${field}"]`)?.checked)
   }]));
 }
 
-function bbbSyncPidJobBoxes() {
+function bbbSyncPidJobBoxes(container) {
   for (const { key } of BBB_JOB_TYPES) {
-    const allowed = Boolean(document.querySelector(`[data-pid-job-allowed="${key}"]`)?.checked);
-    const box = document.querySelector(`[data-pid-job="${key}"]`);
+    const allowed = Boolean(container.querySelector(`[data-pid-job-allowed="${key}"]`)?.checked);
+    const box = container.querySelector(`[data-pid-job="${key}"]`);
     if (!box) continue;
     box.classList.toggle("is-off", !allowed);
     box.querySelectorAll("[data-pid-job-field]").forEach(input => { input.disabled = !allowed; });
@@ -248,9 +253,17 @@ function bbbSyncPidJobBoxes() {
 function openBbbPidView(row) {
   if (!canLeaveBbbLoadForm()) return;
   bbbLoadPidViewId = row.id;
-  const settings = bbbNormalizeJobSettings(row.job_settings);
   bbbRenderPidViewDetails(row);
-  $("bbbLoadPidJobSettings").innerHTML = BBB_JOB_TYPES.map(({ key, label }) => `
+  bbbRenderPidJobBoxes($("bbbLoadPidJobSettings"), row.job_settings);
+  bbbLoadPidViewSaved = JSON.stringify(bbbReadPidSettings($("bbbLoadPidJobSettings")));
+  $("bbbLoadPidViewStatus").textContent = "";
+  $("bbbLoadPidView").classList.remove("hidden");
+  $("bbbLoadPidView").scrollIntoView({ behavior: "smooth", block: "start" });
+}
+
+function bbbRenderPidJobBoxes(container, jobSettings) {
+  const settings = bbbNormalizeJobSettings(jobSettings);
+  container.innerHTML = BBB_JOB_TYPES.map(({ key, label }) => `
     <fieldset class="bbb-pid-job bbb-job-${key}" data-pid-job="${key}">
       <legend><label class="check-row"><input type="checkbox" data-pid-job-allowed="${key}"${settings[key].allowed ? " checked" : ""}>
         <span>${escapeHtml(label)}</span></label></legend>
@@ -259,14 +272,11 @@ function openBbbPidView(row) {
           <span>${escapeHtml(field.label)}</span></label>`).join("")}</div>
       <p class="helper bbb-pid-job-note" aria-live="polite"></p>
     </fieldset>`).join("");
-  bbbSyncPidJobBoxes();
-  bbbLoadPidViewSaved = JSON.stringify(bbbReadPidSettings());
-  $("bbbLoadPidViewStatus").textContent = "";
-  $("bbbLoadPidView").classList.remove("hidden");
-  $("bbbLoadPidView").scrollIntoView({ behavior: "smooth", block: "start" });
+  bbbSyncPidJobBoxes(container);
 }
 
-$("bbbLoadPidJobSettings").addEventListener("change", bbbSyncPidJobBoxes);
+$("bbbLoadPidJobSettings").addEventListener("change", () => bbbSyncPidJobBoxes($("bbbLoadPidJobSettings")));
+$("bbbLoadPidFormJobs").addEventListener("change", () => bbbSyncPidJobBoxes($("bbbLoadPidFormJobs")));
 $("bbbLoadAddPid").addEventListener("click", () => openBbbPidForm(null));
 $("bbbLoadCancelPid").addEventListener("click", () => {
   closeBbbPidForm();
@@ -325,7 +335,8 @@ $("bbbLoadPidForm").addEventListener("submit", async event => {
     date_started: $("bbbLoadPidStarted").value || null,
     date_ended: $("bbbLoadPidEnded").value || null,
     active: $("bbbLoadPidActive").checked,
-    job_status: $("bbbLoadPidStatus").value
+    job_status: $("bbbLoadPidStatus").value,
+    job_settings: bbbReadPidSettings($("bbbLoadPidFormJobs"))
   };
   if (!details.pid || !details.name) {
     $("bbbLoadPidFormStatus").textContent = "Enter a PID and a PID name.";
@@ -335,6 +346,8 @@ $("bbbLoadPidForm").addEventListener("submit", async event => {
     $("bbbLoadPidFormStatus").textContent = "Date ended can't be before date started.";
     return;
   }
+  if (!BBB_JOB_TYPES.some(type => details.job_settings[type.key].allowed) &&
+      !window.confirm("No job types are checked, so drivers won't be able to log loads at this PID. Save anyway?")) return;
   bbbLoadSaving = true;
   $("bbbLoadSavePid").disabled = true;
   $("bbbLoadPidFormStatus").textContent = "Saving...";
@@ -361,11 +374,11 @@ $("bbbLoadPidForm").addEventListener("submit", async event => {
   const isNew = !bbbLoadPidEditingId;
   closeBbbPidForm();
   await refreshBbbLoadPids();
-  // New PIDs go straight to their form settings.
+  // Show the saved PID (with its new job types and fields) in the View panel.
   const saved = bbbLoadPidRows.find(row => row.id === savedId);
-  if (isNew && saved) {
+  if (saved && (isNew || bbbLoadPidViewId === saved.id)) {
     openBbbPidView(saved);
-    $("bbbLoadPidViewStatus").textContent = "PID added. Choose its job types and form fields, then save.";
+    $("bbbLoadPidViewStatus").textContent = isNew ? "PID added." : "PID saved.";
   }
 });
 
@@ -373,7 +386,7 @@ $("bbbLoadPidView").addEventListener("submit", async event => {
   event.preventDefault();
   const client = bbbLoadActiveClient();
   if (bbbLoadSaving || !client || !bbbLoadCanManage() || !bbbLoadPidViewId) return;
-  const settings = bbbReadPidSettings();
+  const settings = bbbReadPidSettings($("bbbLoadPidJobSettings"));
   if (!BBB_JOB_TYPES.some(type => settings[type.key].allowed) &&
       !window.confirm("No job types are checked, so drivers won't be able to log loads at this PID. Save anyway?")) return;
   bbbLoadSaving = true;
@@ -385,7 +398,7 @@ $("bbbLoadPidView").addEventListener("submit", async event => {
     if (error) throw error;
     if (!data) throw new Error("The settings were not saved.");
     bbbLoadPidRows = bbbLoadPidRows.map(row => row.id === data.id ? data : row);
-    bbbLoadPidViewSaved = JSON.stringify(bbbReadPidSettings());
+    bbbLoadPidViewSaved = JSON.stringify(bbbReadPidSettings($("bbbLoadPidJobSettings")));
     bbbRenderPidList();
     $("bbbLoadPidViewStatus").textContent = "Form settings saved.";
   } catch (error) {

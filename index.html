@@ -18,7 +18,7 @@
   <meta name="twitter:card" content="summary_large_image">
   <meta name="twitter:image" content="https://bbblogistics.org/assets/share-bbb.jpg">
   <!-- share-preview:end -->
-  <link rel="stylesheet" href="styles.css?v=20261127-driver-history">
+  <link rel="stylesheet" href="styles.css?v=20261201-admin-edit">
 </head>
 <body>
   <header class="topbar">
@@ -344,6 +344,35 @@
         <div class="crew-edit-actions"><button id="bbbHistoryRefresh" class="button button-secondary" type="button">View Loads</button></div>
         <p id="bbbHistoryStatus" class="helper" role="status" aria-live="polite"></p>
       </div>
+      <form id="bbbHistoryEditForm" class="panel bbb-history-edit hidden">
+        <h3 id="bbbHistoryEditTitle">Edit Load</h3>
+        <p id="bbbHistoryEditSummary" class="helper"></p>
+        <label for="bbbEditJobType">Job type</label>
+        <select id="bbbEditJobType" required>
+          <option value="backfill">Backfill</option><option value="excavation">Excavation</option><option value="haul">Haul</option>
+        </select>
+        <label for="bbbEditPid">PID</label><select id="bbbEditPid" required><option value="">Choose PID</option></select>
+        <div data-bbb-edit-field="pickup_time" class="hidden"><label for="bbbEditPickupTime">Pick-up time</label>
+          <input id="bbbEditPickupTime" type="time"></div>
+        <div data-bbb-edit-field="weight_in" class="hidden"><label for="bbbEditWeightIn">Weight-In (lbs)</label>
+          <input id="bbbEditWeightIn" type="number" inputmode="numeric" min="0" max="200000" step="1"></div>
+        <div data-bbb-edit-field="dropoff_time" class="hidden"><label for="bbbEditDropoffTime">Drop-off time</label>
+          <input id="bbbEditDropoffTime" type="time"></div>
+        <div data-bbb-edit-field="weight_out" class="hidden"><label for="bbbEditWeightOut">Weight-Out (lbs)</label>
+          <input id="bbbEditWeightOut" type="number" inputmode="numeric" min="0" max="200000" step="1"></div>
+        <div data-bbb-edit-field="pickup_location" class="hidden"><label for="bbbEditPickupLocation">Pick-up location</label>
+          <select id="bbbEditPickupLocation"><option value="">None</option></select></div>
+        <div data-bbb-edit-field="dropoff_location" class="hidden"><label for="bbbEditDropoffLocation">Drop-off location</label>
+          <select id="bbbEditDropoffLocation"><option value="">None</option></select></div>
+        <label for="bbbEditMaterial">Material hauled</label><select id="bbbEditMaterial" required><option value="">Choose material</option></select>
+        <label for="bbbEditCell">Cell (optional)</label><select id="bbbEditCell"><option value="">None</option></select>
+        <p class="helper">The driver, date and load number can't be changed. Boxes follow the PID's current form, plus any the load already had filled in.</p>
+        <p id="bbbHistoryEditStatus" class="helper" role="status" aria-live="polite"></p>
+        <div class="crew-edit-actions">
+          <button id="bbbHistoryEditSave" class="button button-primary" type="submit">Save Changes</button>
+          <button id="bbbHistoryEditCancel" class="button button-secondary" type="button">Cancel</button>
+        </div>
+      </form>
       <div id="bbbHistoryTotals"></div>
       <div id="bbbHistoryList"></div>
       <div id="bbbHistoryPrint" class="hidden"></div>
@@ -514,6 +543,9 @@
           <label for="bbbLoadPidNotes">Notes for drivers (optional)</label>
           <textarea id="bbbLoadPidNotes" rows="3" maxlength="2000" placeholder="e.g. Use the north gate, code 4471. No left turn onto Hwy 9 — go around."></textarea>
           <p class="helper">Drivers see these notes at the top of Log Load whenever they pick this PID.</p>
+          <h4>Job types &amp; form fields</h4>
+          <p class="helper">Check the job types drivers can log at this PID, then check the fields each form needs. You can change these any time; loads already logged keep what was recorded.</p>
+          <div id="bbbLoadPidFormJobs" class="bbb-pid-jobs"></div>
           <p id="bbbLoadPidFormStatus" class="helper" role="status" aria-live="polite"></p>
           <div class="crew-edit-actions">
             <button id="bbbLoadSavePid" class="button button-primary bbb-load-action" type="submit">Save PID</button>
@@ -1758,8 +1790,8 @@
   <script src="app.js?v=20261126-load-integration"></script>
   <script src="owner-dashboard.js?v=20261126-load-workflow"></script>
   <script src="bbb-load-portal.js?v=20261130-pid-forms"></script>
-  <script src="bbb-load-pids.js?v=20261130-pid-forms"></script>
-  <script src="bbb-load-records.js?v=20261130-admin-self"></script>
+  <script src="bbb-load-pids.js?v=20261201-edit-job-types"></script>
+  <script src="bbb-load-records.js?v=20261201-admin-edit"></script>
   <script src="bbb-load-signup.js?v=20261130-cardfix"></script>
   <script src="bbb-load-drivers.js?v=20261130-drivers"></script>
   <script src="bbb-contact-config.js"></script>

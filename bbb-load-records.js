@@ -356,6 +356,7 @@ async function bbbHistoryOpen() {
   if (!client || !bbbHistoryAllowed()) return;
   bbbHistorySequence++;
   bbbHistoryRows = [];
+  bbbHistoryEditClose();
   $("bbbHistoryTotals").replaceChildren();
   $("bbbHistoryList").replaceChildren();
   $("bbbHistoryDate").value = todayLocal();
@@ -387,10 +388,10 @@ const bbbSumMoved = rows => rows.reduce((sum, row) => sum + (Number(row.weight_m
 
 // Columns only appear when at least one load for that PID has that detail, so printed pages
 // only show the boxes that PID's forms use. columnRows lets every page of a PID share columns.
-function bbbHistoryTable(rows, totalRows = null, columnRows = rows, { showType = false } = {}) {
+function bbbHistoryTable(rows, totalRows = null, columnRows = rows, { showType = false, editable = false } = {}) {
   const has = test => columnRows.some(test);
   const columns = [
-    ["Load #", row => row.load_number],
+    ["Load #", row => editable && row.edited_at ? `${row.load_number} (edited)` : row.load_number],
     ["Date", row => formatDisplayDate(row.load_date)],
     ["Driver", row => row.driver_name],
     ["Truck #", row => row.truck_number || "Not recorded"],
@@ -406,13 +407,16 @@ function bbbHistoryTable(rows, totalRows = null, columnRows = rows, { showType =
     ["Weight-Out", row => bbbFormatLbs(row.weight_out_lbs), has(bbbHasWeight)],
     ["Moved", row => bbbFormatWeight(row.weight_moved_lbs), has(bbbHasWeight)]
   ].filter(column => column[2] !== false);
+  // Admins get an Edit button on each load (on screen only, never on printed pages).
+  const actions = row => editable ? `<td data-label="" class="bbb-history-actions"><button class="button button-secondary"
+    type="button" data-bbb-edit-load="${escapeHtml(row.id)}">Edit</button></td>` : "";
   const total = totalRows && totalRows.some(bbbHasWeight)
     ? `<tfoot><tr><td colspan="${columns.length - 1}" data-label="">Total weight moved</td>
-        <td data-label="Total moved"><strong>${escapeHtml(bbbFormatWeight(bbbSumMoved(totalRows)))}</strong></td></tr></tfoot>` : "";
+        <td data-label="Total moved"><strong>${escapeHtml(bbbFormatWeight(bbbSumMoved(totalRows)))}</strong></td>${editable ? '<td data-label=""></td>' : ""}</tr></tfoot>` : "";
   return `<div class="lawn-table-wrap"><table class="report-table bbb-history-table">
-    <thead><tr>${columns.map(([label]) => `<th>${escapeHtml(label)}</th>`).join("")}</tr></thead>
+    <thead><tr>${columns.map(([label]) => `<th>${escapeHtml(label)}</th>`).join("")}${editable ? "<th></th>" : ""}</tr></thead>
     <tbody>${rows.map(row => `<tr>${columns.map(([label, cell]) =>
-      `<td data-label="${escapeHtml(label)}">${escapeHtml(cell(row))}</td>`).join("")}</tr>`).join("")}</tbody>${total}</table></div>`;
+      `<td data-label="${escapeHtml(label)}">${escapeHtml(cell(row))}</td>`).join("")}${actions(row)}</tr>`).join("")}</tbody>${total}</table></div>`;
 }
 
 // Groups loads by driver, then by PID and form type (Backfill, Excavation, Haul).
@@ -476,7 +480,7 @@ function bbbHistoryRender() {
           ? ` <span class="bbb-moved-chip">${escapeHtml(bbbFormatWeight(bbbSumMoved(form.rows)))} moved</span>` : ""}</h4>
         <button class="button button-secondary" type="button"
           data-bbb-print-driver="${escapeHtml(id)}" data-bbb-print-form="${escapeHtml(key)}">Print PID / PDF</button></div>
-        ${bbbHistoryTable(form.rows, form.rows)}</section>`).join("")}
+        ${bbbHistoryTable(form.rows, form.rows, form.rows, { editable: bbbLoadCanManage() })}</section>`).join("")}
     </section>`).join("") : '<p class="helper">No loads found for this date.</p>';
 }
 
@@ -490,6 +494,7 @@ async function bbbHistoryRefresh() {
     return;
   }
   const sequence = ++bbbHistorySequence;
+  bbbHistoryEditClose();
   $("bbbHistoryRefresh").disabled = true;
   $("bbbHistoryTotals").replaceChildren();
   $("bbbHistoryList").replaceChildren();
@@ -500,7 +505,7 @@ async function bbbHistoryRefresh() {
     if (bbbLoadMembership?.role === "driver") filters.crew_id = bbbLoadMembership.crew_id;
     const rows = await bbbLoadFetchRows(client, "bbb_load_records",
       "id,crew_id,driver_name,truck_number,pid,load_date,load_number,job_type,pickup_destination,dropoff_destination," +
-      "pickup_time,dropoff_time,material,cell,weight_in_lbs,weight_out_lbs,weight_moved_lbs",
+      "pickup_time,dropoff_time,material,cell,weight_in_lbs,weight_out_lbs,weight_moved_lbs,edited_at",
       filters);
     if (sequence !== bbbHistorySequence || client !== bbbLoadActiveClient() ||
       companyId !== $("bbbHistoryCompany").value || date !== $("bbbHistoryDate").value) return;
@@ -522,6 +527,7 @@ $("bbbHistoryRefresh").addEventListener("click", bbbHistoryRefresh);
 for (const id of ["bbbHistoryCompany", "bbbHistoryDate"]) $(id).addEventListener("change", () => {
   bbbHistorySequence++;
   bbbHistoryRows = [];
+  bbbHistoryEditClose();
   $("bbbHistoryTotals").replaceChildren();
   $("bbbHistoryList").replaceChildren();
   $("bbbHistoryRefresh").disabled = false;
@@ -569,5 +575,162 @@ window.addEventListener("afterprint", () => {
   if (bbbHistoryPreviousTitle) {
     document.title = bbbHistoryPreviousTitle;
     bbbHistoryPreviousTitle = "";
+  }
+});
+
+// ---- Admin load edits ----
+// Company admins (and the BBB owner) can correct a submitted load from Load History. The driver,
+// date and load number stay fixed; everything the driver filled in can be changed.
+let bbbHistoryEditRow = null;
+let bbbHistoryEditPids = [];
+let bbbHistoryEditSequence = 0;
+const BBB_EDIT_FIELD_INPUTS = {
+  weight_in: "bbbEditWeightIn", weight_out: "bbbEditWeightOut",
+  pickup_location: "bbbEditPickupLocation", dropoff_location: "bbbEditDropoffLocation",
+  pickup_time: "bbbEditPickupTime", dropoff_time: "bbbEditDropoffTime"
+};
+// Which of the load's own values belong to each optional field.
+const BBB_EDIT_ROW_VALUES = {
+  weight_in: row => row.weight_in_lbs, weight_out: row => row.weight_out_lbs,
+  pickup_location: row => row.pickup_destination, dropoff_location: row => row.dropoff_destination,
+  pickup_time: row => row.pickup_time, dropoff_time: row => row.dropoff_time
+};
+
+function bbbHistoryEditClose() {
+  bbbHistoryEditSequence++;
+  bbbHistoryEditRow = null;
+  $("bbbHistoryEditForm").classList.add("hidden");
+  $("bbbHistoryEditStatus").textContent = "";
+}
+
+// Shows the boxes the chosen PID's form asks for, plus any this load already has filled in,
+// so nothing that was recorded disappears without the admin seeing it.
+function bbbHistoryEditApplyFields() {
+  const row = bbbHistoryEditRow;
+  if (!row) return;
+  const pid = bbbHistoryEditPids.find(item => item.pid === $("bbbEditPid").value);
+  const formFields = pid ? bbbNormalizeJobSettings(pid.job_settings)[$("bbbEditJobType").value]?.fields || [] : [];
+  document.querySelectorAll("#bbbHistoryEditForm [data-bbb-edit-field]").forEach(wrapper => {
+    const key = wrapper.dataset.bbbEditField;
+    const had = BBB_EDIT_ROW_VALUES[key](row);
+    const input = $(BBB_EDIT_FIELD_INPUTS[key]);
+    wrapper.classList.toggle("hidden", !formFields.includes(key) && (had === null || had === undefined || had === "") && input.value === "");
+  });
+}
+
+function bbbEditSelectOptions(select, values, current, emptyLabel) {
+  const list = [...values];
+  if (current && !list.includes(current)) list.push(current);
+  select.innerHTML = `<option value="">${escapeHtml(emptyLabel)}</option>` +
+    list.map(value => `<option value="${escapeHtml(value)}">${escapeHtml(value)}</option>`).join("");
+  select.value = current || "";
+}
+
+async function bbbHistoryEditOpen(row) {
+  const client = bbbLoadActiveClient();
+  const companyId = $("bbbHistoryCompany").value;
+  if (!client || !bbbLoadCanManage() || !companyId) return;
+  const sequence = ++bbbHistoryEditSequence;
+  bbbHistoryEditRow = row;
+  $("bbbHistoryEditForm").reset();
+  $("bbbHistoryEditTitle").textContent = `Edit Load ${row.load_number}`;
+  $("bbbHistoryEditSummary").textContent =
+    `${row.driver_name} · Truck ${row.truck_number || "not recorded"} · ${formatDisplayDate(row.load_date)}`;
+  $("bbbHistoryEditSave").disabled = true;
+  $("bbbHistoryEditStatus").textContent = "Loading PIDs and materials...";
+  $("bbbHistoryEditForm").classList.remove("hidden");
+  $("bbbHistoryEditForm").scrollIntoView({ behavior: "smooth", block: "start" });
+  try {
+    const [pids, materials, cells] = await Promise.all([
+      bbbLoadFetchRows(client, "bbb_load_pids", BBB_PID_COLUMNS, { company_id: companyId }),
+      bbbLoadFetchRows(client, "bbb_load_materials", "id,name", { company_id: companyId }),
+      bbbLoadFetchRows(client, "bbb_load_cells", "id,cell", { company_id: companyId })
+    ]);
+    if (sequence !== bbbHistoryEditSequence || client !== bbbLoadActiveClient()) return;
+    // Every PID is listed here, inactive ones too, since old loads may need fixing.
+    bbbHistoryEditPids = pids.sort((a, b) => a.pid.localeCompare(b.pid, undefined, { numeric: true }));
+    const pidValues = bbbHistoryEditPids.map(item => item.pid);
+    bbbEditSelectOptions($("bbbEditPid"), pidValues, row.pid, "Choose PID");
+    bbbEditSelectOptions($("bbbEditPickupLocation"), pidValues, row.pickup_destination, "None");
+    bbbEditSelectOptions($("bbbEditDropoffLocation"), pidValues, row.dropoff_destination, "None");
+    bbbEditSelectOptions($("bbbEditMaterial"), materials.map(item => item.name).sort((a, b) => a.localeCompare(b)),
+      row.material, "Choose material");
+    bbbEditSelectOptions($("bbbEditCell"), cells.map(item => item.cell).sort((a, b) => a.localeCompare(b)), row.cell, "None");
+    $("bbbEditJobType").value = row.job_type || "haul";
+    $("bbbEditPickupTime").value = bbbTime(row.pickup_time);
+    $("bbbEditDropoffTime").value = bbbTime(row.dropoff_time);
+    $("bbbEditWeightIn").value = row.weight_in_lbs ?? "";
+    $("bbbEditWeightOut").value = row.weight_out_lbs ?? "";
+    bbbHistoryEditApplyFields();
+    $("bbbHistoryEditStatus").textContent = "";
+    $("bbbHistoryEditSave").disabled = false;
+  } catch (error) {
+    if (sequence === bbbHistoryEditSequence) {
+      $("bbbHistoryEditStatus").textContent = bbbLoadError(error, "load PIDs and materials");
+    }
+  }
+}
+
+$("bbbHistoryList").addEventListener("click", event => {
+  if (!(event.target instanceof Element)) return;
+  const button = event.target.closest("[data-bbb-edit-load]");
+  if (!button || bbbLoadSaving) return;
+  const row = bbbHistoryRows.find(item => item.id === button.dataset.bbbEditLoad);
+  if (row) bbbHistoryEditOpen(row);
+});
+$("bbbHistoryEditCancel").addEventListener("click", bbbHistoryEditClose);
+$("bbbEditJobType").addEventListener("change", bbbHistoryEditApplyFields);
+$("bbbEditPid").addEventListener("change", bbbHistoryEditApplyFields);
+
+$("bbbHistoryEditForm").addEventListener("submit", async event => {
+  event.preventDefault();
+  const client = bbbLoadActiveClient();
+  const row = bbbHistoryEditRow;
+  if (!client || !row || bbbLoadSaving || !bbbLoadCanManage()) return;
+  // Hidden boxes are cleared; shown boxes save whatever is in them (blank = not recorded).
+  const shown = key => !document.querySelector(`#bbbHistoryEditForm [data-bbb-edit-field="${key}"]`).classList.contains("hidden");
+  const value = key => shown(key) && $(BBB_EDIT_FIELD_INPUTS[key]).value !== "" ? $(BBB_EDIT_FIELD_INPUTS[key]).value : null;
+  const pounds = key => value(key) === null ? null : Number(value(key));
+  const payload = {
+    p_load_id: row.id, p_job_type: $("bbbEditJobType").value, p_pid: $("bbbEditPid").value,
+    p_material: $("bbbEditMaterial").value.trim(), p_cell: $("bbbEditCell").value.trim() || null,
+    p_pickup_time: value("pickup_time"), p_dropoff_time: value("dropoff_time"),
+    p_weight_in: pounds("weight_in"), p_weight_out: pounds("weight_out"),
+    p_pickup_pid: value("pickup_location"), p_dropoff_pid: value("dropoff_location")
+  };
+  if (!payload.p_job_type || !payload.p_pid || !payload.p_material) {
+    $("bbbHistoryEditStatus").textContent = "Choose a job type, PID and material.";
+    return;
+  }
+  if ([payload.p_weight_in, payload.p_weight_out].some(w => w !== null && (!Number.isInteger(w) || w < 0 || w > 200000))) {
+    $("bbbHistoryEditStatus").textContent = "Enter weights in whole pounds, from 0 to 200,000.";
+    return;
+  }
+  if (payload.p_weight_in !== null && payload.p_weight_out !== null && payload.p_weight_out > payload.p_weight_in) {
+    $("bbbHistoryEditStatus").textContent = "Weight-Out can't be more than Weight-In. Check the scale weights.";
+    return;
+  }
+  bbbLoadSaving = true;
+  $("bbbHistoryEditSave").disabled = true;
+  $("bbbHistoryEditStatus").textContent = "Saving changes...";
+  try {
+    const { error } = await client.rpc("bbb_load_admin_update_job", payload);
+    if (error) throw error;
+    bbbHistoryEditClose();
+    $("bbbHistoryStatus").textContent = `Load ${row.load_number} for ${row.driver_name} updated.`;
+    bbbLoadSaving = false;
+    const message = $("bbbHistoryStatus").textContent;
+    await bbbHistoryRefresh();
+    $("bbbHistoryStatus").textContent = `${message} ${$("bbbHistoryStatus").textContent}`;
+  } catch (error) {
+    console.error("Could not save the load changes.", error);
+    const known = ["Only a company admin", "archived", "from the PID list", "PID from the company list",
+      "cannot be more than", "subscription is not active", "valid load details"].some(text => error.message?.includes(text));
+    $("bbbHistoryEditStatus").textContent = error.code === "PGRST202"
+      ? "Load editing needs setup. Apply supabase/bbb_load_edit_loads.sql in the Five Star project, then refresh."
+      : known ? `${error.message}.` : bbbLoadError(error, "save the load changes");
+  } finally {
+    bbbLoadSaving = false;
+    if (bbbHistoryEditRow) $("bbbHistoryEditSave").disabled = false;
   }
 });
