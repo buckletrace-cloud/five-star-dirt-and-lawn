@@ -1,4 +1,4 @@
--- Apply in the Five Star project after bbb_load_subscriptions.sql (and bbb_load_history_archive.sql).
+-- Apply in the Five Star project after bbb_load_subscriptions.sql.
 -- Safe to re-run.
 --
 -- Company admins (and the BBB owner) can correct a load after it was submitted: job type, PID,
@@ -45,7 +45,8 @@ begin
   if not found or not public.bbb_load_is_company_admin(v_load.company_id) then
     raise exception 'Only a company admin can edit this load' using errcode = '42501';
   end if;
-  if v_load.archived_at is not null then
+  -- archived_at only exists once bbb_load_history_archive.sql is applied.
+  if (pg_catalog.to_jsonb(v_load) ->> 'archived_at') is not null then
     raise exception 'This load is archived and cannot be edited' using errcode = '22023';
   end if;
   if not public.bbb_load_company_can_log(v_load.company_id) then
