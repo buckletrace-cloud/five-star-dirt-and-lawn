@@ -20,3 +20,11 @@ verify_jwt = false
 [auth]
 site_url = "https://bbblogistics.org"
 additional_redirect_urls = ["https://bbblogistics.org/?page=bbb-reset"]
+
+# Load Log subscriptions: checks the caller's login itself (config action is public).
+[functions.bbb-load-billing]
+verify_jwt = false
+
+# Square calls this directly; every request is checked against the Square signature key.
+[functions.bbb-load-square-webhook]
+verify_jwt = false

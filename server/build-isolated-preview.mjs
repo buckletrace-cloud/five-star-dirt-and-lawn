@@ -6,11 +6,11 @@ import { BBB_TEST_URL } from "./isolated-preview-projects.mjs";
 
 const root = resolve(dirname(fileURLToPath(import.meta.url)), "..");
 const assets = [
-  "app.js", "styles.css", "owner-dashboard.js", "bbb-load-portal.js", "bbb-load-records.js",
+  "app.js", "styles.css", "owner-dashboard.js", "bbb-load-portal.js", "bbb-load-pids.js", "bbb-load-records.js", "bbb-load-signup.js", "bbb-load-drivers.js",
   "bbb-contact.js", "bbb-owner-customers.js", "ground-breakers.js", "ground-breakers-live.js",
   "ground-breakers-owner-accounts.js", "turnstile-widget.js", "five-star-private-quotes.js",
   "bbb-logistics-header.png", "bbb-page-background.jpg", "five-star-logo.png",
-  "ground-breakers-logo.png", "ground-breakers-scene.png", "assets/bbb-load-logo.jpg"
+  "ground-breakers-logo.png", "ground-breakers-scene.png", "assets/bbb-load-logo.jpg", "assets/load-log-entry.jpg", "assets/load-log-history.jpg", "assets/load-log-pid.jpg"
 ];
 const replacements = [
   ['<script src="five-star-config.js"></script>', '<script src="/bbb-test-config.js"></script>'],

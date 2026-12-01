@@ -35,10 +35,10 @@ Deno.serve(async request => {
     const crewId = String(body.crewId || "");
     const role = String(body.role || "");
     const needsRole = action === "create" || action === "setRole";
-    if (!["create", "setRole", "deleteCrew"].includes(action) || !uuid.test(companyId) ||
+    if (!["create", "setRole", "deleteCrew", "resetPassword"].includes(action) || !uuid.test(companyId) ||
       (crewId && !uuid.test(crewId)) || (needsRole && !["admin", "driver"].includes(role)) ||
       (action === "create" && role === "driver" && !uuid.test(crewId)) ||
-      (["setRole", "deleteCrew"].includes(action) && !uuid.test(crewId))) {
+      (["setRole", "deleteCrew", "resetPassword"].includes(action) && !uuid.test(crewId))) {
       return reply({ error: "Enter a valid company, crew profile, and role." }, 400);
     }
     const { data: owner, error: ownerError } = await admin.from("bbb_owners")
@@ -67,6 +67,28 @@ Deno.serve(async request => {
         .update({ role }).eq("crew_id", crewId).eq("company_id", companyId).select("user_id");
       if (updateError) throw updateError;
       return reply({ ok: true, updated: updated?.length || 0 });
+    }
+    if (action === "resetPassword") {
+      // Admins set a new password for a crew member's username login. Email logins reset
+      // themselves through the emailed link, so an admin can't take over someone's email account.
+      const password = String(body.password || "");
+      if (password.length < 12 || password.length > 128) {
+        return reply({ error: "Passwords need 12 to 128 characters." }, 400);
+      }
+      const { data: crewMember, error: crewMemberError } = await admin.from("bbb_load_members")
+        .select("user_id").eq("crew_id", crewId).eq("company_id", companyId).maybeSingle();
+      if (crewMemberError) throw crewMemberError;
+      if (!crewMember) return reply({ error: "This crew member doesn't have a sign-in yet." }, 404);
+      const { data: target, error: targetError } = await admin.auth.admin.getUserById(crewMember.user_id);
+      if (targetError || !target.user) throw targetError || new Error("Login not found.");
+      if (!String(target.user.email || "").endsWith("@login.bbblog.invalid")) {
+        return reply({ error: "This person signs in with their email. They can use “Forgot password?” on the sign-in screen." }, 409);
+      }
+      const { error: updateError } = await admin.auth.admin.updateUserById(crewMember.user_id, { password });
+      if (updateError) {
+        return reply({ error: "Choose a stronger password (not a common one)." }, 400);
+      }
+      return reply({ ok: true });
     }
     if (action === "deleteCrew") {
       const { data: records, error: recordsError } = await admin.from("bbb_load_records")
@@ -112,6 +134,8 @@ Deno.serve(async request => {
         throw new Error("Unlinked account requires administrator cleanup.");
       }
       if (saveError.code === "23505") return reply({ error: "This crew profile already has a login." }, 409);
+      // The plan's user limit (bbb_load_subscriptions.sql) blocks extra logins.
+      if (saveError.code === "23514") return reply({ error: saveError.message || "This plan's user limit is reached." }, 409);
       throw saveError;
     }
     return reply({ ok: true });

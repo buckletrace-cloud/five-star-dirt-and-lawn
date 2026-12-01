@@ -43,21 +43,73 @@
         <div class="portal-hero-copy">
           <h2 id="portalHeroTitle">Every load, clearly accounted for.</h2>
           <p>One place to record dump-truck loads, keep them stored, and quickly view or print your records.</p>
+          <div class="portal-hero-actions">
+            <button class="button button-primary" type="button" data-bbb-open-signup>Get Started – from $15/mo</button>
+            <button class="button button-secondary" type="button" data-bbb-open-tab="portalPricing">See Plans</button>
+          </div>
         </div>
         <div class="portal-logo-bubble" aria-label="BBB Load Log logo">
           <span class="portal-logo-fallback">BBB<br><small>LOAD LOG</small></span>
           <img id="portalHeroLogo" src="assets/bbb-load-logo.jpg" alt="BBB Load Log dump truck logo">
         </div>
       </section>
-      <nav class="portal-navigation" aria-label="Main navigation">
-        <details class="portal-what-we-do">
+      <figure class="portal-quote">
+        <blockquote>Paper load tickets have exactly two natural habitats: the cab floor and the wind.</blockquote>
+        <figcaption>— which is why we built this</figcaption>
+      </figure>
+      <p class="portal-pitch">Simple enough to run from the cab, and priced from $15 a month — less than one lost load ticket costs you.</p>
+
+      <div class="portal-tabs">
+        <details class="portal-tab">
           <summary>What We Do</summary>
-          <div class="portal-dropdown">
-            <h2>Load records made simple</h2>
-            <p>Log dump-truck loads, keep records organized, and review or print load history when you need it.</p>
+          <div class="portal-tab-body">
+            <p class="portal-lead">Log dump-truck loads, keep records organized, and review or print load history when you need it. If your drivers can text, they can log a load.</p>
+            <ol class="portal-steps">
+              <li><strong>Tap the job.</strong> Backfill, Excavation, or Haul — pick the PID and the form shows only what that job needs.</li>
+              <li><strong>Punch in the scale.</strong> Weight-In loaded, Weight-Out empty. The difference is figured in pounds and tons.</li>
+              <li><strong>Print when asked.</strong> History by driver and PID, with your company name on top, ready to print or save as a PDF.</li>
+            </ol>
+            <ul class="portal-perks">
+              <li><strong>Tonnage per PID</strong>, added up across every driver.</li>
+              <li><strong>Route notes and gate codes</strong> pop up when a driver picks the PID.</li>
+              <li><strong>Crew logins</strong> made in one step, with a password suggested for you.</li>
+              <li><strong>Built for phones</strong>: big buttons and the number keypad.</li>
+            </ul>
           </div>
         </details>
-      </nav>
+        <details id="portalPricing" class="portal-tab">
+          <summary>Plans &amp; Pricing</summary>
+          <div class="portal-tab-body">
+            <p class="portal-lead">Every plan gets every feature. Pay monthly, cancel anytime. "Users" are sign-ins — you, your admins, and your drivers.</p>
+            <div class="portal-price-grid">
+              <article class="portal-price"><h3>1–15 users</h3><p class="portal-price-amount">$15<span>/month</span></p></article>
+              <article class="portal-price portal-price-featured"><h3>16–30 users</h3><p class="portal-price-amount">$25<span>/month</span></p></article>
+              <article class="portal-price"><h3>31–50 users</h3><p class="portal-price-amount">$40<span>/month</span></p></article>
+              <article class="portal-price portal-price-contact"><h3>51+ users</h3><p class="portal-price-amount">Let's talk</p>
+                <button class="button button-secondary" type="button" data-bbb-contact-sales>Contact Us</button></article>
+            </div>
+            <button class="button button-primary portal-pricing-cta" type="button" data-bbb-open-signup>Create an Account</button>
+          </div>
+        </details>
+        <details class="portal-tab">
+          <summary>See It on a Phone</summary>
+          <div class="portal-tab-body">
+            <p class="portal-lead">Real Load Log screens, shown with sample data.</p>
+            <div class="portal-shot-row">
+              <figure class="portal-shot"><div class="portal-phone"><img src="assets/load-log-entry.jpg" width="560" height="1181" loading="lazy"
+                alt="Log Load screen: Haul selected, PID P100 with its gate-code note, then load date, pick-up time and Weight-In"></div>
+                <figcaption>Logging a haul</figcaption></figure>
+              <figure class="portal-shot"><div class="portal-phone"><img src="assets/load-log-history.jpg" width="560" height="1181" loading="lazy"
+                alt="Load History screen: weight moved by PID for all drivers, then each driver's loads with totals"></div>
+                <figcaption>Tonnage by PID</figcaption></figure>
+              <figure class="portal-shot"><div class="portal-phone"><img src="assets/load-log-pid.jpg" width="560" height="1221" loading="lazy"
+                alt="PID settings screen: address, contact, driver notes, and checkboxes for which fields Backfill, Excavation and Haul forms need"></div>
+                <figcaption>PID forms and notes</figcaption></figure>
+            </div>
+          </div>
+        </details>
+      </div>
+
       <section id="portalContact" class="portal-contact panel">
         <div>
           <h2>How can we help?</h2>
@@ -120,21 +172,74 @@
     </section>
 
     <section id="bbbLoadAuthScreen" class="screen bbb-load-surface hidden">
-      <div class="intro"><h2>Load Log Sign In</h2><p>Owners use their email; company staff use their username.</p></div>
+      <div class="intro"><h2>Load Log Sign In</h2><p>Sign in with your email, or with the username your company admin gave you.</p></div>
       <form id="bbbLoadAuthForm" class="panel auth-panel">
         <label for="bbbLoadUsername">Email or username</label><input id="bbbLoadUsername" autocomplete="username" maxlength="254" required>
         <label for="bbbLoadPassword">Password</label><input id="bbbLoadPassword" type="password" autocomplete="current-password" maxlength="128" required>
         <p id="bbbLoadAuthStatus" class="helper" role="status" aria-live="polite"></p>
-        <button id="bbbLoadOwnerRecovery" class="button button-secondary" type="button">Forgot owner password?</button>
+        <button id="bbbLoadOwnerRecovery" class="button button-secondary" type="button">Forgot password?</button>
         <div class="auth-actions">
           <button id="bbbLoadAuthBack" class="button button-secondary" type="button">Back</button>
           <button id="bbbLoadAuthSubmit" class="button button-primary" type="submit">Sign In</button>
         </div>
       </form>
+      <div class="panel bbb-signup-cta">
+        <div><strong>New to Load Log?</strong><p class="helper">Plans from $15/month for up to 15 users.</p></div>
+        <button id="bbbLoadOpenSignup" class="button button-primary" type="button">Create an Account</button>
+      </div>
+    </section>
+
+    <section id="bbbLoadSignupScreen" class="screen bbb-load-surface hidden">
+      <div class="intro"><h2>Create a Load Log Account</h2>
+        <p>For company foremen and self contractors. You'll be the admin of your account and can add your own drivers.</p></div>
+      <form id="bbbSignupForm" class="panel auth-panel">
+        <div class="two-column">
+          <div><label for="bbbSignupFirst">First name</label><input id="bbbSignupFirst" maxlength="100" autocomplete="given-name" required></div>
+          <div><label for="bbbSignupLast">Last name</label><input id="bbbSignupLast" maxlength="100" autocomplete="family-name" required></div>
+        </div>
+        <label for="bbbSignupEmail">Email</label><input id="bbbSignupEmail" type="email" maxlength="254" autocomplete="email" inputmode="email" required>
+        <label for="bbbSignupPhone">Phone (optional)</label><input id="bbbSignupPhone" type="tel" maxlength="100" autocomplete="tel">
+        <label for="bbbSignupPassword">Password (at least 12 characters)</label>
+        <input id="bbbSignupPassword" type="password" minlength="12" maxlength="128" autocomplete="new-password" required>
+        <label for="bbbSignupConfirm">Confirm password</label>
+        <input id="bbbSignupConfirm" type="password" minlength="12" maxlength="128" autocomplete="new-password" required>
+        <div id="bbbSignupCaptcha" class="bbb-signup-captcha hidden"></div>
+        <p id="bbbSignupStatus" class="helper" role="status" aria-live="polite"></p>
+        <div class="auth-actions">
+          <button id="bbbSignupBack" class="button button-secondary" type="button">Back to Sign In</button>
+          <button id="bbbSignupSubmit" class="button button-primary" type="submit">Create Account</button>
+        </div>
+      </form>
+    </section>
+
+    <section id="bbbLoadPlanScreen" class="screen bbb-load-surface hidden">
+      <div class="section-heading">
+        <div><h2>Choose Your Plan</h2></div>
+        <button id="bbbPlanSignOut" class="button button-secondary" type="button">Sign Out</button>
+      </div>
+      <form id="bbbPlanForm" class="panel">
+        <p id="bbbPlanWho" class="helper"></p>
+        <label for="bbbPlanCompany">Business name (your company, or your own name if you work for yourself)</label>
+        <input id="bbbPlanCompany" maxlength="200" autocomplete="organization" required>
+        <div class="two-column">
+          <div><label for="bbbPlanFirst">First name</label><input id="bbbPlanFirst" maxlength="100" autocomplete="given-name" required></div>
+          <div><label for="bbbPlanLast">Last name</label><input id="bbbPlanLast" maxlength="100" autocomplete="family-name" required></div>
+        </div>
+        <label for="bbbPlanPhone">Phone (optional)</label><input id="bbbPlanPhone" type="tel" maxlength="100" autocomplete="tel">
+        <fieldset class="bbb-tier-picker">
+          <legend>Users (logins, including you)</legend>
+          <div id="bbbPlanTiers" class="bbb-tiers"></div>
+        </fieldset>
+        <label>Card</label>
+        <div id="bbbPlanCard" class="bbb-card-box"></div>
+        <p class="helper">Billed monthly by Square until you cancel. Your card is handled by Square and never stored on this site.</p>
+        <p id="bbbPlanStatus" class="helper" role="status" aria-live="polite"></p>
+        <button id="bbbPlanSubmit" class="button button-primary bbb-wide-button" type="submit" disabled>Subscribe</button>
+      </form>
     </section>
 
     <section id="bbbOwnerResetScreen" class="screen hidden">
-      <div class="intro"><h2>Reset BBB Owner Password</h2><p>Choose a new password for your main BBB Sign In. Keep it private.</p></div>
+      <div class="intro"><h2>Reset Your Password</h2><p>Choose a new password for your email sign-in. Keep it private.</p></div>
       <form id="bbbOwnerResetForm" class="panel auth-panel">
         <p id="bbbOwnerRecoveryStatus" class="helper" role="status" aria-live="polite"></p>
         <label for="bbbOwnerNewPassword">New password (at least 12 characters)</label>
@@ -154,11 +259,16 @@
         <div><h2>Load Log</h2></div>
         <button id="openBbbAdmin" class="button button-secondary" type="button">BBB Admin</button>
       </div>
+      <div id="bbbLoadPlanBanner" class="panel bbb-plan-banner hidden" role="status">
+        <p id="bbbLoadPlanBannerText"></p>
+        <button id="bbbLoadPlanBannerOpen" class="button button-primary" type="button">Open Subscription</button>
+      </div>
       <div class="home-role-grid bbb-load-menu">
         <button id="openBbbLogLoad" class="home-role-button company-role-bubble dirtworks-load-history" type="button">Log Load</button>
         <button id="openBbbLoadCompanies" class="home-role-button company-role-bubble dirtworks-crew-management" type="button">Companies</button>
         <button id="openBbbLoadMyCompany" class="home-role-button company-role-bubble dirtworks-crew-management hidden" type="button">My Company</button>
         <button id="openBbbLoadHistory" class="home-role-button company-role-bubble dirtworks-equipment bbb-load-centered" type="button">Load History</button>
+        <button id="openBbbLoadDrivers" class="home-role-button company-role-bubble dirtworks-load-history hidden" type="button">Drivers</button>
       </div>
     </section>
 
@@ -172,17 +282,40 @@
         <label id="bbbEntryDriverLabel" for="bbbEntryDriver">Driver</label><select id="bbbEntryDriver" required><option value="">Choose driver</option></select>
         <p id="bbbEntryDriverSummary" class="helper hidden" aria-live="polite"></p>
         <p id="bbbEntryTruckSummary" class="helper hidden" aria-live="polite"></p>
-        <label for="bbbEntryDate">Load date</label>
-        <div class="stamp-row"><input id="bbbEntryDate" type="date" required><button id="bbbEntryToday" class="button button-secondary" type="button">Today</button></div>
-        <label for="bbbEntryPid">PID</label><select id="bbbEntryPid" required><option value="">Choose PID</option></select>
-        <label for="bbbEntryPickupTime">Pickup time</label>
-        <div class="stamp-row"><input id="bbbEntryPickupTime" type="time" required><button id="bbbEntryStampPickup" class="button button-secondary" type="button">Set to Now</button></div>
-        <label for="bbbEntryDropoffTime">Drop-off time</label>
-        <div class="stamp-row"><input id="bbbEntryDropoffTime" type="time" required><button id="bbbEntryStampDropoff" class="button button-secondary" type="button">Set to Now</button></div>
-        <label for="bbbEntryMaterial">Material hauled</label><select id="bbbEntryMaterial" required><option value="">Choose material</option></select>
-        <label for="bbbEntryCell">Cell (optional)</label><select id="bbbEntryCell"><option value="">None</option></select>
+        <fieldset class="bbb-job-picker">
+          <legend>Job type</legend>
+          <div class="bbb-job-bubbles">
+            <button class="home-role-button bbb-job-bubble bbb-job-backfill" type="button" data-bbb-job="backfill" aria-pressed="false">Backfill</button>
+            <button class="home-role-button bbb-job-bubble bbb-job-excavation" type="button" data-bbb-job="excavation" aria-pressed="false">Excavation</button>
+            <button class="home-role-button bbb-job-bubble bbb-job-haul" type="button" data-bbb-job="haul" aria-pressed="false">Haul</button>
+          </div>
+        </fieldset>
+        <div id="bbbEntryJobFields" class="hidden">
+          <label for="bbbEntryPid">PID</label><select id="bbbEntryPid" required><option value="">Choose PID</option></select>
+          <aside id="bbbEntryPidNotes" class="bbb-pid-notes hidden" aria-live="polite">
+            <strong>Notes for this PID</strong><p id="bbbEntryPidNotesText"></p></aside>
+          <div id="bbbEntryPidFields" class="hidden">
+            <label for="bbbEntryDate">Load date</label>
+            <div class="stamp-row"><input id="bbbEntryDate" type="date" required><button id="bbbEntryToday" class="button button-secondary" type="button">Today</button></div>
+            <div data-bbb-field="pickup_time" class="hidden"><label for="bbbEntryPickupTime">Pick-up time</label>
+              <div class="stamp-row"><input id="bbbEntryPickupTime" type="time"><button id="bbbEntryStampPickup" class="button button-secondary" type="button">Set to Now</button></div></div>
+            <div data-bbb-field="weight_in" class="hidden"><label for="bbbEntryWeightIn">Weight-In (lbs)</label>
+              <input id="bbbEntryWeightIn" type="number" inputmode="numeric" min="0" max="200000" step="1" placeholder="e.g. 72500"></div>
+            <div data-bbb-field="dropoff_time" class="hidden"><label for="bbbEntryDropoffTime">Drop-off time</label>
+              <div class="stamp-row"><input id="bbbEntryDropoffTime" type="time"><button id="bbbEntryStampDropoff" class="button button-secondary" type="button">Set to Now</button></div></div>
+            <div data-bbb-field="weight_out" class="hidden"><label for="bbbEntryWeightOut">Weight-Out (lbs)</label>
+              <input id="bbbEntryWeightOut" type="number" inputmode="numeric" min="0" max="200000" step="1" placeholder="e.g. 32000"></div>
+            <div data-bbb-field="pickup_location" class="hidden"><label for="bbbEntryPickupLocation">Pick-up location</label>
+              <select id="bbbEntryPickupLocation"><option value="">Choose pick-up PID</option></select></div>
+            <div data-bbb-field="dropoff_location" class="hidden"><label for="bbbEntryDropoffLocation">Drop-off location</label>
+              <select id="bbbEntryDropoffLocation"><option value="">Choose drop-off PID</option></select></div>
+            <label for="bbbEntryMaterial">Material hauled</label><select id="bbbEntryMaterial" required><option value="">Choose material</option></select>
+            <label for="bbbEntryCell">Cell (optional)</label><select id="bbbEntryCell"><option value="">None</option></select>
+          </div>
+        </div>
         <p class="helper">The load number is assigned automatically for this driver and date.</p>
         <p id="bbbEntryStatus" class="helper" role="status" aria-live="polite"></p>
+        <p id="bbbEntryWeightMoved" class="bbb-weight-moved hidden" aria-live="polite"></p>
         <button id="bbbEntrySave" class="button button-primary" type="submit" disabled>Submit Load</button>
       </form>
     </section>
@@ -198,8 +331,34 @@
         <div class="crew-edit-actions"><button id="bbbHistoryRefresh" class="button button-secondary" type="button">View Loads</button></div>
         <p id="bbbHistoryStatus" class="helper" role="status" aria-live="polite"></p>
       </div>
+      <div id="bbbHistoryTotals"></div>
       <div id="bbbHistoryList"></div>
       <div id="bbbHistoryPrint" class="hidden"></div>
+    </section>
+
+    <section id="bbbLoadDriversScreen" class="screen bbb-load-surface hidden">
+      <div class="section-heading">
+        <div><h2>Drivers</h2></div>
+        <button class="button button-secondary" type="button" data-bbb-load-back>Back</button>
+      </div>
+      <div class="panel">
+        <label id="bbbDriversCompanyLabel" for="bbbDriversCompany">Company</label>
+        <select id="bbbDriversCompany"><option value="">Choose company</option></select>
+        <div class="bbb-range-buttons" role="group" aria-label="Date range">
+          <button class="button button-secondary" type="button" data-bbb-driver-range="today">Today</button>
+          <button class="button button-secondary" type="button" data-bbb-driver-range="week">This Week</button>
+          <button class="button button-secondary" type="button" data-bbb-driver-range="month">This Month</button>
+          <button class="button button-secondary" type="button" data-bbb-driver-range="all">All Time</button>
+        </div>
+        <div class="two-column">
+          <div><label for="bbbDriversFrom">From</label><input id="bbbDriversFrom" type="date"></div>
+          <div><label for="bbbDriversTo">To</label><input id="bbbDriversTo" type="date"></div>
+        </div>
+        <div class="crew-edit-actions"><button id="bbbDriversRefresh" class="button button-primary bbb-load-action" type="button">Show Drivers</button></div>
+        <p class="helper">Haul time is drop-off time minus pick-up time, counted on loads that have both times.</p>
+        <p id="bbbDriversStatus" class="helper" role="status" aria-live="polite"></p>
+      </div>
+      <div id="bbbDriversList"></div>
     </section>
 
     <section id="bbbLoadCompaniesScreen" class="screen bbb-load-surface hidden">
@@ -210,7 +369,9 @@
       <div class="crew-edit-actions">
         <button id="bbbLoadAddCompany" class="button button-primary bbb-load-action" type="button">Add Company</button>
         <button id="bbbLoadRefreshCompanies" class="button button-secondary" type="button">Refresh</button>
+        <button id="bbbLoadSetupPlans" class="button button-secondary" type="button">Set Up Square Plans</button>
       </div>
+      <pre id="bbbLoadSetupPlansResult" class="bbb-setup-result hidden"></pre>
       <p id="bbbLoadCompaniesStatus" class="helper" role="status" aria-live="polite"></p>
       <div id="bbbLoadCompaniesList" class="bbb-load-company-grid"></div>
       <form id="bbbLoadCompanyForm" class="panel hidden">
@@ -236,10 +397,39 @@
         <div><h2 id="bbbLoadCompanyViewTitle"></h2></div>
         <button id="bbbLoadBackToCompanies" class="button button-secondary" type="button">Back to Companies</button>
       </div>
+      <section id="bbbLoadSubscriptionPanel" class="panel bbb-subscription hidden">
+        <div class="section-heading"><h3>Subscription</h3><span id="bbbSubBadge" class="bbb-sub-badge"></span></div>
+        <dl id="bbbSubDetails" class="bbb-load-company-details bbb-sub-details"></dl>
+        <p id="bbbSubStatus" class="helper" role="status" aria-live="polite"></p>
+        <div class="crew-edit-actions bbb-sub-actions">
+          <a id="bbbSubPayInvoice" class="button button-primary hidden" target="_blank" rel="noopener">Pay Open Invoice</a>
+          <button id="bbbSubUpdateCard" class="button button-secondary" type="button">Update Card</button>
+          <button id="bbbSubChangePlan" class="button button-secondary" type="button">Change Plan</button>
+          <button id="bbbSubRefresh" class="button button-secondary" type="button">Refresh</button>
+          <button id="bbbSubCancel" class="button button-secondary" type="button">Cancel Subscription</button>
+        </div>
+        <form id="bbbSubCardForm" class="bbb-sub-form hidden">
+          <h4 id="bbbSubCardTitle">Update Card</h4>
+          <div id="bbbSubCard" class="bbb-card-box"></div>
+          <div class="crew-edit-actions">
+            <button id="bbbSubCardSave" class="button button-primary bbb-load-action" type="submit">Save Card</button>
+            <button id="bbbSubCardCancel" class="button button-secondary" type="button">Cancel</button>
+          </div>
+        </form>
+        <form id="bbbSubPlanForm" class="bbb-sub-form hidden">
+          <h4>Change Plan</h4>
+          <div id="bbbSubTiers" class="bbb-tiers"></div>
+          <div class="crew-edit-actions">
+            <button id="bbbSubPlanSave" class="button button-primary bbb-load-action" type="submit">Switch Plan</button>
+            <button id="bbbSubPlanCancel" class="button button-secondary" type="button">Cancel</button>
+          </div>
+        </form>
+      </section>
       <div id="bbbLoadCompanyDetails" class="panel"></div>
       <div id="bbbLoadAdminAccountArea" class="crew-edit-actions hidden"><button id="bbbLoadCreateAdmin" class="button button-secondary" type="button">Create Company Admin Login</button></div>
       <section class="panel">
         <h3>Crew</h3>
+        <p id="bbbLoadUserCount" class="helper bbb-user-count hidden"></p>
         <p id="bbbLoadCrewStatus" class="helper" role="status" aria-live="polite"></p>
         <div id="bbbLoadCrewList" class="bbb-load-crew-list"></div>
         <div class="crew-edit-actions"><button id="bbbLoadAddCrew" class="button button-secondary" type="button">Add Crew</button></div>
@@ -254,6 +444,28 @@
           <label for="bbbLoadCrewPhone">Phone</label><input id="bbbLoadCrewPhone" type="tel" maxlength="100">
           <label for="bbbLoadCrewRole">Role (Admin gives this member's login company admin access)</label>
           <select id="bbbLoadCrewRole"><option value="driver">Truck Driver</option><option value="admin">Admin</option></select>
+          <fieldset id="bbbLoadCrewLoginBox" class="bbb-crew-login">
+            <legend>Sign-in</legend>
+            <label class="check-row"><input id="bbbLoadCrewMakeLogin" type="checkbox"> <span>Create a username and password for this person</span></label>
+            <div id="bbbLoadCrewLoginFields" class="hidden">
+              <label for="bbbLoadCrewUsername">Username (3–32 letters, numbers, dots, dashes)</label>
+              <input id="bbbLoadCrewUsername" maxlength="32" autocomplete="off" autocapitalize="none" spellcheck="false" inputmode="email">
+              <label for="bbbLoadCrewPassword">Password (at least 12 characters)</label>
+              <div class="stamp-row"><input id="bbbLoadCrewPassword" type="text" maxlength="128" autocomplete="off" autocapitalize="none" spellcheck="false">
+                <button id="bbbLoadCrewSuggest" class="button button-secondary" type="button">Make One for Me</button></div>
+              <p class="helper">Give these to the person after you save. The password won't be shown again.</p>
+            </div>
+            <p id="bbbLoadCrewLoginNote" class="helper hidden"></p>
+            <div id="bbbLoadCrewResetBox" class="hidden">
+              <label class="check-row"><input id="bbbLoadCrewResetLogin" type="checkbox"> <span>Set a new password (if they forgot it)</span></label>
+              <div id="bbbLoadCrewResetFields" class="hidden">
+                <label for="bbbLoadCrewNewPassword">New password (at least 12 characters)</label>
+                <div class="stamp-row"><input id="bbbLoadCrewNewPassword" type="text" maxlength="128" autocomplete="off" autocapitalize="none" spellcheck="false">
+                  <button id="bbbLoadCrewSuggestNew" class="button button-secondary" type="button">Make One for Me</button></div>
+                <p class="helper">Their username stays the same. Give them the new password after you save.</p>
+              </div>
+            </div>
+          </fieldset>
           <p id="bbbLoadCrewFormStatus" class="helper" role="status" aria-live="polite"></p>
           <div class="crew-edit-actions">
             <button id="bbbLoadSaveCrew" class="button button-primary bbb-load-action" type="submit">Save Crew Profile</button>
@@ -263,13 +475,83 @@
       </section>
       <section class="panel">
         <h3>PIDs</h3>
-        <p class="helper">PIDs appear as choices in the Log Load PID dropdown.</p>
+        <p class="helper">PIDs are the job sites drivers choose in Log Load, and the choices for pick-up and drop-off locations. Use View to pick which job types and fields each PID's form needs.</p>
         <p id="bbbLoadPidsStatus" class="helper" role="status" aria-live="polite"></p>
-        <div id="bbbLoadPidsList" class="bbb-load-crew-list"></div>
-        <form id="bbbLoadPidForm">
-          <label for="bbbLoadPidValue">PID (up to 10 characters)</label><input id="bbbLoadPidValue" maxlength="10" required>
-          <div class="crew-edit-actions"><button id="bbbLoadAddPid" class="button button-secondary" type="submit">Add PID</button>
-            <button id="bbbLoadCancelPid" class="button button-secondary hidden" type="button">Cancel</button></div>
+        <div id="bbbLoadPidsList"></div>
+        <div class="crew-edit-actions"><button id="bbbLoadAddPid" class="button button-secondary" type="button">Add PID</button></div>
+        <form id="bbbLoadPidForm" class="bbb-pid-form hidden">
+          <h4 id="bbbLoadPidFormTitle">Add PID</h4>
+          <div class="two-column">
+            <div><label for="bbbLoadPidValue">PID (up to 10 characters)</label><input id="bbbLoadPidValue" maxlength="10" required></div>
+            <div><label for="bbbLoadPidName">PID name</label><input id="bbbLoadPidName" maxlength="200" required></div>
+          </div>
+          <label for="bbbLoadPidAddress">Address</label><input id="bbbLoadPidAddress" maxlength="500" autocomplete="off">
+          <div class="two-column">
+            <div><label for="bbbLoadPidContact">Contact person</label><input id="bbbLoadPidContact" maxlength="200" autocomplete="off"></div>
+            <div><label for="bbbLoadPidPhone">Contact phone</label><input id="bbbLoadPidPhone" type="tel" maxlength="100" autocomplete="off"></div>
+          </div>
+          <div class="two-column">
+            <div><label for="bbbLoadPidStarted">Date started</label><input id="bbbLoadPidStarted" type="date"></div>
+            <div><label for="bbbLoadPidEnded">Date ended</label><input id="bbbLoadPidEnded" type="date"></div>
+          </div>
+          <label for="bbbLoadPidStatus">Status</label>
+          <select id="bbbLoadPidStatus"><option value="not_set">Not Set</option><option value="in_progress">In Progress</option><option value="finished">Finished</option></select>
+          <label class="check-row bbb-pid-active"><input id="bbbLoadPidActive" type="checkbox" checked>
+            <span>Active — drivers can pick this PID and log loads to it</span></label>
+          <label for="bbbLoadPidNotes">Notes for drivers (optional)</label>
+          <textarea id="bbbLoadPidNotes" rows="3" maxlength="2000" placeholder="e.g. Use the north gate, code 4471. No left turn onto Hwy 9 — go around."></textarea>
+          <p class="helper">Drivers see these notes at the top of Log Load whenever they pick this PID.</p>
+          <p id="bbbLoadPidFormStatus" class="helper" role="status" aria-live="polite"></p>
+          <div class="crew-edit-actions">
+            <button id="bbbLoadSavePid" class="button button-primary bbb-load-action" type="submit">Save PID</button>
+            <button id="bbbLoadCancelPid" class="button button-secondary" type="button">Cancel</button>
+          </div>
+        </form>
+        <form id="bbbLoadPidView" class="bbb-pid-view hidden">
+          <div class="section-heading"><h4 id="bbbLoadPidViewTitle"></h4>
+            <button id="bbbLoadPidViewClose" class="button button-secondary" type="button">Close</button></div>
+          <dl id="bbbLoadPidViewDetails" class="bbb-load-company-details bbb-pid-details"></dl>
+          <p class="helper">Check the job types drivers can log at this PID, then check the fields each form needs. Checked fields are required on the form.</p>
+          <div id="bbbLoadPidJobSettings" class="bbb-pid-jobs"></div>
+          <p id="bbbLoadPidViewStatus" class="helper" role="status" aria-live="polite"></p>
+          <div class="crew-edit-actions">
+            <button id="bbbLoadSavePidSettings" class="button button-primary bbb-load-action" type="submit">Save Form Settings</button>
+            <button id="bbbLoadEditViewedPid" class="button button-secondary" type="button">Edit PID Details</button>
+          </div>
+          <div class="bbb-pid-report-box">
+            <h4>Report &amp; Load History</h4>
+            <p class="helper">Pick the dates to look at. The report shows weight moved and load counts by material and job type (no notes or driver details).</p>
+            <div class="bbb-range-buttons" role="group" aria-label="Report dates">
+              <button class="button button-secondary" type="button" data-bbb-pid-range="month">This Month</button>
+              <button class="button button-secondary" type="button" data-bbb-pid-range="last-month">Last Month</button>
+              <button class="button button-secondary" type="button" data-bbb-pid-range="year">This Year</button>
+              <button class="button button-secondary is-selected" type="button" data-bbb-pid-range="all">All Time</button>
+            </div>
+            <div class="two-column">
+              <div><label for="bbbPidReportFrom">From</label><input id="bbbPidReportFrom" type="date"></div>
+              <div><label for="bbbPidReportTo">To</label><input id="bbbPidReportTo" type="date"></div>
+            </div>
+            <fieldset class="bbb-report-options">
+              <legend>What to print</legend>
+              <div class="bbb-report-option-grid">
+                <label class="check-row"><input type="checkbox" data-bbb-report-option="weightIn" checked> <span>Weight-In</span></label>
+                <label class="check-row"><input type="checkbox" data-bbb-report-option="weightOut" checked> <span>Weight-Out</span></label>
+                <label class="check-row"><input type="checkbox" data-bbb-report-option="moved" checked> <span>Weight moved</span></label>
+                <label class="check-row"><input type="checkbox" data-bbb-report-option="haul"> <span>Haul time</span></label>
+                <label class="check-row"><input type="checkbox" data-bbb-report-option="byMaterial" checked> <span>Loads by material</span></label>
+                <label class="check-row"><input type="checkbox" data-bbb-report-option="byJobType" checked> <span>Loads by job type</span></label>
+              </div>
+              <p class="helper">The load count and PID details always print.</p>
+            </fieldset>
+            <p id="bbbPidReportStatus" class="helper" role="status" aria-live="polite"></p>
+            <div class="bbb-pid-report-actions">
+              <button id="bbbPidReportView" class="button button-secondary" type="button">View Numbers</button>
+              <button id="bbbPidReportPrint" class="button button-primary" type="button">Print PID Report / PDF</button>
+              <button id="bbbPidHistoryView" class="button button-secondary" type="button">View Load History</button>
+            </div>
+            <div id="bbbPidReportPreview" class="bbb-paper hidden"></div>
+            <div id="bbbPidHistory" class="bbb-pid-history hidden"></div>
+          </div>
         </form>
       </section>
       <section class="panel">
@@ -1455,14 +1737,18 @@
   </footer>
 
   <div id="toast" class="toast" role="status" aria-live="polite"></div>
+  <div id="bbbPidReportSheet" class="bbb-pid-report-sheet" aria-hidden="true"></div>
   <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
   <script src="five-star-config.js"></script>
   <script src="dirtworks-config.js"></script>
   <script src="https://cdn.jsdelivr.net/npm/qrcode-generator@1.4.4/qrcode.js"></script>
   <script src="app.js?v=20261126-load-integration"></script>
   <script src="owner-dashboard.js?v=20261126-load-workflow"></script>
-  <script src="bbb-load-portal.js?v=20261127-pid-list"></script>
-  <script src="bbb-load-records.js?v=20261127-pid-list"></script>
+  <script src="bbb-load-portal.js?v=20261130-pid-forms"></script>
+  <script src="bbb-load-pids.js?v=20261130-pid-forms"></script>
+  <script src="bbb-load-records.js?v=20261130-pid-forms"></script>
+  <script src="bbb-load-signup.js?v=20261130-subscriptions"></script>
+  <script src="bbb-load-drivers.js?v=20261130-drivers"></script>
   <script src="bbb-contact-config.js"></script>
   <script src="bbb-contact.js?v=20261126-load-inbox"></script>
   <script src="bbb-customers-config.js"></script>

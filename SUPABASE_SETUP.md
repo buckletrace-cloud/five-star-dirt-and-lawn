@@ -441,3 +441,24 @@ Photos are shrunk in the browser (longest side 1600 px, JPEG) so five fit within
 Fixed: an inbox that was switched off used to switch off the whole Ground Breakers service on Netlify (including PIN sign-in).
 
 Verified with 87 automated tests (local PostgreSQL-compatible engine and fake providers), rolled-back workflow checks against the test branch database, and browser checks with a mock backend. Not yet verified: a real browser sign-in and form submission against a deployed site, because this workspace cannot reach Supabase or Netlify.
+
+## BBB Load Log PIDs, job-type forms, and weights
+
+Apply `supabase/bbb_load_pid_forms.sql` in the Five Star project (after `bbb_load_workflow.sql`), then publish the site with `bbb-load-pids.js`. PIDs gain a name, address, contact person and phone, and per-PID settings for which job types (Backfill, Excavation, Haul) can be logged and which fields each form requires (Weight-In, Weight-Out, Pick-up/Drop-off Location, Pick-up/Drop-off Time). Weights are whole pounds; weight moved = Weight-In (loaded) − Weight-Out (empty), shown in pounds and tons (2,000 lbs = 1 ton) and totaled per PID across drivers. Existing PIDs start with every job type allowed and pick-up/drop-off times on, so the current form keeps working. Tests: `server/bbb-load-pid-forms-sql.test.mjs`.
+
+## BBB Load Log self sign-up and Square subscriptions
+
+This deliberately allows public self-registration **for the Load Log only**: anyone (a company foreman or a self contractor) can create an email login, confirm it, choose a plan and pay. The person becomes the admin of a new company and adds their own crew. Tiers are by number of logins in the company: 1–15 users $15/month, 16–30 $25/month, 31–50 $40/month; 51+ is "Contact BBB Load Log". Unpaid, canceled or past-due companies can still sign in, view and print, but cannot log new loads. Companies the BBB owner created by hand have no subscription and are unchanged (unlimited, always able to log).
+
+Setup, in order:
+
+1. **Database:** apply `supabase/bbb_load_subscriptions.sql` in the Five Star project after `bbb_load_pid_forms.sql`. Tests: `server/bbb-load-subscriptions-sql.test.mjs`, `server/bbb-load-square-billing.test.mjs`.
+2. **Supabase Auth (Five Star project → Authentication):** turn on email sign-ups and "Confirm email". Add `https://bbblogistics.org/?page=load-sign-in` to the redirect URLs (and keep the existing `?page=bbb-reset`). Recommended: Bot and Abuse Protection → Turnstile, then add `window.BBB_SIGNUP_TURNSTILE_SITE_KEY = "…";` to an ignored config script on the site. Set up custom SMTP if you expect more than a handful of sign-ups per hour.
+3. **Square (developer.squareup.com):** create an application. Start in **Sandbox**. Note its Application ID, an access token, and a Location ID.
+4. **Secrets (Five Star project → Edge Functions → Secrets):** `SQUARE_ENVIRONMENT` (`sandbox` or `production`), `SQUARE_ACCESS_TOKEN`, `SQUARE_APPLICATION_ID`, `SQUARE_LOCATION_ID`. Never put these in browser files or chat.
+5. **Deploy functions:** `bbb-load-billing`, `bbb-load-square-webhook`, and the updated `bbb-load-accounts` (all `verify_jwt = false` per `supabase/config.toml`; each checks the caller itself).
+6. **Plans:** sign in as the BBB owner → Load Log → Companies → **Set Up Square Plans** (once per environment). Copy the three IDs it shows into secrets `SQUARE_PLAN_T15`, `SQUARE_PLAN_T30`, `SQUARE_PLAN_T50`.
+7. **Webhook (Square app → Webhooks):** add a subscription to `https://gffdczcokrhhkrpubacx.supabase.co/functions/v1/bbb-load-square-webhook` for `subscription.created`, `subscription.updated`, `invoice.payment_made`, `invoice.scheduled_charge_failed`, `invoice.updated`. Put its signature key in `SQUARE_WEBHOOK_SIGNATURE_KEY` and the exact URL in `SQUARE_WEBHOOK_URL`.
+8. **Test in Sandbox** with Square's test cards (sign up, pay, add drivers up to the limit, change plan, cancel, decline card). Then repeat steps 3–7 with production credentials and `SQUARE_ENVIRONMENT=production`.
+
+Notes: plan upgrades raise the user limit immediately; Square bills the new price from the next billing date. Downgrades are refused while the company has more logins than the smaller plan allows. When a monthly charge fails, Square emails an invoice with a pay link; the admin's Subscription panel shows "Pay Open Invoice" and logging resumes automatically when Square reports it paid. Email sign-up admins can reset their password with "Forgot password? (email sign-ins)"; driver logins are reset by their company admin.

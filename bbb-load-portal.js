@@ -25,21 +25,22 @@ function canLeaveBbbLoadForm() {
     showToast("Wait for the current save to finish.");
     return false;
   }
-  const openForm = ["bbbLoadCompanyForm", "bbbLoadCrewForm", "bbbLoadAccountForm"].map(id => $(id))
+  const openForm = ["bbbLoadCompanyForm", "bbbLoadCrewForm", "bbbLoadAccountForm", "bbbLoadPidForm"].map(id => $(id))
     .find(form => !form.classList.contains("hidden"));
   if (openForm && !window.confirm("Discard the open form and continue?")) return false;
-  if ((["bbbLoadMaterialName", "bbbLoadCellValue", "bbbLoadPidValue"].some(id => $(id).value.trim())) &&
-      !window.confirm("Discard the unadded material, cell, or PID entry and continue?")) return false;
+  if ((["bbbLoadMaterialName", "bbbLoadCellValue"].some(id => $(id).value.trim())) &&
+      !window.confirm("Discard the unadded material or cell entry and continue?")) return false;
+  if (bbbPidSettingsDirty() && !window.confirm("Discard the unsaved PID form settings and continue?")) return false;
   if (!$("bbbLoadEntryScreen").classList.contains("hidden")) {
     if (bbbEntryPending && !window.confirm("This load may already have been saved. If you leave, ask an admin to check Load History before submitting it again. Leave anyway?")) return false;
     if (!bbbEntryPending &&
-        ["bbbEntryPid", "bbbEntryPickupTime", "bbbEntryDropoffTime", "bbbEntryMaterial", "bbbEntryCell"]
-          .some(id => $(id).value) && !window.confirm("Discard the unfinished load and continue?")) return false;
+        bbbEntryHasUnsaved() && !window.confirm("Discard the unfinished load and continue?")) return false;
   }
   if (openForm) {
     openForm.reset();
     openForm.classList.add("hidden");
   }
+  closeBbbPidView();
   return true;
 }
 
@@ -62,6 +63,8 @@ function clearBbbLoadData() {
     $(panel.listId).replaceChildren();
     bbbLoadResetResourceForm(panel);
   }
+  clearBbbLoadPids();
+  $("bbbHistoryTotals").replaceChildren();
   $("bbbHistoryList").replaceChildren();
   $("bbbHistoryPrint").replaceChildren();
 }
@@ -80,8 +83,9 @@ function updateBbbLoadMenu() {
   $("openBbbLoadCompanies").classList.toggle("hidden", !bbbOwnerSignedIn);
   $("openBbbLoadMyCompany").classList.toggle("hidden", bbbLoadMembership?.role !== "admin");
   $("openBbbLoadHistory").classList.toggle("hidden", !bbbLoadCanManage() && bbbLoadMembership?.role !== "driver");
-  // Without a company bubble, Load History sits beside Log Load.
-  $("openBbbLoadHistory").classList.toggle("bbb-load-centered", bbbLoadCanManage());
+  // Admins and the owner get four bubbles (Log Load, company, Load History, Drivers); drivers get two.
+  $("openBbbLoadHistory").classList.remove("bbb-load-centered");
+  $("openBbbLoadDrivers").classList.toggle("hidden", !bbbLoadCanManage());
   $("bbbLoadSignOut").classList.toggle("hidden", !bbbLoadMembership);
 }
 
@@ -91,7 +95,7 @@ function bbbLoadError(error, action) {
     return "Company storage needs setup. Apply supabase/bbb_load_companies.sql in the Five Star project, then refresh.";
   }
   if (["42703", "PGRST204"].includes(error.code)) {
-    return "Load Log storage needs an upgrade. Re-run the latest supabase/bbb_load_workflow.sql in the Five Star project, then refresh.";
+    return "Load Log storage needs an upgrade. Apply supabase/bbb_load_pid_forms.sql in the Five Star project, then refresh.";
   }
   return `Could not ${action}. Check your connection and owner access, then refresh before retrying.`;
 }
@@ -108,13 +112,22 @@ $("bbbLoadAuthForm").addEventListener("submit", async event => {
     $("bbbLoadAuthSubmit").disabled = true;
     $("bbbLoadAuthStatus").textContent = "Signing in...";
     try {
-      const signedIn = await signInBbbOwner(identifier, password, message => {
-        $("bbbLoadAuthStatus").textContent = message;
-      });
-      if (signedIn) {
+      // Email sign-ins are either the BBB owner or a Load Log account that signed up with email.
+      const route = bbbLoadClient ? await bbbLoadEmailSignIn(identifier, password) : "owner";
+      if (route === "owner") {
+        const signedIn = await signInBbbOwner(identifier, password, message => {
+          $("bbbLoadAuthStatus").textContent = message;
+        });
+        if (signedIn) {
+          $("bbbLoadAuthForm").reset();
+          $("bbbLoadAuthStatus").textContent = "";
+        }
+      } else {
         $("bbbLoadAuthForm").reset();
         $("bbbLoadAuthStatus").textContent = "";
       }
+    } catch (error) {
+      $("bbbLoadAuthStatus").textContent = error.message || "Could not sign in.";
     } finally {
       $("bbbLoadPassword").value = "";
       $("bbbLoadAuthSubmit").disabled = bbbOwnerCleanupFailed;
@@ -152,6 +165,7 @@ $("bbbLoadAuthForm").addEventListener("submit", async event => {
     $("bbbLoadAuthStatus").textContent = "";
     updateBbbLoadMenu();
     showScreen("bbbLoadMenuScreen");
+    bbbRefreshPlanBanner();
   } catch (error) {
     console.error("Load Log sign-in failed.", error);
     if (hasSession && !bbbLoadMembership) {
@@ -182,6 +196,7 @@ $("bbbLoadSignOut").addEventListener("click", async () => {
     if (error) throw error;
     bbbLoadMembership = null;
     clearBbbLoadData();
+    clearBbbSubscription();
     updateBbbLoadMenu();
     showScreen("portalHomeScreen");
   } catch (error) {
@@ -275,7 +290,7 @@ async function openBbbLoadCompany(company) {
   $("bbbLoadAdminAccountArea").classList.toggle("hidden", !bbbOwnerSignedIn);
   $("bbbLoadBackToCompanies").textContent = bbbOwnerSignedIn ? "Back to Companies" : "Back";
   showScreen("bbbLoadCompanyViewScreen");
-  await Promise.all([refreshBbbLoadCrew(), refreshBbbLoadResources()]);
+  await Promise.all([refreshBbbLoadCrew(), refreshBbbLoadResources(), refreshBbbLoadPids(), refreshBbbSubscription()]);
 }
 
 $("openBbbLoadMyCompany").addEventListener("click", async () => {
@@ -336,6 +351,7 @@ async function refreshBbbLoadCrew() {
         <div class="crew-edit-actions">
           <button class="button button-secondary" type="button" data-bbb-crew-edit="${escapeHtml(member.id)}">View / Edit</button>
           <button class="button button-secondary" type="button" data-bbb-crew-delete="${escapeHtml(member.id)}">Delete</button>
+          ${members.has(member.id) ? `<button class="button button-secondary" type="button" data-bbb-crew-reset="${escapeHtml(member.id)}">Reset Password</button>` : ""}
           ${members.has(member.id) ? "" : `<button class="button button-secondary" type="button" data-bbb-create-driver="${escapeHtml(member.id)}"
             data-driver-name="${escapeHtml(`${member.first_name} ${member.last_name}`)}">Create Login</button>`}
         </div>
@@ -361,10 +377,6 @@ async function bbbLoadResourceRows(client, table, columns, companyId) {
 }
 
 const bbbLoadResourcePanels = [
-  { table: "bbb_load_pids", column: "pid", label: "PID", singular: "PID", plural: "PIDs",
-    listId: "bbbLoadPidsList", statusId: "bbbLoadPidsStatus", formId: "bbbLoadPidForm",
-    inputId: "bbbLoadPidValue", saveId: "bbbLoadAddPid", cancelId: "bbbLoadCancelPid",
-    editingId: "", rows: [] },
   { table: "bbb_load_materials", column: "name", label: "Material", singular: "material", plural: "materials",
     listId: "bbbLoadMaterialsList", statusId: "bbbLoadMaterialsStatus", formId: "bbbLoadMaterialForm",
     inputId: "bbbLoadMaterialName", saveId: "bbbLoadAddMaterial", cancelId: "bbbLoadCancelMaterial",
@@ -565,7 +577,71 @@ $("bbbLoadCompanyForm").addEventListener("submit", async event => {
     $("bbbLoadSaveCompany").disabled = false;
   }
 });
-function openBbbLoadCrewForm(member) {
+// Login details are part of the crew form, so a person and their sign-in are made in one save.
+let bbbLoadCrewUsernameTouched = false;
+const BBB_PASSWORD_WORDS = ["Gravel", "Dozer", "Loader", "Trailer", "Diesel", "Bucket", "Grader", "Dumper", "Haul", "Quarry",
+  "Asphalt", "Boulder", "Clay", "Ditch", "Rock", "Shovel", "Tandem", "Tread", "Wheel", "Yard", "Cement", "Sand", "Pit", "Ridge"];
+function bbbSuggestPassword() {
+  const pick = new Uint32Array(3);
+  crypto.getRandomValues(pick);
+  const word = i => BBB_PASSWORD_WORDS[pick[i] % BBB_PASSWORD_WORDS.length];
+  return `${word(0)}-${word(1)}-${String(1000 + (pick[2] % 9000))}`.padEnd(12, "7");
+}
+function bbbSuggestUsername() {
+  const clean = value => value.toLowerCase().normalize("NFKD").replace(/[^a-z0-9]/g, "");
+  return [clean($("bbbLoadCrewFirst").value), clean($("bbbLoadCrewLast").value)].filter(Boolean).join(".").slice(0, 32);
+}
+function bbbLoadCrewLoginWanted() {
+  return !$("bbbLoadCrewMakeLogin").closest("label").classList.contains("hidden") && $("bbbLoadCrewMakeLogin").checked;
+}
+function bbbSyncCrewLoginFields() {
+  $("bbbLoadCrewLoginFields").classList.toggle("hidden", !bbbLoadCrewLoginWanted());
+}
+function setupBbbLoadCrewLogin(member, wantLogin) {
+  const hasLogin = Boolean(member && bbbLoadMembersByCrew.has(member.id));
+  const plan = typeof bbbPlanInfo !== "undefined" ? bbbPlanInfo : null;
+  const atLimit = Boolean(plan && Number(plan.users) >= Number(plan.user_limit));
+  bbbLoadCrewUsernameTouched = false;
+  $("bbbLoadCrewUsername").value = "";
+  $("bbbLoadCrewPassword").value = "";
+  $("bbbLoadCrewMakeLogin").closest("label").classList.toggle("hidden", hasLogin);
+  $("bbbLoadCrewMakeLogin").disabled = atLimit;
+  $("bbbLoadCrewMakeLogin").checked = !hasLogin && !atLimit && wantLogin;
+  // People who already sign in can be given a new password here instead.
+  $("bbbLoadCrewResetBox").classList.toggle("hidden", !hasLogin);
+  $("bbbLoadCrewResetLogin").checked = hasLogin && wantLogin;
+  $("bbbLoadCrewNewPassword").value = hasLogin && wantLogin ? bbbSuggestPassword() : "";
+  $("bbbLoadCrewResetFields").classList.toggle("hidden", !(hasLogin && wantLogin));
+  const note = hasLogin ? "This person already has a sign-in."
+    : atLimit ? `Your plan's user limit is reached (${plan.users} of ${plan.user_limit}). Change plan under Subscription to add more sign-ins.` : "";
+  $("bbbLoadCrewLoginNote").textContent = note;
+  $("bbbLoadCrewLoginNote").classList.toggle("hidden", !note);
+  if (bbbLoadCrewLoginWanted()) {
+    $("bbbLoadCrewUsername").value = bbbSuggestUsername();
+    $("bbbLoadCrewPassword").value = bbbSuggestPassword();
+  }
+  bbbSyncCrewLoginFields();
+}
+$("bbbLoadCrewMakeLogin").addEventListener("change", () => {
+  if (bbbLoadCrewLoginWanted()) {
+    if (!$("bbbLoadCrewUsername").value) $("bbbLoadCrewUsername").value = bbbSuggestUsername();
+    if (!$("bbbLoadCrewPassword").value) $("bbbLoadCrewPassword").value = bbbSuggestPassword();
+  }
+  bbbSyncCrewLoginFields();
+});
+for (const id of ["bbbLoadCrewFirst", "bbbLoadCrewLast"]) $(id).addEventListener("input", () => {
+  if (!bbbLoadCrewUsernameTouched && bbbLoadCrewLoginWanted()) $("bbbLoadCrewUsername").value = bbbSuggestUsername();
+});
+$("bbbLoadCrewUsername").addEventListener("input", () => { bbbLoadCrewUsernameTouched = true; });
+$("bbbLoadCrewSuggest").addEventListener("click", () => { $("bbbLoadCrewPassword").value = bbbSuggestPassword(); });
+$("bbbLoadCrewSuggestNew").addEventListener("click", () => { $("bbbLoadCrewNewPassword").value = bbbSuggestPassword(); });
+$("bbbLoadCrewResetLogin").addEventListener("change", () => {
+  const on = $("bbbLoadCrewResetLogin").checked;
+  if (on && !$("bbbLoadCrewNewPassword").value) $("bbbLoadCrewNewPassword").value = bbbSuggestPassword();
+  $("bbbLoadCrewResetFields").classList.toggle("hidden", !on);
+});
+
+function openBbbLoadCrewForm(member, wantLogin = !member) {
   if (!canLeaveBbbLoadForm()) return;
   bbbLoadEditingCrewId = member?.id || "";
   bbbLoadEditingCrewRole = member?.role || "driver";
@@ -579,9 +655,20 @@ function openBbbLoadCrewForm(member) {
   $("bbbLoadCrewDot").value = member?.dot_number || "";
   $("bbbLoadCrewPhone").value = member?.phone || "";
   $("bbbLoadCrewRole").value = member?.role || "driver";
+  setupBbbLoadCrewLogin(member, wantLogin);
   $("bbbLoadCrewFormStatus").textContent = "";
   $("bbbLoadCrewForm").classList.remove("hidden");
-  $("bbbLoadCrewFirst").focus();
+  const focusTarget = !wantLogin || !member ? "bbbLoadCrewFirst"
+    : bbbLoadMembersByCrew.has(member.id) ? "bbbLoadCrewNewPassword" : "bbbLoadCrewUsername";
+  $(focusTarget).focus();
+}
+
+// Reads the server function's error message, if it sent one.
+async function bbbLoadFunctionError(error, fallback) {
+  if (error?.context instanceof Response) {
+    try { return (await error.context.json()).error || fallback; } catch { return fallback; }
+  }
+  return fallback;
 }
 $("bbbLoadAddCrew").addEventListener("click", () => openBbbLoadCrewForm(null));
 $("bbbLoadCancelCrew").addEventListener("click", () => {
@@ -597,6 +684,26 @@ $("bbbLoadCrewForm").addEventListener("submit", async event => {
   const role = $("bbbLoadCrewRole").value === "admin" ? "admin" : "driver";
   if (!firstName || !lastName) {
     $("bbbLoadCrewFormStatus").textContent = "Enter a first and last name.";
+    return;
+  }
+  const makeLogin = bbbLoadCrewLoginWanted();
+  const username = $("bbbLoadCrewUsername").value.trim().toLowerCase();
+  const password = $("bbbLoadCrewPassword").value;
+  if (makeLogin && !/^[a-z0-9._-]{3,32}$/.test(username)) {
+    $("bbbLoadCrewFormStatus").textContent = "Usernames are 3–32 letters, numbers, dots, dashes, or underscores (no spaces).";
+    $("bbbLoadCrewUsername").focus();
+    return;
+  }
+  const resetLogin = !$("bbbLoadCrewResetBox").classList.contains("hidden") && $("bbbLoadCrewResetLogin").checked;
+  const newPassword = $("bbbLoadCrewNewPassword").value;
+  if (resetLogin && (newPassword.length < 12 || newPassword.length > 128)) {
+    $("bbbLoadCrewFormStatus").textContent = "New passwords need at least 12 characters. Tap “Make One for Me” for an easy one.";
+    $("bbbLoadCrewNewPassword").focus();
+    return;
+  }
+  if (makeLogin && (password.length < 12 || password.length > 128)) {
+    $("bbbLoadCrewFormStatus").textContent = "Passwords need at least 12 characters. Tap “Make One for Me” for an easy one.";
+    $("bbbLoadCrewPassword").focus();
     return;
   }
   bbbLoadSaving = true;
@@ -624,13 +731,45 @@ $("bbbLoadCrewForm").addEventListener("submit", async event => {
         throw new Error("The profile was saved, but the login role was not updated. Edit the profile and save again.");
       }
     }
+    const savedId = data.id;
+    let loginMessage = "";
+    if (makeLogin) {
+      // The profile is saved; from here on, a retry edits it instead of making a second one.
+      bbbLoadEditingCrewId = savedId;
+      bbbLoadEditingCrewRole = role;
+      $("bbbLoadCrewFormStatus").textContent = "Creating sign-in...";
+      const { data: loginData, error: loginError } = await client.functions.invoke("bbb-load-accounts", {
+        body: { companyId: bbbLoadCompanyId, role, crewId: savedId, username, password }
+      });
+      if (loginError || !loginData?.ok) {
+        const reason = await bbbLoadFunctionError(loginError, "The sign-in wasn't created.");
+        throw new Error(`Profile saved, but the sign-in wasn't created: ${reason} Fix it and save again.`);
+      }
+      loginMessage = `Sign-in for ${firstName} ${lastName}: username ${username} · password ${password}`;
+    }
+    if (resetLogin) {
+      bbbLoadEditingCrewId = savedId;
+      bbbLoadEditingCrewRole = role;
+      $("bbbLoadCrewFormStatus").textContent = "Setting the new password...";
+      const { data: resetData, error: resetError } = await client.functions.invoke("bbb-load-accounts", {
+        body: { action: "resetPassword", companyId: bbbLoadCompanyId, crewId: savedId, password: newPassword }
+      });
+      if (resetError || !resetData?.ok) {
+        const reason = await bbbLoadFunctionError(resetError, "The password wasn't changed.");
+        throw new Error(`Profile saved, but the password wasn't changed: ${reason}`);
+      }
+      loginMessage = `New password for ${firstName} ${lastName}: ${newPassword}`;
+    }
     bbbLoadEditingCrewId = "";
     bbbLoadEditingCrewRole = "";
     $("bbbLoadCrewForm").reset();
     $("bbbLoadCrewForm").classList.add("hidden");
     await refreshBbbLoadCrew();
+    if (makeLogin && typeof refreshBbbSubscription === "function") await refreshBbbSubscription({ fromSquare: false });
+    if (loginMessage) $("bbbLoadCrewStatus").textContent = `${loginMessage}. Write it down or text it to them now.`;
   } catch (error) {
-    $("bbbLoadCrewFormStatus").textContent = error.message?.includes("login role was not updated")
+    $("bbbLoadCrewFormStatus").textContent = error.message?.includes("login role was not updated") ||
+      error.message?.startsWith("Profile saved")
       ? error.message : bbbLoadError(error, "save the crew profile");
   } finally {
     bbbLoadSaving = false;
@@ -683,8 +822,13 @@ async function bbbLoadDeleteCrew(member) {
 
 $("bbbLoadCrewList").addEventListener("click", event => {
   if (!(event.target instanceof Element)) return;
-  const button = event.target.closest("[data-bbb-create-driver], [data-bbb-crew-edit], [data-bbb-crew-delete]");
+  const button = event.target.closest("[data-bbb-create-driver], [data-bbb-crew-edit], [data-bbb-crew-delete], [data-bbb-crew-reset]");
   if (!button) return;
+  if (button.dataset.bbbCrewReset) {
+    const member = bbbLoadCrewRows.find(row => row.id === button.dataset.bbbCrewReset);
+    if (member) openBbbLoadCrewForm(member, true);
+    return;
+  }
   if (button.dataset.bbbCrewEdit) {
     const member = bbbLoadCrewRows.find(row => row.id === button.dataset.bbbCrewEdit);
     if (member) openBbbLoadCrewForm(member);
@@ -696,9 +840,7 @@ $("bbbLoadCrewList").addEventListener("click", event => {
     return;
   }
   const member = bbbLoadCrewRows.find(row => row.id === button.dataset.bbbCreateDriver);
-  const role = member?.role === "admin" ? "admin" : "driver";
-  openBbbLoadAccount(role, button.dataset.bbbCreateDriver,
-    `Create ${role === "admin" ? "Admin" : "Driver"} Login for ${button.dataset.driverName}`);
+  if (member) openBbbLoadCrewForm(member, true);
 });
 $("bbbLoadAccountCancel").addEventListener("click", canLeaveBbbLoadForm);
 $("bbbLoadAccountForm").addEventListener("submit", async event => {

@@ -127,7 +127,8 @@ let fiveStarCrewLoadSequence = 0;
 const $ = (id) => document.getElementById(id);
 const screens = ["companyScreen", "bbbOwnerAuthScreen", "bbbOwnerResetScreen", "bbbOwnerScreen", "bbbAccountsScreen", "bbbAccountDetailScreen", "bbbContactScreen", "bbbInboxScreen", "bbbMessageScreen", "bbbCustomersScreen", "bbbCustomerConfirmScreen", "bbbCompanyDashboardScreen", "groundBreakersScreen", "groundBreakersContactScreen", "groundBreakersInboxScreen", "groundBreakersLoginScreen", "groundBreakersCrewScreen", "groundBreakersCrewSectionScreen", "groundBreakersForemanScreen", "groundBreakersCrewManagementScreen", "groundBreakersWorkScreen", "groundBreakersSectionScreen", "dirtworksScreen", "dirtworksSignInScreen", "dirtworksCrewHomeScreen", "dirtworksCrewLogScreen", "dirtworksForemanScreen", "dirtworksForemanSectionScreen", "dirtworksLoadHistoryScreen", "dirtworksPropertiesScreen", "dirtworksEquipmentScreen", "dirtworksCrewScreen", "dirtworksResourcesScreen", "fiveStarScreen", "fiveStarContactScreen", "fiveStarInvoiceScreen", "fiveStarLoginScreen", "fiveStarAdminAuthScreen", "fiveStarCrewAuthScreen", "fiveStarAdminScreen", "fiveStarForemanScreen", "fiveStarResourcesScreen", "fiveStarInvoiceListScreen", "fiveStarInboxScreen", "fiveStarCrewScreen", "fiveStarLawnScreen", "fiveStarLoadScreen", "fiveStarLoadHistoryScreen", "fiveStarAddLoadScreen", "fiveStarTodayLoadsScreen", "fiveStarFinancialScreen"];
 const bbbLoadPortalScreens = new Set(["portalHomeScreen", "bbbLoadAuthScreen",
-  "bbbLoadMenuScreen", "bbbLoadEntryScreen", "bbbLoadHistoryScreen", "bbbLoadCompaniesScreen", "bbbLoadCompanyViewScreen"]);
+  "bbbLoadMenuScreen", "bbbLoadEntryScreen", "bbbLoadHistoryScreen", "bbbLoadCompaniesScreen", "bbbLoadCompanyViewScreen",
+  "bbbLoadSignupScreen", "bbbLoadPlanScreen", "bbbLoadDriversScreen"]);
 screens.push(...bbbLoadPortalScreens);
 
 for (const imageId of ["portalHeroLogo"]) {
@@ -159,6 +160,7 @@ function showScreen(screenId) {
   if (screenId !== "bbbOwnerAuthScreen") bbbOwnerAuthEpoch++;
   const page = screenId === "portalHomeScreen" ? "load-log"
     : screenId === "bbbLoadAuthScreen" ? "load-sign-in"
+    : screenId === "bbbLoadSignupScreen" ? "load-sign-up"
     : screenId === "groundBreakersScreen" ? "ground-breakers"
     : screenId === "groundBreakersLoginScreen" ? "ground-breakers-login"
     : screenId === "fiveStarScreen" ? "five-star"
@@ -1724,6 +1726,23 @@ function setBbbOwnerBusy(busy) {
   document.querySelectorAll("[data-bbb-company]").forEach(button => button.disabled = busy);
 }
 
+// Password recovery is for BBB owners and for Load Log admins who signed up with their email.
+let bbbRecoveryIsOwner = true;
+async function verifyBbbRecoveryAccount() {
+  try {
+    const session = await verifyBbbOwner();
+    bbbRecoveryIsOwner = true;
+    return session;
+  } catch (ownerError) {
+    bbbRecoveryIsOwner = false;
+    const { data: identity } = await bbbOwnerClient.auth.getUser();
+    const { data: member } = identity?.user ? await bbbOwnerClient.from("bbb_load_members")
+      .select("role").eq("user_id", identity.user.id).maybeSingle() : { data: null };
+    const { data: sessionData } = await bbbOwnerClient.auth.getSession();
+    if (member?.role === "admin" && sessionData?.session) return sessionData.session;
+    throw new Error("This account can't reset its password here. Ask your company admin to reset your login.");
+  }
+}
 async function verifyBbbOwner() {
   const { data: sessionData, error: sessionError } = await bbbOwnerClient.auth.getSession();
   if (sessionError || !sessionData.session) throw new Error("BBB owner sign-in has expired. Sign out and sign in again.");
@@ -1762,16 +1781,43 @@ $("bbbOwnerSignIn").addEventListener("click", () => {
   showScreen("bbbOwnerAuthScreen");
   $("bbbOwnerEmail").focus();
 });
-$("bbbLoadOwnerRecovery").addEventListener("click", () => {
-  bbbOwnerAuthFromLoad = true;
+// Load Log "Forgot password?": email sign-ins get a reset link; username sign-ins (drivers and
+// crew) have no inbox, so their company admin sets a new password for them.
+$("bbbLoadOwnerRecovery").addEventListener("click", async () => {
+  if (bbbOwnerBusy || bbbOwnerCleanupFailed) return;
   const identifier = $("bbbLoadUsername").value.trim();
-  $("bbbOwnerAuthForm").reset();
-  $("bbbOwnerEmail").value = identifier.includes("@") ? identifier : "";
-  $("bbbOwnerAuthError").classList.add("hidden");
-  $("bbbOwnerResetStatus").textContent = "";
   $("bbbLoadPassword").value = "";
-  showScreen("bbbOwnerAuthScreen");
-  $("bbbOwnerEmail").focus();
+  if (!identifier) {
+    $("bbbLoadAuthStatus").textContent = "Type your email or username above, then tap Forgot password.";
+    $("bbbLoadUsername").focus();
+    return;
+  }
+  if (!identifier.includes("@")) {
+    $("bbbLoadAuthStatus").textContent = "Usernames are reset by your company admin. Ask them to open My Company → Crew and tap Reset Password next to your name.";
+    return;
+  }
+  if (!$("bbbLoadUsername").checkValidity() || !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(identifier)) {
+    $("bbbLoadAuthStatus").textContent = "Check the email address and try again.";
+    return;
+  }
+  setBbbOwnerBusy(true);
+  $("bbbLoadAuthStatus").textContent = "Sending a reset link...";
+  try {
+    if (!bbbOwnerClient) throw new Error("Password reset is not configured.");
+    const redirect = new URL(window.location.href);
+    redirect.search = "?page=bbb-reset";
+    redirect.hash = "";
+    const { error } = await bbbOwnerClient.auth.resetPasswordForEmail(identifier, { redirectTo: redirect.href });
+    if (error) throw error;
+    $("bbbLoadAuthStatus").textContent = "If that email has an account, a reset link is on its way. Open it on this device to choose a new password. Check spam if you don't see it.";
+  } catch (error) {
+    console.error("Could not request a Load Log password reset.", error);
+    $("bbbLoadAuthStatus").textContent = /rate|too many|seconds/i.test(error.message || "")
+      ? "A reset link was just sent. Wait a minute before asking for another."
+      : "Couldn't send a reset email. Check your connection and try again.";
+  } finally {
+    setBbbOwnerBusy(false);
+  }
 });
 $("portalContactForm").addEventListener("submit", async event => {
   event.preventDefault();
@@ -1847,7 +1893,7 @@ async function openBbbOwnerRecovery() {
     });
     if (error || !data.user) throw new Error("This reset link is invalid or expired. Request a new link.");
     hasSession = true;
-    await verifyBbbOwner();
+    await verifyBbbRecoveryAccount();
     bbbOwnerRecoveryReady = true;
     $("bbbOwnerRecoveryStatus").textContent = "Link verified. Enter and confirm your new password.";
     ["bbbOwnerNewPassword", "bbbOwnerConfirmPassword", "bbbOwnerResetSubmit"].forEach(id => $(id).disabled = false);
@@ -1896,7 +1942,7 @@ $("bbbOwnerResetForm").addEventListener("submit", async event => {
   $("bbbOwnerResetSubmit").disabled = true;
   let passwordSaved = false;
   try {
-    await verifyBbbOwner();
+    await verifyBbbRecoveryAccount();
     const { error } = await bbbOwnerClient.auth.updateUser({ password });
     if (error) throw error;
     passwordSaved = true;
@@ -1904,8 +1950,14 @@ $("bbbOwnerResetForm").addEventListener("submit", async event => {
     if (signOutError) throw signOutError;
     bbbOwnerRecoveryReady = false;
     $("bbbOwnerResetForm").reset();
-    showScreen("bbbOwnerAuthScreen");
-    $("bbbOwnerResetStatus").textContent = "Password updated. Sign in using your owner email and new password.";
+    // Owners go back to the owner sign-in; Load Log accounts go back to the Load Log sign-in.
+    if (bbbRecoveryIsOwner) {
+      showScreen("bbbOwnerAuthScreen");
+      $("bbbOwnerResetStatus").textContent = "Password updated. Sign in using your email and new password.";
+    } else {
+      showScreen("bbbLoadAuthScreen");
+      $("bbbLoadAuthStatus").textContent = "Password updated. Sign in with your email and new password.";
+    }
   } catch (error) {
     console.error("BBB owner password update failed.", error);
     $("bbbOwnerRecoveryError").textContent = passwordSaved
@@ -4962,6 +5014,7 @@ else if (initialPage === "ground-breakers") showScreen("groundBreakersScreen");
 else if (initialPage === "ground-breakers-login") showScreen("groundBreakersLoginScreen");
 else if (initialPage === "load-log") showScreen("portalHomeScreen");
 else if (initialPage === "load-sign-in") showScreen("bbbLoadAuthScreen");
+else if (initialPage === "load-sign-up") showScreen("bbbLoadSignupScreen");
 else if (initialPage === "workspaces") showScreen("companyScreen");
 else if (initialPage === "five-star") showScreen("fiveStarScreen");
 else if (initialPage === "five-star-crew") $("fiveStarOpenCrewLogin").click();
