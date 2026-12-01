@@ -75,8 +75,9 @@ async function bbbDestroyCard(card) {
 // Square checks the card (and asks the bank to confirm it if needed) before it can be saved.
 async function bbbTokenizeCard(card, cents, contact) {
   if (!card) throw new Error("The card form isn't ready yet.");
+  // Saving a card for later charges (STORE) must not include an amount.
   const result = await card.tokenize({
-    amount: (cents / 100).toFixed(2), currencyCode: "USD", intent: "STORE",
+    intent: "STORE",
     customerInitiated: true, sellerKeyedIn: false, billingContact: contact
   });
   if (result.status !== "OK" || !result.token) {
