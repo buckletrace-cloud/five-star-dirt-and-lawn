@@ -3,6 +3,9 @@
 // that have Haul Time turned on).
 let bbbDriversSequence = 0;
 let bbbDriversRows = new Map();
+// What the Driver History screen is showing, for printing: drivers with loads (and their totals),
+// every load in the range, and which company/dates they came from.
+let bbbDriversShown = { key: "", people: [], records: [] };
 
 function bbbLocalDate(date) {
   return `${date.getFullYear()}-${String(date.getMonth() + 1).padStart(2, "0")}-${String(date.getDate()).padStart(2, "0")}`;
@@ -155,6 +158,8 @@ async function bbbDriversRefresh() {
       </section>`).join("")}
       ${idle.length ? `<section class="panel bbb-driver-idle"><h3>No loads in this range</h3>
         <p>${idle.map(person => escapeHtml(person.name)).join(" · ")}</p></section>` : ""}`;
+    bbbDriversShown = { key: `${companyId}|${from}|${to}`, people: withLoads, records };
+    bbbPrintDriverChoices();
     $("bbbDriversStatus").textContent = `${records.length} load${records.length === 1 ? "" : "s"} from ${withLoads.length} driver${withLoads.length === 1 ? "" : "s"}.`;
   } catch (error) {
     if (sequence === bbbDriversSequence) $("bbbDriversStatus").textContent = bbbLoadError(error, "load drivers");

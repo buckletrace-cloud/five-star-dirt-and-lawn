@@ -815,9 +815,11 @@ input:focus, select:focus, textarea:focus { outline: 2px solid #8cc9ff; outline-
   body.bbb-load-portal-active .app-shell { overflow: visible; width: 100%; max-width: none; margin: 0; padding: 0; border: 0; box-shadow: none; }
   body.printing-bbb-load-history #reportPanel,
   body.printing-bbb-load-history #reportPanel * { visibility: hidden !important; }
-  body.printing-bbb-load-history #bbbHistoryPrint,
-  body.printing-bbb-load-history #bbbHistoryPrint * { visibility: visible !important; }
-  body.printing-bbb-load-history #bbbHistoryPrint { display: block !important; position: absolute; left: 0; top: 0; width: 100%; color: #000; background: #fff; }
+  body.printing-bbb-load-history > *:not(#bbbLoadPrintSheet) { display: none !important; }
+  body.printing-bbb-load-history { background: #fff !important; }
+  body.printing-bbb-load-history #bbbLoadPrintSheet,
+  body.printing-bbb-load-history #bbbLoadPrintSheet * { visibility: visible !important; }
+  body.printing-bbb-load-history #bbbLoadPrintSheet { display: block !important; width: 100%; color: #000; background: #fff; }
   body.printing-bbb-load-history .bbb-history-print-page + .bbb-history-print-page { break-before: page; page-break-before: always; }
   body.printing-bbb-load-history .bbb-history-print-page { padding: 10mm; box-sizing: border-box; }
   body.printing-bbb-load-history .bbb-history-print-heading { display: flex; justify-content: space-between; gap: 12px; align-items: start; color: #000; }
@@ -1429,7 +1431,7 @@ body.ground-breakers-theme .ground-screen fieldset legend { margin-bottom: 4px; 
 /* PID report: on screen it stays out of sight; when printing, it is the only thing on the page. */
 .bbb-pid-report-box { margin-top: 18px; padding-top: 14px; border-top: 1px solid #354451; }
 .bbb-pid-report-box h4 { margin: 0 0 4px; }
-.bbb-pid-report-sheet { display: none; }
+.bbb-pid-report-sheet, .bbb-load-print-sheet { display: none; }
 @media print {
   body.printing-bbb-pid-report > *:not(#bbbPidReportSheet) { display: none !important; }
   body.printing-bbb-pid-report { background: #fff !important; }
@@ -1538,3 +1540,10 @@ body.ground-breakers-theme .ground-screen fieldset legend { margin-bottom: 4px; 
 .bbb-report-options .helper { margin: 6px 0; }
 .bbb-pid-report-box > .check-row { display: none; }
 .bbb-report-option-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+
+/* Driver History print box. */
+.bbb-drivers-print h3 { margin: 0 0 4px; }
+.bbb-drivers-print .crew-edit-actions .button { width: 100%; }
+@media print {
+  body.printing-bbb-load-history .bbb-history-table tfoot td { font-weight: 700; border-top: 2px solid #000; }
+}

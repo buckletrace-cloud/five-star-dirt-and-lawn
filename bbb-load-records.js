@@ -8,7 +8,6 @@ let bbbEntryPids = [];
 let bbbEntryDriversReady = false;
 let bbbEntryDirty = false;
 let bbbHistoryRows = [];
-let bbbHistoryPreviousTitle = "";
 
 // Fields a driver fills in for each load; changing any of them marks the load unsaved.
 const BBB_ENTRY_INPUTS = ["bbbEntryPid", "bbbEntryWeightIn", "bbbEntryWeightOut", "bbbEntryPickupLocation",
@@ -441,29 +440,30 @@ const bbbSumMoved = rows => rows.reduce((sum, row) => sum + (Number(row.weight_m
 
 // Columns only appear when at least one load for that PID has that detail, so printed pages
 // only show the boxes that PID's forms use. columnRows lets every page of a PID share columns.
-function bbbHistoryTable(rows, totalRows = null, columnRows = rows, { showType = false, editable = false } = {}) {
+// hide: column keys left off a printout (the "What to print" choices).
+function bbbHistoryTable(rows, totalRows = null, columnRows = rows, { showType = false, editable = false, hide = new Set() } = {}) {
   const has = test => columnRows.some(test);
   const columns = [
-    ["Load #", row => editable && row.edited_at ? `${row.load_number} (edited)` : row.load_number],
-    ["Date", row => formatDisplayDate(row.load_date)],
-    ["Driver", row => row.driver_name],
-    ["Truck #", row => row.truck_number || "Not recorded"],
-    ["Type", row => bbbJobLabel(row.job_type), showType && has(row => row.job_type)],
-    ["Pick-up location", row => row.pickup_destination || "", has(row => row.pickup_destination)],
-    ["Drop-off location", row => row.dropoff_destination || "", has(row => row.dropoff_destination)],
-    ["Picked up", row => bbbTime(row.pickup_time), has(row => row.pickup_time)],
-    ["Dropped off", row => bbbTime(row.dropoff_time), has(row => row.dropoff_time)],
-    ["Haul time", row => bbbFormatDuration(bbbHaulMinutes(row)), has(row => bbbHaulMinutes(row) !== null)],
-    ["Material hauled", row => row.material],
-    ["Cell", row => row.cell || "", has(row => row.cell)],
-    ["Weight-In", row => bbbFormatLbs(row.weight_in_lbs), has(bbbHasWeight)],
-    ["Weight-Out", row => bbbFormatLbs(row.weight_out_lbs), has(bbbHasWeight)],
-    ["Moved", row => bbbFormatWeight(row.weight_moved_lbs), has(bbbHasWeight)]
-  ].filter(column => column[2] !== false);
+    ["Load #", row => editable && row.edited_at ? `${row.load_number} (edited)` : row.load_number, true, "load"],
+    ["Date", row => formatDisplayDate(row.load_date), true, "date"],
+    ["Driver", row => row.driver_name, true, "driver"],
+    ["Truck #", row => row.truck_number || "Not recorded", true, "truck"],
+    ["Type", row => bbbJobLabel(row.job_type), showType && has(row => row.job_type), "type"],
+    ["Pick-up location", row => row.pickup_destination || "", has(row => row.pickup_destination), "pickup_location"],
+    ["Drop-off location", row => row.dropoff_destination || "", has(row => row.dropoff_destination), "dropoff_location"],
+    ["Picked up", row => bbbTime(row.pickup_time), has(row => row.pickup_time), "pickup_time"],
+    ["Dropped off", row => bbbTime(row.dropoff_time), has(row => row.dropoff_time), "dropoff_time"],
+    ["Haul time", row => bbbFormatDuration(bbbHaulMinutes(row)), has(row => bbbHaulMinutes(row) !== null), "haul"],
+    ["Material hauled", row => row.material, true, "material"],
+    ["Cell", row => row.cell || "", has(row => row.cell), "cell"],
+    ["Weight-In", row => bbbFormatLbs(row.weight_in_lbs), has(bbbHasWeight), "weight_in"],
+    ["Weight-Out", row => bbbFormatLbs(row.weight_out_lbs), has(bbbHasWeight), "weight_out"],
+    ["Moved", row => bbbFormatWeight(row.weight_moved_lbs), has(bbbHasWeight), "moved"]
+  ].filter(column => column[2] !== false && !hide.has(column[3]));
   // Admins get an Edit button on each load (on screen only, never on printed pages).
   const actions = row => editable ? `<td data-label="" class="bbb-history-actions"><button class="button button-secondary"
     type="button" data-bbb-edit-load="${escapeHtml(row.id)}">Edit</button></td>` : "";
-  const total = totalRows && totalRows.some(bbbHasWeight)
+  const total = totalRows && totalRows.some(bbbHasWeight) && !hide.has("moved") && !hide.has("total")
     ? `<tfoot><tr><td colspan="${columns.length - 1}" data-label="">Total weight moved</td>
         <td data-label="Total moved"><strong>${escapeHtml(bbbFormatWeight(bbbSumMoved(totalRows)))}</strong></td>${editable ? '<td data-label=""></td>' : ""}</tr></tfoot>` : "";
   return `<div class="lawn-table-wrap"><table class="report-table bbb-history-table">
@@ -587,49 +587,47 @@ for (const id of ["bbbHistoryCompany", "bbbHistoryDate"]) $(id).addEventListener
   $("bbbHistoryRefresh").disabled = false;
   $("bbbHistoryStatus").textContent = "Select View Loads to refresh.";
 });
+// Builds the printed pages for some of the day's loads: one section per driver and PID form, ten
+// loads to a page, with only the columns picked under "What to print".
+function bbbHistoryPrintPages(driverIds, formKey = null) {
+  const hide = bbbPrintHidden($("bbbHistoryPrintOptions"));
+  const select = $("bbbHistoryCompany");
+  const company = select.options[select.selectedIndex]?.textContent || "";
+  const groups = bbbHistoryGroups(bbbHistoryRows);
+  const pages = [];
+  for (const id of driverIds) {
+    const driver = groups.get(id);
+    if (!driver) continue;
+    for (const [key, form] of driver.forms) {
+      if (formKey !== null && key !== formKey) continue;
+      const rows = form.rows;
+      for (let offset = 0; offset < rows.length; offset += 10) {
+        const last = offset + 10 >= rows.length;
+        // Each page names the company, the form type and the date.
+        pages.push(`<section class="bbb-history-print-page">
+          <div class="bbb-history-print-heading"><div><h2>${escapeHtml(company)}</h2>
+            <p class="bbb-history-print-form">${escapeHtml(bbbFormTitle(form.jobType))} · ${escapeHtml(formatDisplayDate($("bbbHistoryDate").value))}</p></div>
+            <strong>PID: ${escapeHtml(form.pid)}</strong></div>
+          ${bbbHistoryTable(rows.slice(offset, offset + 10), last ? rows : null, rows, { hide })}</section>`);
+      }
+    }
+  }
+  return pages;
+}
+
 $("bbbHistoryList").addEventListener("click", event => {
   if (!(event.target instanceof Element)) return;
   const button = event.target.closest("[data-bbb-print-driver]");
   if (!button) return;
-  const driver = bbbHistoryGroups(bbbHistoryRows).get(button.dataset.bbbPrintDriver);
-  if (!driver) return;
-  const forms = [...driver.forms.entries()].filter(([key]) =>
-    !Object.hasOwn(button.dataset, "bbbPrintForm") || key === button.dataset.bbbPrintForm);
-  const select = $("bbbHistoryCompany");
-  const company = select.options[select.selectedIndex]?.textContent || "";
-  const pages = [];
-  for (const [, form] of forms) {
-    const rows = form.rows;
-    for (let offset = 0; offset < rows.length; offset += 10) {
-      const last = offset + 10 >= rows.length;
-      // Each page names the company and the form type, with only the boxes that form uses.
-      pages.push(`<section class="bbb-history-print-page">
-        <div class="bbb-history-print-heading"><div><h2>${escapeHtml(company)}</h2>
-          <p class="bbb-history-print-form">${escapeHtml(bbbFormTitle(form.jobType))}</p></div>
-          <strong>PID: ${escapeHtml(form.pid)}</strong></div>
-        ${bbbHistoryTable(rows.slice(offset, offset + 10), last ? rows : null, rows)}</section>`);
-    }
-  }
-  if (!pages.length) return;
-  $("bbbHistoryPrint").innerHTML = pages.join("");
-  document.body.classList.add("printing-bbb-load-history");
-  // Remove the browser's printed header and footer (title, date, URL) and
-  // name the saved PDF "Load Log".
-  bbbHistoryPreviousTitle = document.title;
-  document.title = "Load Log";
-  const pageStyle = document.createElement("style");
-  pageStyle.id = "bbbHistoryPageStyle";
-  pageStyle.textContent = "@media print { @page { margin: 0; } }";
-  document.head.appendChild(pageStyle);
-  window.print();
+  const formKey = Object.hasOwn(button.dataset, "bbbPrintForm") ? button.dataset.bbbPrintForm : null;
+  bbbPrintLoadSheet(bbbHistoryPrintPages([button.dataset.bbbPrintDriver], formKey), "Load Log");
 });
-window.addEventListener("afterprint", () => {
-  document.body.classList.remove("printing-bbb-load-history");
-  document.getElementById("bbbHistoryPageStyle")?.remove();
-  if (bbbHistoryPreviousTitle) {
-    document.title = bbbHistoryPreviousTitle;
-    bbbHistoryPreviousTitle = "";
+$("bbbHistoryPrintAll").addEventListener("click", () => {
+  if (!bbbHistoryRows.length) {
+    $("bbbHistoryStatus").textContent = "View the day's loads first, then print.";
+    return;
   }
+  bbbPrintLoadSheet(bbbHistoryPrintPages([...bbbHistoryGroups(bbbHistoryRows).keys()]), "Load Log");
 });
 
 // ---- Admin load edits ----

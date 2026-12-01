@@ -68,7 +68,7 @@ function clearBbbLoadData() {
   clearBbbLoadPids();
   $("bbbHistoryTotals").replaceChildren();
   $("bbbHistoryList").replaceChildren();
-  $("bbbHistoryPrint").replaceChildren();
+  $("bbbLoadPrintSheet").replaceChildren();
 }
 
 function bbbLoadActiveClient() {

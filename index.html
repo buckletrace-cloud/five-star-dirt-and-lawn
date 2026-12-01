@@ -18,7 +18,7 @@
   <meta name="twitter:card" content="summary_large_image">
   <meta name="twitter:image" content="https://bbblogistics.org/assets/share-bbb.jpg">
   <!-- share-preview:end -->
-  <link rel="stylesheet" href="styles.css?v=20261201-admin-edit">
+  <link rel="stylesheet" href="styles.css?v=20261201-print">
 </head>
 <body>
   <header class="topbar">
@@ -343,6 +343,9 @@
         <label for="bbbHistoryDate">Load date</label><input id="bbbHistoryDate" type="date" required>
         <div class="crew-edit-actions"><button id="bbbHistoryRefresh" class="button button-secondary" type="button">View Loads</button></div>
         <p id="bbbHistoryStatus" class="helper" role="status" aria-live="polite"></p>
+        <fieldset id="bbbHistoryPrintOptions" class="bbb-report-options"></fieldset>
+        <p class="helper">These choices apply to every Print button on this screen.</p>
+        <div class="crew-edit-actions"><button id="bbbHistoryPrintAll" class="button button-primary bbb-load-action" type="button">Print All Drivers / PDF</button></div>
       </div>
       <form id="bbbHistoryEditForm" class="panel bbb-history-edit hidden">
         <h3 id="bbbHistoryEditTitle">Edit Load</h3>
@@ -375,7 +378,6 @@
       </form>
       <div id="bbbHistoryTotals"></div>
       <div id="bbbHistoryList"></div>
-      <div id="bbbHistoryPrint" class="hidden"></div>
     </section>
 
     <section id="bbbLoadDriversScreen" class="screen bbb-load-surface hidden">
@@ -397,9 +399,29 @@
           <div><label for="bbbDriversTo">To</label><input id="bbbDriversTo" type="date"></div>
         </div>
         <div class="crew-edit-actions"><button id="bbbDriversRefresh" class="button button-primary bbb-load-action" type="button">Show Drivers</button></div>
-        <p class="helper">Haul time is drop-off time minus pick-up time, counted on loads that have both times.</p>
+        <p class="helper">Haul time is drop-off time minus pick-up time, shown for PIDs with Haul Time turned on.</p>
         <p id="bbbDriversStatus" class="helper" role="status" aria-live="polite"></p>
       </div>
+      <section class="panel bbb-drivers-print">
+        <h3>Print / PDF</h3>
+        <p class="helper">Prints the dates picked above. Use Today for the day's loads.</p>
+        <fieldset class="bbb-report-options">
+          <legend>Print</legend>
+          <div class="bbb-report-option-grid">
+            <label class="check-row"><input type="radio" name="bbbDriversPrintMode" value="summary" checked> <span>Summary of all drivers</span></label>
+            <label class="check-row"><input type="radio" name="bbbDriversPrintMode" value="drivers"> <span>Loads by driver</span></label>
+            <label class="check-row"><input type="radio" name="bbbDriversPrintMode" value="days"> <span>Loads by day</span></label>
+            <label class="check-row"><input type="radio" name="bbbDriversPrintMode" value="driver"> <span>One driver's loads</span></label>
+          </div>
+        </fieldset>
+        <div id="bbbDriversPrintDriverWrap" class="hidden">
+          <label for="bbbDriversPrintDriver">Driver</label>
+          <select id="bbbDriversPrintDriver"><option value="">Choose driver</option></select>
+        </div>
+        <fieldset id="bbbDriversPrintOptions" class="bbb-report-options hidden"></fieldset>
+        <p id="bbbDriversPrintStatus" class="helper" role="status" aria-live="polite"></p>
+        <div class="crew-edit-actions"><button id="bbbDriversPrint" class="button button-primary bbb-load-action" type="button">Print / PDF</button></div>
+      </section>
       <div id="bbbDriversList"></div>
     </section>
 
@@ -1782,6 +1804,7 @@
   </footer>
 
   <div id="toast" class="toast" role="status" aria-live="polite"></div>
+  <div id="bbbLoadPrintSheet" class="bbb-load-print-sheet" aria-hidden="true"></div>
   <div id="bbbPidReportSheet" class="bbb-pid-report-sheet" aria-hidden="true"></div>
   <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
   <script src="five-star-config.js"></script>
@@ -1791,9 +1814,10 @@
   <script src="owner-dashboard.js?v=20261126-load-workflow"></script>
   <script src="bbb-load-portal.js?v=20261201-remember"></script>
   <script src="bbb-load-pids.js?v=20261201-haul-option"></script>
-  <script src="bbb-load-records.js?v=20261201-haul-option"></script>
+  <script src="bbb-load-records.js?v=20261201-print"></script>
   <script src="bbb-load-signup.js?v=20261201-place"></script>
-  <script src="bbb-load-drivers.js?v=20261201-haul-option"></script>
+  <script src="bbb-load-drivers.js?v=20261201-print"></script>
+  <script src="bbb-load-print.js?v=20261201-print"></script>
   <script src="bbb-contact-config.js"></script>
   <script src="bbb-contact.js?v=20261126-load-inbox"></script>
   <script src="bbb-customers-config.js"></script>
