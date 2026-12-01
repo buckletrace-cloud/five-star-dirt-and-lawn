@@ -229,4 +229,8 @@ $$;
 revoke all on function public.bbb_load_pid_totals(uuid, date, date) from public, anon;
 grant execute on function public.bbb_load_pid_totals(uuid, date, date) to authenticated;
 
+-- The site logs loads through bbb_load_submit_job, which enforces each PID's job types and required
+-- fields. The older submit function from bbb_load_workflow.sql skips those rules, so it's retired.
+revoke all on function public.bbb_load_submit(uuid, uuid, uuid, date, text, time, time, text, text) from public, anon, authenticated;
+
 commit;
