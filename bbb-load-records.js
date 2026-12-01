@@ -99,7 +99,7 @@ function bbbEntrySelectedPid() {
 function bbbEntryFields() {
   const row = bbbEntrySelectedPid();
   if (!row || !bbbEntryJobType) return new Set();
-  return new Set(bbbNormalizeJobSettings(row.job_settings)[bbbEntryJobType].fields);
+  return new Set(bbbNormalizeJobSettings(row.job_settings)[bbbEntryJobType].fields.filter(key => BBB_ENTRY_FIELD_KEYS.has(key)));
 }
 
 // Lists the PIDs that allow the chosen job type, keeping the current choice if it still fits.
@@ -556,12 +556,13 @@ async function bbbHistoryRefresh() {
     const filters = { company_id: companyId, load_date: date };
     // Drivers see only their own loads.
     if (bbbLoadMembership?.role === "driver") filters.crew_id = bbbLoadMembership.crew_id;
-    const rows = await bbbLoadFetchRows(client, "bbb_load_records",
+    const [rows, pids] = await Promise.all([bbbLoadFetchRows(client, "bbb_load_records",
       "id,crew_id,driver_name,truck_number,pid,load_date,load_number,job_type,pickup_destination,dropoff_destination," +
       "pickup_time,dropoff_time,material,cell,weight_in_lbs,weight_out_lbs,weight_moved_lbs,edited_at",
-      filters);
+      filters), bbbLoadFetchRows(client, "bbb_load_pids", "id,pid,job_settings", { company_id: companyId })]);
     if (sequence !== bbbHistorySequence || client !== bbbLoadActiveClient() ||
       companyId !== $("bbbHistoryCompany").value || date !== $("bbbHistoryDate").value) return;
+    bbbSetHaulPids(pids);
     bbbHistoryRows = rows.sort((a, b) => a.driver_name.localeCompare(b.driver_name) ||
       a.crew_id.localeCompare(b.crew_id) || a.load_number - b.load_number);
     $("bbbHistoryStatus").textContent = `${rows.length} load${rows.length === 1 ? "" : "s"}.`;

@@ -11,8 +11,25 @@ const BBB_PID_FIELDS = [
   { key: "pickup_location", label: "Pick-up Location" },
   { key: "dropoff_location", label: "Drop-off Location" },
   { key: "pickup_time", label: "Pick-up Time" },
-  { key: "dropoff_time", label: "Drop-off Time" }
+  { key: "dropoff_time", label: "Drop-off Time" },
+  // Not typed by drivers: drop-off minus pick-up, worked out from the two times.
+  { key: "haul_time", label: "Haul Time" }
 ];
+// Log Load boxes are every field except Haul Time, which is calculated.
+const BBB_ENTRY_FIELD_KEYS = new Set(BBB_PID_FIELDS.map(field => field.key).filter(key => key !== "haul_time"));
+// PID number → job settings for the company being looked at, so haul time only counts where the
+// PID's form for that job type has Haul Time turned on.
+let bbbHaulPidSettings = new Map();
+function bbbSetHaulPids(rows) {
+  bbbHaulPidSettings = new Map(rows.map(row => [row.pid, bbbNormalizeJobSettings(row.job_settings)]));
+}
+function bbbHaulOn(row) {
+  return Boolean(bbbHaulPidSettings.get(row.pid)?.[row.job_type]?.fields.includes("haul_time"));
+}
+function bbbHaulAnyOn() {
+  return [...bbbHaulPidSettings.values()].some(settings =>
+    BBB_JOB_TYPES.some(({ key }) => settings[key].fields.includes("haul_time")));
+}
 const BBB_PID_COLUMNS = "id,pid,name,address,contact_person,contact_phone,notes,date_started,date_ended,active,job_status,job_settings";
 // The PID list is grouped by status, in this order.
 const BBB_PID_STATUSES = [
@@ -58,6 +75,7 @@ function bbbFormatLbs(value) {
 
 // Haul time = drop-off time − pick-up time; a drop-off earlier than the pick-up is the next day.
 function bbbHaulMinutes(row) {
+  if (!bbbHaulOn(row)) return null;
   if (!row?.pickup_time || !row?.dropoff_time) return null;
   const minutes = text => { const [h, m] = String(text).split(":").map(Number); return h * 60 + m; };
   const diff = minutes(row.dropoff_time) - minutes(row.pickup_time);
@@ -169,6 +187,7 @@ async function refreshBbbLoadPids() {
     for (const row of totalRows || []) totals.set(row.pid, row);
     if (!current()) return;
     bbbLoadPidRows = rows.sort((a, b) => a.pid.localeCompare(b.pid, undefined, { numeric: true }));
+    bbbSetHaulPids(rows);
     bbbLoadPidTotals = totals;
     bbbRenderPidList();
     $("bbbLoadPidsStatus").textContent = `${rows.length} PID${rows.length === 1 ? "" : "s"}.`;
@@ -209,7 +228,14 @@ function openBbbPidForm(row) {
   $("bbbLoadPidValue").focus();
 }
 
+function bbbPidHaulOn(row) {
+  const settings = bbbNormalizeJobSettings(row.job_settings);
+  return BBB_JOB_TYPES.some(({ key }) => settings[key].fields.includes("haul_time"));
+}
+
 function bbbRenderPidViewDetails(row) {
+  // The report's Haul time choice only shows for PIDs that track haul time.
+  document.querySelector('[data-bbb-report-option="haul"]')?.closest("label")?.classList.toggle("hidden", !bbbPidHaulOn(row));
   const total = bbbLoadPidTotals.get(row.pid);
   $("bbbLoadPidViewTitle").textContent = `PID ${bbbPidLabel(row)}`;
   $("bbbLoadPidViewDetails").innerHTML = [
@@ -221,8 +247,8 @@ function bbbRenderPidViewDetails(row) {
     ["Notes for drivers", row.notes],
     ["Loads logged", total ? String(total.loads) : "0"],
     ["Weight moved (all drivers)", bbbFormatWeight(total?.weight_moved_lbs || 0)],
-    ["Haul time (all drivers)", Number(total?.timed_loads)
-      ? `${bbbFormatDuration(total.haul_minutes)} over ${total.timed_loads} timed load${Number(total.timed_loads) === 1 ? "" : "s"}` : "No timed loads yet"]
+    ...(bbbPidHaulOn(row) ? [["Haul time (all drivers)", Number(total?.timed_loads)
+      ? `${bbbFormatDuration(total.haul_minutes)} over ${total.timed_loads} timed load${Number(total.timed_loads) === 1 ? "" : "s"}` : "No timed loads yet"]] : [])
   ].map(([label, value]) => `<div><dt>${escapeHtml(label)}</dt><dd>${escapeHtml(value || "Not provided")}</dd></div>`).join("");
 }
 
@@ -236,7 +262,18 @@ function bbbReadPidSettings(container) {
   }]));
 }
 
-function bbbSyncPidJobBoxes(container) {
+function bbbSyncPidJobBoxes(container, changed = null) {
+  // Haul time is worked out from the two times: turning it on turns them on, and turning off
+  // either time turns haul time off.
+  const changedBox = changed?.closest?.("[data-pid-job]");
+  if (changedBox && changed.matches("[data-pid-job-field]")) {
+    if (changed.value === "haul_time" && changed.checked) {
+      changedBox.querySelector('[value="pickup_time"]').checked = true;
+      changedBox.querySelector('[value="dropoff_time"]').checked = true;
+    } else if (["pickup_time", "dropoff_time"].includes(changed.value) && !changed.checked) {
+      changedBox.querySelector('[value="haul_time"]').checked = false;
+    }
+  }
   for (const { key } of BBB_JOB_TYPES) {
     const allowed = Boolean(container.querySelector(`[data-pid-job-allowed="${key}"]`)?.checked);
     const box = container.querySelector(`[data-pid-job="${key}"]`);
@@ -275,8 +312,8 @@ function bbbRenderPidJobBoxes(container, jobSettings) {
   bbbSyncPidJobBoxes(container);
 }
 
-$("bbbLoadPidJobSettings").addEventListener("change", () => bbbSyncPidJobBoxes($("bbbLoadPidJobSettings")));
-$("bbbLoadPidFormJobs").addEventListener("change", () => bbbSyncPidJobBoxes($("bbbLoadPidFormJobs")));
+$("bbbLoadPidJobSettings").addEventListener("change", event => bbbSyncPidJobBoxes($("bbbLoadPidJobSettings"), event.target));
+$("bbbLoadPidFormJobs").addEventListener("change", event => bbbSyncPidJobBoxes($("bbbLoadPidFormJobs"), event.target));
 $("bbbLoadAddPid").addEventListener("click", () => openBbbPidForm(null));
 $("bbbLoadCancelPid").addEventListener("click", () => {
   closeBbbPidForm();
@@ -398,6 +435,8 @@ $("bbbLoadPidView").addEventListener("submit", async event => {
     if (error) throw error;
     if (!data) throw new Error("The settings were not saved.");
     bbbLoadPidRows = bbbLoadPidRows.map(row => row.id === data.id ? data : row);
+    bbbSetHaulPids(bbbLoadPidRows);
+    bbbRenderPidViewDetails(data);
     bbbLoadPidViewSaved = JSON.stringify(bbbReadPidSettings($("bbbLoadPidJobSettings")));
     bbbRenderPidList();
     $("bbbLoadPidViewStatus").textContent = "Form settings saved.";
@@ -557,8 +596,9 @@ for (const id of ["bbbPidReportFrom", "bbbPidReportTo"]) $(id).addEventListener(
 // "What to print" choices, remembered on this device.
 const BBB_REPORT_OPTIONS_KEY = "bbb-load-pid-report-options";
 function bbbReportOptions() {
+  // Hidden choices (Haul time on a PID that doesn't track it) are left off.
   return Object.fromEntries([...document.querySelectorAll("[data-bbb-report-option]")]
-    .map(input => [input.dataset.bbbReportOption, input.checked]));
+    .map(input => [input.dataset.bbbReportOption, input.checked && !input.closest("label")?.classList.contains("hidden")]));
 }
 (() => {
   let saved = null;

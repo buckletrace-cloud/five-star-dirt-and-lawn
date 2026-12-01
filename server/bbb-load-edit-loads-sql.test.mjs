@@ -109,3 +109,36 @@ test("company admins can edit a submitted load; drivers and other companies can'
     await db.close();
   }
 });
+
+test("haul time is a PID form option and only counts where it's on", async () => {
+  const db = await setup();
+  try {
+    await db.exec(await sqlFile("bbb_load_haul_time_option.sql"));
+    await db.exec(await sqlFile("bbb_load_haul_time_option.sql"));
+    await db.exec(`
+      insert into auth.users (id) values ('${ids.admin}'), ('${ids.driverA}');
+      insert into public.bbb_load_companies (id, name) values ('${ids.company}', 'A');
+      insert into public.bbb_load_crew (id, company_id, first_name, last_name, truck_number) values
+        ('${ids.crewA}', '${ids.company}', 'Ann', 'Driver', '12');
+      insert into public.bbb_load_members (user_id, company_id, role, crew_id) values
+        ('${ids.admin}', '${ids.company}', 'admin', null), ('${ids.driverA}', '${ids.company}', 'driver', '${ids.crewA}');
+      insert into public.bbb_load_pids (company_id, pid, job_settings) values
+        ('${ids.company}', 'P1', '{"backfill": {"allowed": true, "fields": ["pickup_time", "dropoff_time", "haul_time"]},
+          "excavation": {"allowed": true, "fields": []}, "haul": {"allowed": true, "fields": ["pickup_time", "dropoff_time"]}}');
+    `);
+    const log = (job, request) => as(db, ids.driverA, () => db.query(`select public.bbb_load_submit_job($1, $2, $3, '2026-12-01', $4, 'P1',
+      'Fill', null, '07:00', '08:30', null, null, null, null)`, [request, ids.company, ids.crewA, job]));
+    await log("backfill", "20000000-0000-4000-8000-000000000001");
+    await log("haul", "20000000-0000-4000-8000-000000000002");
+    const totals = async () => (await as(db, ids.admin, () => db.query(
+      "select loads::int, timed_loads::int, haul_minutes::int from public.bbb_load_pid_totals($1)", [ids.company]))).rows[0];
+    assert.deepEqual(await totals(), { loads: 2, timed_loads: 1, haul_minutes: 90 }, "only the Backfill load counts");
+    await as(db, ids.admin, () => db.query(`update public.bbb_load_pids
+      set job_settings = jsonb_set(job_settings, '{backfill,fields}', '["pickup_time", "dropoff_time"]') where pid = 'P1'`));
+    assert.deepEqual(await totals(), { loads: 2, timed_loads: 0, haul_minutes: 0 }, "turned off: no haul time");
+    await assert.rejects(() => as(db, ids.admin, () => db.query(`update public.bbb_load_pids
+      set job_settings = jsonb_set(job_settings, '{haul,fields}', '["haul_time", "haul_time"]') where pid = 'P1'`)), /check constraint/);
+  } finally {
+    await db.close();
+  }
+});

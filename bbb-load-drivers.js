@@ -1,5 +1,6 @@
 // Load Log → Drivers (admins and the BBB owner): loads, weight moved and haul time per driver.
-// Haul time for a load = drop-off time − pick-up time (only loads with both times count).
+// Haul time for a load = drop-off time − pick-up time (only loads with both times count, on PID forms
+// that have Haul Time turned on).
 let bbbDriversSequence = 0;
 let bbbDriversRows = new Map();
 
@@ -87,9 +88,11 @@ function bbbDriverStatGrid(stats) {
     ["Loads", String(stats.loads)],
     ["Days worked", String(stats.days)],
     ["Weight moved", stats.weighed ? bbbFormatWeight(stats.moved) : "—"],
-    ["Total haul time", stats.timed ? bbbFormatDuration(stats.haulTotal) : "—"],
-    ["Average per load", stats.timed ? bbbFormatDuration(stats.haulAverage) : "—"],
-    ["Longest load", stats.timed ? bbbFormatDuration(stats.haulLongest) : "—"]
+    // Haul time only shows when at least one PID form has Haul Time turned on.
+    ...(bbbHaulAnyOn() ? [
+      ["Total haul time", stats.timed ? bbbFormatDuration(stats.haulTotal) : "—"],
+      ["Average per load", stats.timed ? bbbFormatDuration(stats.haulAverage) : "—"],
+      ["Longest load", stats.timed ? bbbFormatDuration(stats.haulLongest) : "—"]] : [])
   ];
   return `<dl class="bbb-driver-stats">${items.map(([label, value]) =>
     `<div><dt>${escapeHtml(label)}</dt><dd>${escapeHtml(value)}</dd></div>`).join("")}</dl>`;
@@ -114,11 +117,13 @@ async function bbbDriversRefresh() {
   $("bbbDriversList").replaceChildren();
   $("bbbDriversStatus").textContent = "Adding up loads...";
   try {
-    const [crew, records] = await Promise.all([
+    const [crew, records, pids] = await Promise.all([
       bbbLoadFetchRows(client, "bbb_load_crew", "id,first_name,last_name,truck_number,role", { company_id: companyId }),
-      bbbDriversRecords(client, companyId, from, to)
+      bbbDriversRecords(client, companyId, from, to),
+      bbbLoadFetchRows(client, "bbb_load_pids", "id,pid,job_settings", { company_id: companyId })
     ]);
     if (sequence !== bbbDriversSequence) return;
+    bbbSetHaulPids(pids);
     const byDriver = new Map();
     for (const row of records) {
       if (!byDriver.has(row.crew_id)) byDriver.set(row.crew_id, []);
