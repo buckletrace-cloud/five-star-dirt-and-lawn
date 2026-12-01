@@ -81,6 +81,8 @@ Deno.serve(async request => {
     }
 
     if (action === "start") {
+      // No accounts are created until Square is fully set up, so nobody is stuck unable to pay.
+      if (!plansReady(square)) return reply({ error: "Sign-ups aren't open yet. Contact BBB Load Log." }, 503);
       if (owner) return reply({ error: "BBB owner logins can't sign up for a plan. Use a separate email." }, 403);
       if (!user.email_confirmed_at) return reply({ error: "Confirm your email first, then sign in again." }, 403);
       const tier = tierById(body.tier);
