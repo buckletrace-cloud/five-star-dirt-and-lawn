@@ -1,6 +1,8 @@
+// Load Log sign-ins are remembered on the device (phones reload pages when switching apps) until
+// the person taps Sign Out. The saved sign-in is restored at the end of bbb-load-signup.js.
 const bbbLoadClient = fiveStarConfigured
   ? window.supabase.createClient(fiveStarConfig.url, fiveStarConfig.anonKey, {
-    auth: { storageKey: "bbb-load-auth", persistSession: false, autoRefreshToken: true, detectSessionInUrl: false }
+    auth: { storageKey: "bbb-load-auth", persistSession: true, autoRefreshToken: true, detectSessionInUrl: false }
   }) : null;
 let bbbLoadMembership = null;
 let bbbLoadAccountRole = "";

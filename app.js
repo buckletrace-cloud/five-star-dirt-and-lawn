@@ -168,6 +168,8 @@ function showScreen(screenId) {
     : screenId === "dirtworksSignInScreen" ? `dirtworks-${dirtworksSignInRole.toLowerCase()}`
     : screenId === "bbbOwnerAuthScreen" ? "bbb-owner"
     : screenId === "bbbOwnerResetScreen" ? "bbb-reset"
+    // Inside the Load Log, a reload comes back to the Load Log (and a remembered sign-in).
+    : bbbLoadPortalScreens.has(screenId) ? "load-log"
     : "";
   const url = new URL(window.location.href);
   if (page) url.searchParams.set("page", page);

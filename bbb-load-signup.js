@@ -508,3 +508,55 @@ $("bbbLoadSetupPlans").addEventListener("click", async () => {
     $("bbbLoadSetupPlans").disabled = false;
   }
 });
+
+/* ---------- Remembered sign-in ---------- */
+// The Load Log keeps its sign-in on the device, so a page reload (phones do this when switching
+// apps) opens the person's Load Log menu again instead of the sign-in screen.
+function bbbLoadForgetSignIn() {
+  bbbLoadMembership = null;
+  clearBbbLoadData();
+  clearBbbSubscription();
+  updateBbbLoadMenu();
+  const onLoadScreen = [...bbbLoadPortalScreens].some(id => !$(id).classList.contains("hidden"));
+  if (onLoadScreen && !bbbOwnerSignedIn) showScreen("portalHomeScreen");
+}
+
+async function bbbLoadRestoreSignIn() {
+  if (!bbbLoadClient) return;
+  const startScreen = screens.find(id => !$(id).classList.contains("hidden"));
+  try {
+    const { data, error } = await bbbLoadClient.auth.getSession();
+    const user = data?.session?.user;
+    if (error || !user || bbbLoadMembership || bbbOwnerSignedIn) return;
+    const { data: membership, error: memberError } = await bbbLoadClient.from("bbb_load_members")
+      .select("company_id,role,crew_id").eq("user_id", user.id).maybeSingle();
+    if (memberError) {
+      // Keep the saved sign-in through a bad connection; the next reload tries again.
+      console.error("Could not restore the Load Log sign-in.", memberError);
+      return;
+    }
+    if (!membership || !["admin", "driver"].includes(membership.role)) {
+      await bbbLoadClient.auth.signOut({ scope: "local" });
+      return;
+    }
+    if (bbbLoadMembership || bbbOwnerSignedIn) return;
+    bbbLoadMembership = membership;
+    updateBbbLoadMenu();
+    // Only move to the menu if the person hasn't gone somewhere else while this was loading.
+    const current = screens.find(id => !$(id).classList.contains("hidden"));
+    if (current === startScreen && ["portalHomeScreen", "bbbLoadAuthScreen"].includes(current)) {
+      showScreen("bbbLoadMenuScreen");
+    }
+    bbbRefreshPlanBanner();
+  } catch (error) {
+    console.error("Could not restore the Load Log sign-in.", error);
+  }
+}
+
+if (bbbLoadClient) {
+  // If the sign-in ends on its own (expired or removed by an admin), go back to the Load Log home.
+  bbbLoadClient.auth.onAuthStateChange(event => {
+    if (event === "SIGNED_OUT" && bbbLoadMembership) setTimeout(bbbLoadForgetSignIn, 0);
+  });
+  bbbLoadRestoreSignIn();
+}
