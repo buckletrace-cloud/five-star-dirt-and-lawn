@@ -75,6 +75,9 @@ async function bbbEntryLoadDrivers() {
       $("bbbEntryTruckSummary").classList.toggle("hidden", !own);
       $("bbbEntryDriverLabel").classList.add("hidden");
       $("bbbEntryDriver").classList.add("hidden");
+    } else if (bbbLoadMembership?.crew_id && rows.some(row => row.id === bbbLoadMembership.crew_id)) {
+      // Admins start on their own name but can switch to log a load for another driver.
+      $("bbbEntryDriver").value = bbbLoadMembership.crew_id;
     }
     $("bbbEntryDriver").disabled = isDriver;
     bbbEntryDriversReady = rows.length > 0 && !(isDriver && !$("bbbEntryDriver").value);
