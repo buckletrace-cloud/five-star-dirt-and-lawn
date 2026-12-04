@@ -6,6 +6,8 @@
 //   refresh     – company admin: re-read the subscription from Square.
 //   changeTier  – company admin: switch tiers (blocked if the company has more users than the tier).
 //   cancel      – company admin: cancel at the end of the paid period.
+//   (While the holiday promo runs, new companies get a free month with no card needed;
+//    a card added during it starts the Square subscription on the day the free month ends.)
 //   setupPlans  – BBB owner: create the three Square plan variations once and return their IDs.
 import { createClient } from "npm:@supabase/supabase-js@2";
 import {
@@ -38,9 +40,24 @@ Deno.serve(async request => {
   const action = String(body.action || "");
 
   if (action === "config") {
+    // The holiday promo (free first month) is decided by the database so there is one source of truth.
+    let promo: { freeUntil: string; lastDay: string } | null = null;
+    try {
+      const url = Deno.env.get("SUPABASE_URL") || "";
+      const serviceKey = projectKey("SUPABASE_SERVICE_ROLE_KEY", "SUPABASE_SECRET_KEYS");
+      if (url && serviceKey) {
+        const db = createClient(url, serviceKey, { auth: { persistSession: false, autoRefreshToken: false } });
+        const [{ data: freeUntil }, { data: lastDay }] = await Promise.all([
+          db.rpc("bbb_load_promo_free_until"), db.rpc("bbb_load_promo_last_day"),
+        ]);
+        if (freeUntil && lastDay) promo = { freeUntil: String(freeUntil), lastDay: String(lastDay) };
+      }
+    } catch (error) {
+      console.error("Could not read the promo.", error);
+    }
     return reply({
       ready: plansReady(square), applicationId: square?.applicationId || "", locationId: square?.locationId || "",
-      environment: square?.environment || "sandbox",
+      environment: square?.environment || "sandbox", promo,
       tiers: TIERS.map(({ id, name, range, limit, cents }) => ({ id, name, range, limit, cents })),
     });
   }
@@ -152,10 +169,14 @@ Deno.serve(async request => {
         await squareRequest(square, "PUT", `/v2/subscriptions/${encodeURIComponent(plan.square_subscription_id)}`,
           { subscription: { card_id: card.id, version: subscription.version } });
       } else {
+        // During a free month, the first charge waits until the free month ends.
+        const today = new Date().toLocaleDateString("en-CA", { timeZone: "America/Chicago" });
+        const startDate = typeof plan.free_until === "string" && plan.free_until > today ? plan.free_until : undefined;
         const { subscription } = await squareRequest(square, "POST", "/v2/subscriptions", {
           idempotency_key: `bbb-load-sub-${companyId}-${card.id}`,
           location_id: square.locationId, plan_variation_id: square.planVariations[plan.tier as keyof typeof square.planVariations],
           customer_id: customerId, card_id: card.id, source: { name: "BBB Load Log" },
+          ...(startDate ? { start_date: startDate } : {}),
         });
         plan.square_subscription_id = subscription.id;
         await save({ square_subscription_id: subscription.id, square_status: subscription.status || "PENDING", payment_ok: false });

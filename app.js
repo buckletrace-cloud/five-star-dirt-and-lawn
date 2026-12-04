@@ -125,11 +125,36 @@ let fiveStarCrewViewEpoch = 0;
 let fiveStarCrewLoadSequence = 0;
 
 const $ = (id) => document.getElementById(id);
+
+// BBB Load Log runs on its own domain. Put that domain here (without "www."), for example "bbbloadlog.com",
+// and the same value in server/load-log-domain.mjs. While it's empty, nothing changes on bbblogistics.org.
+// Once set: that domain opens straight into the Load Log with Load Log branding, and bbblogistics.org
+// drops its Load Log button and sends old Load Log links over to the new domain.
+const LOAD_LOG_DOMAIN = "";
+const loadLogSite = (() => {
+  const host = location.hostname.replace(/^www\./, "");
+  if (LOAD_LOG_DOMAIN && host === LOAD_LOG_DOMAIN) return true;
+  // Local testing: open http://localhost/?site=load-log
+  return ["localhost", "127.0.0.1"].includes(location.hostname) && new URL(location.href).searchParams.get("site") === "load-log";
+})();
+// On bbblogistics.org, Load Log pages (including email links) move to the Load Log's own domain.
+if (LOAD_LOG_DOMAIN && !loadLogSite && /^load-/.test(new URL(location.href).searchParams.get("page") || "")) {
+  const target = new URL(location.href);
+  target.protocol = "https:";
+  target.host = LOAD_LOG_DOMAIN;
+  target.port = "";
+  location.replace(target.href);
+}
+if (loadLogSite) document.body.classList.add("load-log-site");
+if (LOAD_LOG_DOMAIN && !loadLogSite) document.getElementById("openBbbLoadPortal")?.classList.add("hidden");
+
 const screens = ["companyScreen", "bbbOwnerAuthScreen", "bbbOwnerResetScreen", "bbbOwnerScreen", "bbbAccountsScreen", "bbbAccountDetailScreen", "bbbContactScreen", "bbbInboxScreen", "bbbMessageScreen", "bbbCustomersScreen", "bbbCustomerConfirmScreen", "bbbCompanyDashboardScreen", "groundBreakersScreen", "groundBreakersContactScreen", "groundBreakersInboxScreen", "groundBreakersLoginScreen", "groundBreakersCrewScreen", "groundBreakersCrewSectionScreen", "groundBreakersForemanScreen", "groundBreakersCrewManagementScreen", "groundBreakersWorkScreen", "groundBreakersSectionScreen", "dirtworksScreen", "dirtworksSignInScreen", "dirtworksCrewHomeScreen", "dirtworksCrewLogScreen", "dirtworksForemanScreen", "dirtworksForemanSectionScreen", "dirtworksLoadHistoryScreen", "dirtworksPropertiesScreen", "dirtworksEquipmentScreen", "dirtworksCrewScreen", "dirtworksResourcesScreen", "fiveStarScreen", "fiveStarContactScreen", "fiveStarInvoiceScreen", "fiveStarLoginScreen", "fiveStarAdminAuthScreen", "fiveStarCrewAuthScreen", "fiveStarAdminScreen", "fiveStarForemanScreen", "fiveStarResourcesScreen", "fiveStarInvoiceListScreen", "fiveStarInboxScreen", "fiveStarCrewScreen", "fiveStarLawnScreen", "fiveStarLoadScreen", "fiveStarLoadHistoryScreen", "fiveStarAddLoadScreen", "fiveStarTodayLoadsScreen", "fiveStarFinancialScreen"];
 const bbbLoadPortalScreens = new Set(["portalHomeScreen", "bbbLoadAuthScreen",
   "bbbLoadMenuScreen", "bbbLoadEntryScreen", "bbbLoadHistoryScreen", "bbbLoadCompaniesScreen", "bbbLoadCompanyViewScreen",
   "bbbLoadSignupScreen", "bbbLoadPlanScreen", "bbbLoadDriversScreen"]);
 screens.push(...bbbLoadPortalScreens);
+// The only other screens reachable on the Load Log's own domain (password resets and the BBB owner sign-in).
+const loadLogSiteScreens = new Set([...bbbLoadPortalScreens, "bbbOwnerAuthScreen", "bbbOwnerResetScreen"]);
 
 for (const imageId of ["portalHeroLogo"]) {
   const image = $(imageId);
@@ -149,7 +174,9 @@ function makeId() {
 }
 
 function showScreen(screenId) {
+  if (loadLogSite && !loadLogSiteScreens.has(screenId)) screenId = "portalHomeScreen";
   if (typeof prepareBbbDashboardScreen === "function") screenId = prepareBbbDashboardScreen(screenId);
+  if (loadLogSite && !loadLogSiteScreens.has(screenId)) screenId = "portalHomeScreen";
   const groundStaffScreens = ["groundBreakersForemanScreen", "groundBreakersInboxScreen", "groundBreakersCrewManagementScreen",
     "groundBreakersWorkScreen", "groundBreakersSectionScreen", "groundBreakersCrewScreen", "groundBreakersCrewSectionScreen"];
   const groundLocalPreview = location.protocol === "http:" && location.hostname === "127.0.0.1" &&
@@ -172,7 +199,8 @@ function showScreen(screenId) {
     : bbbLoadPortalScreens.has(screenId) ? "load-log"
     : "";
   const url = new URL(window.location.href);
-  if (page) url.searchParams.set("page", page);
+  // On the Load Log's own domain its home page is just the address, with no ?page=.
+  if (page && !(loadLogSite && page === "load-log")) url.searchParams.set("page", page);
   else url.searchParams.delete("page");
   history.replaceState(history.state, "", url);
   dirtworksDataEpoch++;
@@ -244,7 +272,7 @@ function showScreen(screenId) {
   document.body.classList.toggle("ground-breakers-theme", groundTheme);
   document.body.classList.toggle("ground-breakers-branded", groundTheme && !bbbOwnerCompany);
   document.body.classList.toggle("ground-breakers-portal", screenId === "groundBreakersScreen");
-  document.title = groundTheme ? "Ground Breakers Construction LLC" : "BBB Logistics";
+  document.title = groundTheme ? "Ground Breakers Construction LLC" : loadLogSite ? "BBB Load Log" : "BBB Logistics";
   document.querySelector('meta[name="theme-color"]')?.setAttribute("content", groundTheme ? "#171615" : "#111820");
   $("fiveStarAlerts").classList.toggle("hidden", !fiveStarSignedIn ||
     !["fiveStarAdminScreen", "fiveStarForemanScreen", "fiveStarInboxScreen", "fiveStarResourcesScreen",
@@ -5021,6 +5049,7 @@ else if (initialPage === "load-sign-up") showScreen("bbbLoadSignupScreen");
 else if (initialPage === "workspaces") showScreen("companyScreen");
 else if (initialPage === "five-star") showScreen("fiveStarScreen");
 else if (initialPage === "five-star-crew") $("fiveStarOpenCrewLogin").click();
+else if (loadLogSite) showScreen("portalHomeScreen");
 else if (initialPage === "dirtworks-crew" || initialPage === "dirtworks-foreman") {
   document.querySelector(`[data-dirtworks-role="${initialPage === "dirtworks-crew" ? "Crew" : "Foreman"}"]`).click();
 } else showScreen("companyScreen");

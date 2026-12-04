@@ -251,11 +251,14 @@ async function bbbOpenPlanScreen(user) {
   $("bbbPlanStatus").textContent = "Loading plans...";
   showScreen("bbbLoadPlanScreen");
   try {
-    await bbbLoadBillingConfig();
+    const config = await bbbLoadBillingConfig();
     bbbRenderTiers("bbbPlanTiers", bbbPlanTier, tier => { bbbPlanTier = tier; bbbPlanButton(); }, 0);
     bbbPlanButton();
+    bbbShowPromo(config.promo);
     await bbbDestroyCard(bbbPlanCard);
-    bbbPlanCard = await bbbAttachCard("bbbPlanCard");
+    bbbPlanCard = null;
+    // During the holiday promo no card is needed to start; it's added later under My Company.
+    if (!config.promo) bbbPlanCard = await bbbAttachCard("bbbPlanCard");
     $("bbbPlanSubmit").disabled = false;
     $("bbbPlanStatus").textContent = "";
   } catch (error) {
@@ -266,7 +269,23 @@ async function bbbOpenPlanScreen(user) {
 
 function bbbPlanButton() {
   const tier = bbbBillingConfig?.tiers.find(entry => entry.id === bbbPlanTier);
+  if (bbbBillingConfig?.promo) {
+    $("bbbPlanSubmit").textContent = "Start My Free Month";
+    return;
+  }
   $("bbbPlanSubmit").textContent = tier ? `Subscribe – ${bbbMoney(tier.cents)}/month` : "Subscribe";
+}
+
+// Shows or hides the free-month offer on Choose Your Plan.
+function bbbShowPromo(promo) {
+  const on = Boolean(promo);
+  $("bbbPlanPromo").classList.toggle("hidden", !on);
+  $("bbbPlanCardLabel").classList.toggle("hidden", on);
+  $("bbbPlanCard").classList.toggle("hidden", on);
+  $("bbbPlanBillingNote").textContent = on
+    ? `Your first month is free — no card needed today. Logging is free until ${formatDisplayDate(promo.freeUntil)}. Add a card under My Company → Subscription any time before then to keep going; your first charge happens when the free month ends.`
+    : "Billed monthly by Square until you cancel. Your card is handled by Square and never stored on this site.";
+  if (on) $("bbbPlanPromoText").textContent = `Holiday offer: sign up by ${formatDisplayDate(promo.lastDay)} and your first month is free. No card needed to start.`;
 }
 
 $("bbbPlanSignOut").addEventListener("click", async () => {
@@ -288,13 +307,18 @@ $("bbbPlanForm").addEventListener("submit", async event => {
   bbbLoadSaving = true;
   $("bbbPlanSubmit").disabled = true;
   try {
-    $("bbbPlanStatus").textContent = "Checking your card...";
-    const cardToken = await bbbTokenizeCard(bbbPlanCard, tier.cents,
-      { givenName: details.firstName, familyName: details.lastName, email: bbbPlanUser?.email });
+    let cardToken = "";
+    if (bbbPlanCard) {
+      $("bbbPlanStatus").textContent = "Checking your card...";
+      cardToken = await bbbTokenizeCard(bbbPlanCard, tier.cents,
+        { givenName: details.firstName, familyName: details.lastName, email: bbbPlanUser?.email });
+    }
     $("bbbPlanStatus").textContent = "Setting up your account...";
     const { companyId } = await bbbBilling("start", details, bbbLoadClient);
-    $("bbbPlanStatus").textContent = "Starting your subscription with Square...";
-    await bbbBilling("pay", { companyId, cardToken }, bbbLoadClient);
+    if (cardToken) {
+      $("bbbPlanStatus").textContent = "Starting your subscription with Square...";
+      await bbbBilling("pay", { companyId, cardToken }, bbbLoadClient);
+    }
     const { data: membership, error } = await bbbLoadClient.from("bbb_load_members")
       .select("company_id,role,crew_id").eq("user_id", bbbPlanUser.id).maybeSingle();
     if (error || !membership) throw new Error("Your subscription started, but your account didn't open. Sign out and back in.");
@@ -304,7 +328,7 @@ $("bbbPlanForm").addEventListener("submit", async event => {
     updateBbbLoadMenu();
     showScreen("bbbLoadMenuScreen");
     await bbbRefreshPlanBanner();
-    showToast("Welcome! Add your drivers under My Company.");
+    showToast(cardToken ? "Welcome! Add your drivers under My Company." : "Welcome! Your free month has started. Add your drivers under My Company.");
   } catch (error) {
     console.error("Could not finish sign-up.", error);
     $("bbbPlanStatus").textContent = error.message || "Couldn't finish sign-up. Try again.";
@@ -331,6 +355,14 @@ async function bbbReadPlan(companyId) {
 
 function bbbPlanState(plan) {
   if (!plan) return { label: "", tone: "" };
+  // Free month (holiday promo): logging works; remind them to add a card before it ends.
+  if (plan.can_log && plan.free_until && !(plan.square_status === "ACTIVE" && plan.payment_ok)) {
+    const until = formatDisplayDate(plan.free_until);
+    return plan.has_card && ["PENDING", "ACTIVE"].includes(plan.square_status)
+      ? { label: `Free until ${until}`, tone: "ok", message: `Your first charge happens on ${until}.` }
+      : { label: `Free until ${until}`, tone: "warn", free: true,
+        message: `Your free month ends ${until}. Add a card before then to keep logging loads.` };
+  }
   if (plan.can_log) return plan.canceled_date
     ? { label: `Cancels ${formatDisplayDate(plan.canceled_date)}`, tone: "warn" } : { label: "Active", tone: "ok" };
   if (plan.square_status === "NONE") return { label: "Not started", tone: "bad", message: "Finish setting up payment to start logging loads." };
@@ -348,6 +380,11 @@ async function bbbRefreshPlanBanner() {
   try {
     const plan = await bbbReadPlan(bbbLoadMembership.company_id);
     const state = bbbPlanState(plan);
+    if (state.free) {
+      $("bbbLoadPlanBannerText").textContent = `${state.label}. ${state.message}`;
+      $("bbbLoadPlanBanner").classList.remove("hidden");
+      return;
+    }
     if (!plan || plan.can_log) return;
     $("bbbLoadPlanBannerText").textContent = `Subscription: ${state.label}. ${state.message || ""} Logging new loads is paused until then.`;
     $("bbbLoadPlanBanner").classList.remove("hidden");
@@ -392,6 +429,7 @@ function bbbRenderSubscription(plan, openInvoiceUrl = "") {
     ["Plan", tier ? `${tier.range} · ${bbbMoney(tier.cents)}/month` : `Up to ${plan.user_limit} users`],
     ["Users", `${plan.users} of ${plan.user_limit}`],
     ["Card", plan.card_summary || "None on file"],
+    ...(plan.free_until ? [["Free month ends", formatDisplayDate(plan.free_until)]] : []),
     ...(plan.charged_through ? [["Paid through", formatDisplayDate(plan.charged_through)]] : []),
     ...(plan.canceled_date ? [["Ends on", formatDisplayDate(plan.canceled_date)]] : [])
   ].map(([label, value]) => `<div><dt>${escapeHtml(label)}</dt><dd>${escapeHtml(value)}</dd></div>`).join("");
