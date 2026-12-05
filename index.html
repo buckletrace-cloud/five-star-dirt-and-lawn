@@ -18,12 +18,13 @@
   <meta name="twitter:card" content="summary_large_image">
   <meta name="twitter:image" content="https://bbblogistics.org/assets/share-bbb.jpg">
   <!-- share-preview:end -->
-  <link rel="stylesheet" href="styles.css?v=20261201-print">
+  <link rel="stylesheet" href="styles.css?v=20261204-home-promo">
 </head>
 <body>
   <header class="topbar">
     <button id="bbbContactButton" class="button button-quiet bbb-contact-button hidden" type="button">Contact Us</button>
     <h1 class="brand-title"><img src="bbb-logistics-header.png" alt="BBB Logistics"></h1>
+    <p class="load-log-brand" aria-hidden="true"><img src="assets/bbb-load-logo.jpg" alt="" width="64" height="64"><span>BBB Load Log</span></p>
     <p class="ground-brand" aria-hidden="true"><img src="ground-breakers-logo.png" alt="" width="56" height="56"><span>Ground Breakers <small>Construction LLC</small></span></p>
     <div class="topbar-actions">
       <button id="bbbOwnerSignOut" class="button button-secondary hidden" type="button">BBB Sign Out</button>
@@ -52,6 +53,12 @@
       <p id="fiveStarAlertsStatus" class="five-star-alert-status" role="status" aria-live="polite"></p>
     </div>
     <section id="portalHomeScreen" class="screen hidden">
+      <aside id="portalPromo" class="portal-promo hidden" aria-labelledby="portalPromoTitle">
+        <p class="portal-promo-tag">Holiday Special</p>
+        <h3 id="portalPromoTitle">Your first month is on us.</h3>
+        <p>Sign up by <strong id="portalPromoLastDay">January 31</strong> and run BBB Load Log free for 30 days. No card needed to start. Add your drivers, log real loads, print your history, and see if it fits your crew. Keep going after the free month for as little as $15 a month, or walk away and owe nothing.</p>
+        <button class="button button-primary" type="button" data-bbb-open-signup>Start My Free Month</button>
+      </aside>
       <section class="portal-hero" aria-labelledby="portalHeroTitle">
         <div class="portal-hero-copy">
           <h2 id="portalHeroTitle">Every load, clearly accounted for.</h2>
@@ -232,6 +239,7 @@
       </div>
       <form id="bbbPlanForm" class="panel">
         <p id="bbbPlanWho" class="helper"></p>
+        <p id="bbbPlanPromo" class="bbb-plan-promo hidden"><strong>First month free</strong> <span id="bbbPlanPromoText"></span></p>
         <label for="bbbPlanCompany">Business name (your company, or your own name if you work for yourself)</label>
         <input id="bbbPlanCompany" maxlength="200" autocomplete="organization" required>
         <div class="two-column">
@@ -243,9 +251,9 @@
           <legend>Users (logins, including you)</legend>
           <div id="bbbPlanTiers" class="bbb-tiers"></div>
         </fieldset>
-        <label>Card</label>
+        <label id="bbbPlanCardLabel">Card</label>
         <div id="bbbPlanCard" class="bbb-card-box"></div>
-        <p class="helper">Billed monthly by Square until you cancel. Your card is handled by Square and never stored on this site.</p>
+        <p id="bbbPlanBillingNote" class="helper">Billed monthly by Square until you cancel. Your card is handled by Square and never stored on this site.</p>
         <p id="bbbPlanStatus" class="helper" role="status" aria-live="polite"></p>
         <button id="bbbPlanSubmit" class="button button-primary bbb-wide-button" type="submit" disabled>Subscribe</button>
       </form>
@@ -1810,12 +1818,12 @@
   <script src="five-star-config.js"></script>
   <script src="dirtworks-config.js"></script>
   <script src="https://cdn.jsdelivr.net/npm/qrcode-generator@1.4.4/qrcode.js"></script>
-  <script src="app.js?v=20261201-place"></script>
+  <script src="app.js?v=20261203-loadlog-site"></script>
   <script src="owner-dashboard.js?v=20261126-load-workflow"></script>
   <script src="bbb-load-portal.js?v=20261201-remember"></script>
   <script src="bbb-load-pids.js?v=20261201-haul-option"></script>
   <script src="bbb-load-records.js?v=20261201-print"></script>
-  <script src="bbb-load-signup.js?v=20261201-place"></script>
+  <script src="bbb-load-signup.js?v=20261204-home-promo"></script>
   <script src="bbb-load-drivers.js?v=20261201-print"></script>
   <script src="bbb-load-print.js?v=20261201-print"></script>
   <script src="bbb-contact-config.js"></script>

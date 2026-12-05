@@ -1038,6 +1038,17 @@ input:focus, select:focus, textarea:focus { outline: 2px solid #8cc9ff; outline-
 /* ---------- Ground Breakers theme: every Ground Breakers screen ---------- */
 :root:has(body.ground-breakers-theme) { background: #0e0b09; }
 .ground-brand { display: none; }
+/* BBB Load Log's own domain: Load Log branding instead of BBB Logistics. */
+.load-log-brand { display: none; }
+body.load-log-site .brand-title,
+body.load-log-site .bbb-contact-button,
+body.load-log-site .owner-controls { display: none; }
+body.load-log-site.bbb-contact-enabled .topbar { padding-top: 12px; }
+body.load-log-site .load-log-brand {
+  display: flex; align-items: center; justify-content: center; gap: 14px; width: min(100%, 920px); margin: 6px 0 0;
+  color: #f5f8fb; font: 800 clamp(24px, 6vw, 34px)/1.1 "Arial Black", Arial, sans-serif; letter-spacing: .5px;
+}
+.load-log-brand img { flex: 0 0 auto; width: 64px; height: 64px; object-fit: cover; border: 2px solid #8cc9ff; border-radius: 50%; }
 body.ground-breakers-theme {
   background: radial-gradient(ellipse at 50% 0%, #4a2b12 0%, #1f160f 42%, #0e0b09 88%) fixed;
   color: #f7f2eb;
@@ -1330,6 +1341,8 @@ body.ground-breakers-theme .ground-screen fieldset legend { margin-bottom: 4px; 
 .bbb-plan-banner { margin-bottom: 18px; border: 1px solid #ff7a45; background: #2a160f; }
 .bbb-plan-banner p { margin: 0 0 12px; color: #ffd8c8; }
 .bbb-plan-banner .button { width: auto; margin: 0; }
+.bbb-plan-promo { margin: 0 0 16px; padding: 12px 14px; border: 1px solid #4cc38a; border-radius: 10px; background: #0f2a1d; color: #d4f5e3; }
+.bbb-plan-promo strong { display: block; font-size: 20px; color: #7ee2ae; margin-bottom: 2px; }
 .bbb-subscription .section-heading { align-items: center; }
 .bbb-subscription h3 { margin: 0; }
 .bbb-sub-badge { padding: 4px 12px; border-radius: 999px; font-weight: 800; font-size: 13px; border: 1px solid #42515f; white-space: nowrap; }
@@ -1547,3 +1560,13 @@ body.ground-breakers-theme .ground-screen fieldset legend { margin-bottom: 4px; 
 @media print {
   body.printing-bbb-load-history .bbb-history-table tfoot td { font-weight: 700; border-top: 2px solid #000; }
 }
+/* Holiday promo announcement at the top of the Load Log home page (shown only while the promo runs). */
+.portal-promo {
+  max-width: 860px; margin: 24px auto 0; padding: 22px clamp(18px, 4vw, 32px); text-align: center;
+  border: 2px solid #4cc38a; border-radius: 16px; background: linear-gradient(145deg, #12382a, #0d2219);
+  color: #d4f5e3; box-shadow: 0 0 22px #4cc38a44;
+}
+.portal-promo-tag { display: inline-block; margin: 0 0 8px; padding: 4px 12px; border-radius: 999px; background: #4cc38a; color: #0b1f16; font-size: 12px; font-weight: 800; letter-spacing: 1.2px; text-transform: uppercase; }
+.portal-promo h3 { margin: 0 0 10px; color: #7ee2ae; font-size: clamp(22px, 5vw, 30px); }
+.portal-promo p { margin: 0 0 16px; font-size: 17px; line-height: 1.5; }
+.portal-promo .button { width: auto; min-height: 48px; margin: 0; padding: 0 26px; }
