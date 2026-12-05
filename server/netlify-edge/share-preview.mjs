@@ -83,4 +83,12 @@ export default async function sharePreview(request, context) {
   return new Response(request.method === "HEAD" ? null : html, { status: response.status, headers });
 }
 
-export const config = { path: ["/", "/index.html"] };
+// Only link-preview bots and crawlers read these tags (people's browsers run app.js, which sets the
+// title itself). Matching on Netlify's user-agent category keeps the edge function off ordinary visits,
+// so the home page is served straight from the CDN for people. If the category header were ever
+// missing, bots would simply get the default BBB Logistics tags already in index.html.
+export const config = {
+  path: ["/", "/index.html"],
+  header: { "netlify-agent-category": "page-preview|crawler|ai-agent|tooling|other" },
+  onError: "bypass",
+};
