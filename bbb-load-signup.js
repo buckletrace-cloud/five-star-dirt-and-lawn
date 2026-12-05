@@ -392,7 +392,10 @@ async function bbbRefreshPlanBanner() {
     console.error("Could not check the subscription.", error);
   }
 }
-$("bbbLoadPlanBannerOpen").addEventListener("click", () => $("openBbbLoadMyCompany").click());
+$("bbbLoadPlanBannerOpen").addEventListener("click", () => {
+  bbbAdminWantTab = "Subscription";
+  $("openBbbLoadMyCompany").click();
+});
 
 /* ---------- My Company → Subscription ---------- */
 

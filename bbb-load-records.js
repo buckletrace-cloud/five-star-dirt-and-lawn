@@ -16,7 +16,7 @@ const BBB_ENTRY_INPUTS = ["bbbEntryPid", "bbbEntryWeightIn", "bbbEntryWeightOut"
 const BBB_ENTRY_FIELD_INPUTS = {
   weight_in: "bbbEntryWeightIn", weight_out: "bbbEntryWeightOut",
   pickup_location: "bbbEntryPickupLocation", dropoff_location: "bbbEntryDropoffLocation",
-  pickup_time: "bbbEntryPickupTime", dropoff_time: "bbbEntryDropoffTime"
+  pickup_time: "bbbEntryPickupTime", dropoff_time: "bbbEntryDropoffTime", cell: "bbbEntryCell"
 };
 
 function bbbEntryHasUnsaved() {
@@ -180,7 +180,7 @@ async function bbbEntryLoadOptions() {
   $("bbbEntryPickupLocation").innerHTML = '<option value="">Choose pick-up PID</option>';
   $("bbbEntryDropoffLocation").innerHTML = '<option value="">Choose drop-off PID</option>';
   $("bbbEntryMaterial").innerHTML = '<option value="">Choose material</option>';
-  $("bbbEntryCell").innerHTML = '<option value="">None</option>';
+  $("bbbEntryCell").innerHTML = '<option value="">Choose cell</option>';
   bbbEntryApplyPid();
   if (!client || !companyId) return;
   try {
@@ -200,7 +200,7 @@ async function bbbEntryLoadOptions() {
     $("bbbEntryDropoffLocation").innerHTML = '<option value="">Choose drop-off PID</option>' + places;
     $("bbbEntryMaterial").innerHTML = '<option value="">Choose material</option>' +
       materials.map(row => `<option value="${escapeHtml(row.name)}">${escapeHtml(row.name)}</option>`).join("");
-    $("bbbEntryCell").innerHTML = '<option value="">None</option>' +
+    $("bbbEntryCell").innerHTML = '<option value="">Choose cell</option>' +
       cells.map(row => `<option value="${escapeHtml(row.cell)}">${escapeHtml(row.cell)}</option>`).join("");
     if (!bbbEntryPids.length || !materials.length) {
       $("bbbEntryStatus").textContent = "A company admin must add PIDs and materials under My Company before loads can be logged.";
@@ -297,7 +297,7 @@ $("bbbLoadEntryForm").addEventListener("submit", async event => {
     p_request_id: bbbEntryRequestId, p_company_id: $("bbbEntryCompany").value,
     p_crew_id: $("bbbEntryDriver").value, p_date: $("bbbEntryDate").value,
     p_job_type: bbbEntryJobType, p_pid: $("bbbEntryPid").value,
-    p_material: $("bbbEntryMaterial").value.trim(), p_cell: $("bbbEntryCell").value.trim() || null,
+    p_material: $("bbbEntryMaterial").value.trim(), p_cell: value("cell", v => v.trim()),
     p_pickup_time: value("pickup_time"), p_dropoff_time: value("dropoff_time"),
     p_weight_in: value("weight_in", pounds), p_weight_out: value("weight_out", pounds),
     p_pickup_pid: value("pickup_location"), p_dropoff_pid: value("dropoff_location")
@@ -358,7 +358,7 @@ $("bbbLoadEntryForm").addEventListener("submit", async event => {
 });
 
 const BBB_ENTRY_DRAFT_INPUTS = ["bbbEntryDate", "bbbEntryDriver", "bbbEntryPid", ...Object.values(BBB_ENTRY_FIELD_INPUTS),
-  "bbbEntryMaterial", "bbbEntryCell"];
+  "bbbEntryMaterial"];
 
 function bbbEntrySaveDraft() {
   if (typeof bbbLoadSavePlace !== "function" || $("bbbLoadEntryScreen").classList.contains("hidden")) return;
@@ -385,7 +385,7 @@ async function bbbEntryRestoreDraft(draft) {
   setIfOption("bbbEntryPid", values.bbbEntryPid);
   bbbEntryApplyPid();
   bbbPidSelectLabels($("bbbEntryPid"), false);
-  for (const id of [...Object.values(BBB_ENTRY_FIELD_INPUTS), "bbbEntryMaterial", "bbbEntryCell"]) {
+  for (const id of [...Object.values(BBB_ENTRY_FIELD_INPUTS), "bbbEntryMaterial"]) {
     if ($(id).tagName === "SELECT") setIfOption(id, values[id]);
     else $(id).value = values[id] || "";
   }
@@ -639,13 +639,13 @@ let bbbHistoryEditSequence = 0;
 const BBB_EDIT_FIELD_INPUTS = {
   weight_in: "bbbEditWeightIn", weight_out: "bbbEditWeightOut",
   pickup_location: "bbbEditPickupLocation", dropoff_location: "bbbEditDropoffLocation",
-  pickup_time: "bbbEditPickupTime", dropoff_time: "bbbEditDropoffTime"
+  pickup_time: "bbbEditPickupTime", dropoff_time: "bbbEditDropoffTime", cell: "bbbEditCell"
 };
 // Which of the load's own values belong to each optional field.
 const BBB_EDIT_ROW_VALUES = {
   weight_in: row => row.weight_in_lbs, weight_out: row => row.weight_out_lbs,
   pickup_location: row => row.pickup_destination, dropoff_location: row => row.dropoff_destination,
-  pickup_time: row => row.pickup_time, dropoff_time: row => row.dropoff_time
+  pickup_time: row => row.pickup_time, dropoff_time: row => row.dropoff_time, cell: row => row.cell
 };
 
 function bbbHistoryEditClose() {
@@ -745,7 +745,7 @@ $("bbbHistoryEditForm").addEventListener("submit", async event => {
   const pounds = key => value(key) === null ? null : Number(value(key));
   const payload = {
     p_load_id: row.id, p_job_type: $("bbbEditJobType").value, p_pid: $("bbbEditPid").value,
-    p_material: $("bbbEditMaterial").value.trim(), p_cell: $("bbbEditCell").value.trim() || null,
+    p_material: $("bbbEditMaterial").value.trim(), p_cell: value("cell"),
     p_pickup_time: value("pickup_time"), p_dropoff_time: value("dropoff_time"),
     p_weight_in: pounds("weight_in"), p_weight_out: pounds("weight_out"),
     p_pickup_pid: value("pickup_location"), p_dropoff_pid: value("dropoff_location")

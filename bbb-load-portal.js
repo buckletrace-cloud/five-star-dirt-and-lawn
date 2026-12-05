@@ -1,3 +1,5 @@
+let bbbAdminOpenedCompany = "";
+let bbbAdminWantTab = "";
 // Load Log sign-ins are remembered on the device (phones reload pages when switching apps) until
 // the person taps Sign Out. The saved sign-in is restored at the end of bbb-load-signup.js.
 const bbbLoadClient = fiveStarConfigured
@@ -291,8 +293,12 @@ async function openBbbLoadCompany(company) {
   });
   $("bbbLoadAdminAccountArea").classList.toggle("hidden", !bbbOwnerSignedIn);
   $("bbbLoadBackToCompanies").textContent = bbbOwnerSignedIn ? "Back to Companies" : "Back";
+  // A different company starts on its Company section; reopening the same one keeps your place.
+  if (bbbAdminOpenedCompany !== company.id) bbbAdminShowTab("Company");
+  bbbAdminOpenedCompany = company.id;
   showScreen("bbbLoadCompanyViewScreen");
   await Promise.all([refreshBbbLoadCrew(), refreshBbbLoadResources(), refreshBbbLoadPids(), refreshBbbSubscription()]);
+  if (bbbAdminWantTab) { bbbAdminShowTab(bbbAdminWantTab); bbbAdminWantTab = ""; }
 }
 
 $("openBbbLoadMyCompany").addEventListener("click", async () => {
@@ -878,3 +884,64 @@ $("bbbLoadAccountForm").addEventListener("submit", async event => {
     $("bbbLoadAccountSave").disabled = false;
   }
 });
+
+// Company admin page (My Company, or a company opened from Companies): one section at a time,
+// picked from a side menu. On a computer the menu sits on the left; on a phone it slides out from
+// the ☰ Menu button. Sections a company doesn't have (like Subscription for hand-made companies)
+// drop out of the menu on their own.
+const bbbAdminPanes = [...document.querySelectorAll("#bbbAdminLayout [data-bbb-admin-tab]")];
+let bbbAdminTab = "Company";
+// The owner's "Create Company Admin Login" form belongs with the Company section.
+document.querySelector('[data-bbb-admin-tab="Company"]').append($("bbbLoadAccountForm"));
+
+function bbbAdminPaneAvailable(pane) {
+  return !pane.classList.contains("hidden");
+}
+
+function bbbAdminRenderTabs() {
+  const available = bbbAdminPanes.filter(bbbAdminPaneAvailable);
+  if (!available.some(pane => pane.dataset.bbbAdminTab === bbbAdminTab)) bbbAdminTab = available[0]?.dataset.bbbAdminTab || "Company";
+  $("bbbAdminTabs").innerHTML = available.map(pane => {
+    const name = pane.dataset.bbbAdminTab;
+    const current = name === bbbAdminTab;
+    return `<button type="button" class="bbb-admin-tab${current ? " active" : ""}" data-bbb-admin-open="${escapeHtml(name)}"${current ? ' aria-current="page"' : ""}>${escapeHtml(name)}</button>`;
+  }).join("");
+  for (const pane of bbbAdminPanes) pane.classList.toggle("bbb-admin-pane-off", pane.dataset.bbbAdminTab !== bbbAdminTab);
+  $("bbbAdminMenuCurrent").textContent = `· ${bbbAdminTab}`;
+  bbbAdminAvailableKey = available.map(pane => pane.dataset.bbbAdminTab).join("|");
+}
+
+function bbbAdminMenu(open) {
+  $("bbbAdminLayout").classList.toggle("bbb-admin-menu-shown", open);
+  $("bbbAdminBackdrop").classList.toggle("hidden", !open);
+  $("bbbAdminMenuOpen").setAttribute("aria-expanded", String(open));
+  if (open) $("bbbAdminTabs").querySelector(".active")?.focus();
+}
+
+// Opens a section by name ("Company", "Subscription", "Crew", "PIDs", "Materials", "Cells").
+function bbbAdminShowTab(name) {
+  if (name !== bbbAdminTab && !canLeaveBbbLoadForm()) return false;
+  bbbAdminTab = name;
+  bbbAdminRenderTabs();
+  bbbAdminMenu(false);
+  return true;
+}
+
+$("bbbAdminTabs").addEventListener("click", event => {
+  const button = event.target instanceof Element && event.target.closest("[data-bbb-admin-open]");
+  if (!button) return;
+  if (bbbAdminShowTab(button.dataset.bbbAdminOpen)) $("bbbLoadCompanyViewScreen").scrollIntoView({ block: "start" });
+});
+$("bbbAdminMenuOpen").addEventListener("click", () => bbbAdminMenu(!$("bbbAdminLayout").classList.contains("bbb-admin-menu-shown")));
+$("bbbAdminBackdrop").addEventListener("click", () => bbbAdminMenu(false));
+document.addEventListener("keydown", event => {
+  if (event.key === "Escape" && $("bbbAdminLayout").classList.contains("bbb-admin-menu-shown")) bbbAdminMenu(false);
+});
+// Keep the menu in step when a section appears or disappears (e.g. Subscription loads).
+let bbbAdminAvailableKey = "";
+const bbbAdminWatch = new MutationObserver(() => {
+  const key = bbbAdminPanes.filter(bbbAdminPaneAvailable).map(pane => pane.dataset.bbbAdminTab).join("|");
+  if (key !== bbbAdminAvailableKey) bbbAdminRenderTabs();
+});
+for (const pane of bbbAdminPanes) bbbAdminWatch.observe(pane, { attributes: true, attributeFilter: ["class"] });
+bbbAdminRenderTabs();

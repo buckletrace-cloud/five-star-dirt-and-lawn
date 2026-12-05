@@ -1570,3 +1570,32 @@ body.ground-breakers-theme .ground-screen fieldset legend { margin-bottom: 4px; 
 .portal-promo h3 { margin: 0 0 10px; color: #7ee2ae; font-size: clamp(22px, 5vw, 30px); }
 .portal-promo p { margin: 0 0 16px; font-size: 17px; line-height: 1.5; }
 .portal-promo .button { width: auto; min-height: 48px; margin: 0; padding: 0 26px; }
+/* Load Log company admin page: side menu with one tab per section. */
+.bbb-admin-layout { display: grid; grid-template-columns: 190px minmax(0, 1fr); gap: 20px; align-items: start; }
+.bbb-admin-tabs {
+  position: sticky; top: 12px; display: flex; flex-direction: column; gap: 6px;
+  padding: 10px; border: 1px solid #344757; border-radius: 12px; background: #0f1a23;
+}
+.bbb-admin-tab {
+  min-height: 48px; padding: 0 14px; border: 1px solid transparent; border-radius: 9px; background: transparent;
+  color: #dce8f1; font: 700 16px/1.2 Arial, sans-serif; text-align: left; cursor: pointer;
+}
+.bbb-admin-tab:hover { background: #17324b; }
+.bbb-admin-tab.active { background: #17324b; border-color: #8cc9ff; color: #fff; box-shadow: inset 4px 0 0 #8cc9ff; }
+.bbb-admin-panes { min-width: 0; }
+.bbb-admin-panes > [data-bbb-admin-tab] { margin-top: 0; }
+.bbb-admin-pane-off { display: none !important; }
+.bbb-admin-menu-open, .bbb-admin-backdrop { display: none; }
+.bbb-admin-menu-current { color: #8cc9ff; font-weight: 800; }
+@media (max-width: 760px) {
+  .bbb-admin-layout { display: block; }
+  .bbb-admin-menu-open { display: inline-flex; align-items: center; gap: 8px; width: auto; min-height: 48px; margin: 0 0 14px; font-size: 17px; }
+  .bbb-admin-tabs {
+    position: fixed; z-index: 60; top: 0; bottom: 0; left: 0; width: min(78vw, 290px); padding: 70px 14px 20px;
+    border-radius: 0 16px 16px 0; transform: translateX(-105%); transition: transform .22s ease; box-shadow: 8px 0 30px #0009;
+  }
+  .bbb-admin-menu-shown .bbb-admin-tabs { transform: translateX(0); }
+  .bbb-admin-tab { min-height: 54px; font-size: 18px; }
+  .bbb-admin-backdrop:not(.hidden) { display: block; position: fixed; inset: 0; z-index: 55; background: #000a; }
+}
+@media (prefers-reduced-motion: reduce) { .bbb-admin-tabs { transition: none; } }

@@ -331,7 +331,8 @@
             <div data-bbb-field="dropoff_location" class="hidden"><label for="bbbEntryDropoffLocation">Drop-off location</label>
               <select id="bbbEntryDropoffLocation"><option value="">Choose drop-off PID</option></select></div>
             <label for="bbbEntryMaterial">Material hauled</label><select id="bbbEntryMaterial" required><option value="">Choose material</option></select>
-            <label for="bbbEntryCell">Cell (optional)</label><select id="bbbEntryCell"><option value="">None</option></select>
+            <div data-bbb-field="cell" class="hidden"><label for="bbbEntryCell">Cell</label>
+              <select id="bbbEntryCell"><option value="">Choose cell</option></select></div>
           </div>
         </div>
         <p class="helper">The load number is assigned automatically for this driver and date.</p>
@@ -376,7 +377,8 @@
         <div data-bbb-edit-field="dropoff_location" class="hidden"><label for="bbbEditDropoffLocation">Drop-off location</label>
           <select id="bbbEditDropoffLocation"><option value="">None</option></select></div>
         <label for="bbbEditMaterial">Material hauled</label><select id="bbbEditMaterial" required><option value="">Choose material</option></select>
-        <label for="bbbEditCell">Cell (optional)</label><select id="bbbEditCell"><option value="">None</option></select>
+        <div data-bbb-edit-field="cell" class="hidden"><label for="bbbEditCell">Cell</label>
+          <select id="bbbEditCell"><option value="">None</option></select></div>
         <p class="helper">The driver, date and load number can't be changed. Boxes follow the PID's current form, plus any the load already had filled in.</p>
         <p id="bbbHistoryEditStatus" class="helper" role="status" aria-live="polite"></p>
         <div class="crew-edit-actions">
@@ -469,7 +471,17 @@
         <div><h2 id="bbbLoadCompanyViewTitle"></h2></div>
         <button id="bbbLoadBackToCompanies" class="button button-secondary" type="button">Back to Companies</button>
       </div>
-      <section id="bbbLoadSubscriptionPanel" class="panel bbb-subscription hidden">
+      <div id="bbbAdminLayout" class="bbb-admin-layout">
+      <button id="bbbAdminMenuOpen" class="button button-secondary bbb-admin-menu-open" type="button" aria-controls="bbbAdminTabs" aria-expanded="false">
+        <span aria-hidden="true">&#9776;</span> Menu <span class="bbb-admin-menu-current" id="bbbAdminMenuCurrent"></span></button>
+      <div id="bbbAdminBackdrop" class="bbb-admin-backdrop hidden"></div>
+      <nav id="bbbAdminTabs" class="bbb-admin-tabs" aria-label="Company sections"></nav>
+      <div class="bbb-admin-panes">
+      <section data-bbb-admin-tab="Company" data-bbb-admin-first>
+      <div id="bbbLoadCompanyDetails" class="panel"></div>
+      <div id="bbbLoadAdminAccountArea" class="crew-edit-actions hidden"><button id="bbbLoadCreateAdmin" class="button button-secondary" type="button">Create Company Admin Login</button></div>
+      </section>
+      <section id="bbbLoadSubscriptionPanel" class="panel bbb-subscription hidden" data-bbb-admin-tab="Subscription">
         <div class="section-heading"><h3>Subscription</h3><span id="bbbSubBadge" class="bbb-sub-badge"></span></div>
         <dl id="bbbSubDetails" class="bbb-load-company-details bbb-sub-details"></dl>
         <p id="bbbSubStatus" class="helper" role="status" aria-live="polite"></p>
@@ -497,9 +509,7 @@
           </div>
         </form>
       </section>
-      <div id="bbbLoadCompanyDetails" class="panel"></div>
-      <div id="bbbLoadAdminAccountArea" class="crew-edit-actions hidden"><button id="bbbLoadCreateAdmin" class="button button-secondary" type="button">Create Company Admin Login</button></div>
-      <section class="panel">
+      <section class="panel" data-bbb-admin-tab="Crew">
         <h3>Crew</h3>
         <p id="bbbLoadUserCount" class="helper bbb-user-count hidden"></p>
         <p id="bbbLoadCrewStatus" class="helper" role="status" aria-live="polite"></p>
@@ -545,7 +555,7 @@
           </div>
         </form>
       </section>
-      <section class="panel">
+      <section class="panel" data-bbb-admin-tab="PIDs">
         <h3>PIDs</h3>
         <p class="helper">PIDs are the job sites drivers choose in Log Load, and the choices for pick-up and drop-off locations. Use View to pick which job types and fields each PID's form needs.</p>
         <p id="bbbLoadPidsStatus" class="helper" role="status" aria-live="polite"></p>
@@ -629,7 +639,7 @@
           </div>
         </form>
       </section>
-      <section class="panel">
+      <section class="panel" data-bbb-admin-tab="Materials">
         <h3>Materials</h3>
         <p class="helper">Materials appear as choices in the Log Load material dropdown.</p>
         <p id="bbbLoadMaterialsStatus" class="helper" role="status" aria-live="polite"></p>
@@ -640,9 +650,9 @@
             <button id="bbbLoadCancelMaterial" class="button button-secondary hidden" type="button">Cancel</button></div>
         </form>
       </section>
-      <section class="panel">
+      <section class="panel" data-bbb-admin-tab="Cells">
         <h3>Cells</h3>
-        <p class="helper">Cell numbers appear as choices in the Log Load cell dropdown.</p>
+        <p class="helper">Cell numbers are the choices in the Log Load Cell box. Turn Cell on for a PID's form under PIDs → View.</p>
         <p id="bbbLoadCellsStatus" class="helper" role="status" aria-live="polite"></p>
         <div id="bbbLoadCellsList" class="bbb-load-crew-list"></div>
         <form id="bbbLoadCellForm">
@@ -651,6 +661,8 @@
             <button id="bbbLoadCancelCell" class="button button-secondary hidden" type="button">Cancel</button></div>
         </form>
       </section>
+      </div>
+      </div>
       <form id="bbbLoadAccountForm" class="panel hidden">
         <h3 id="bbbLoadAccountTitle"></h3>
         <label for="bbbLoadAccountUsername">Username (3–32 letters, numbers, dots, underscores or hyphens)</label>

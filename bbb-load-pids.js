@@ -12,6 +12,7 @@ const BBB_PID_FIELDS = [
   { key: "dropoff_location", label: "Drop-off Location" },
   { key: "pickup_time", label: "Pick-up Time" },
   { key: "dropoff_time", label: "Drop-off Time" },
+  { key: "cell", label: "Cell" },
   // Not typed by drivers: drop-off minus pick-up, worked out from the two times.
   { key: "haul_time", label: "Haul Time" }
 ];
