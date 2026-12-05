@@ -1560,3 +1560,13 @@ body.ground-breakers-theme .ground-screen fieldset legend { margin-bottom: 4px; 
 @media print {
   body.printing-bbb-load-history .bbb-history-table tfoot td { font-weight: 700; border-top: 2px solid #000; }
 }
+/* Holiday promo announcement at the top of the Load Log home page (shown only while the promo runs). */
+.portal-promo {
+  max-width: 860px; margin: 24px auto 0; padding: 22px clamp(18px, 4vw, 32px); text-align: center;
+  border: 2px solid #4cc38a; border-radius: 16px; background: linear-gradient(145deg, #12382a, #0d2219);
+  color: #d4f5e3; box-shadow: 0 0 22px #4cc38a44;
+}
+.portal-promo-tag { display: inline-block; margin: 0 0 8px; padding: 4px 12px; border-radius: 999px; background: #4cc38a; color: #0b1f16; font-size: 12px; font-weight: 800; letter-spacing: 1.2px; text-transform: uppercase; }
+.portal-promo h3 { margin: 0 0 10px; color: #7ee2ae; font-size: clamp(22px, 5vw, 30px); }
+.portal-promo p { margin: 0 0 16px; font-size: 17px; line-height: 1.5; }
+.portal-promo .button { width: auto; min-height: 48px; margin: 0; padding: 0 26px; }

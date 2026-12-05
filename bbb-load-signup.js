@@ -660,3 +660,26 @@ if (bbbLoadClient) {
   });
   bbbLoadRestoreSignIn();
 }
+
+// Load Log home page: shows the holiday promo announcement while the promo is running
+// (the billing server says when; after the last day it stays hidden on its own).
+let bbbHomePromoChecked = false;
+async function bbbShowHomePromo() {
+  if (bbbHomePromoChecked || $("portalHomeScreen").classList.contains("hidden")) return;
+  bbbHomePromoChecked = true;
+  try {
+    const { promo } = await bbbLoadBillingConfig();
+    if (!promo) return;
+    $("portalPromoLastDay").textContent = new Date(`${promo.lastDay}T12:00:00`)
+      .toLocaleDateString("en-US", { month: "long", day: "numeric", year: "numeric" });
+    $("portalPromo").classList.remove("hidden");
+    document.querySelectorAll(".portal-hero [data-bbb-open-signup]").forEach(button => {
+      button.textContent = "Get Started – First Month Free";
+    });
+  } catch (error) {
+    bbbHomePromoChecked = false; // try again next time the home page opens
+    console.warn("Could not check the promo.", error);
+  }
+}
+new MutationObserver(bbbShowHomePromo).observe($("portalHomeScreen"), { attributes: true, attributeFilter: ["class"] });
+bbbShowHomePromo();
