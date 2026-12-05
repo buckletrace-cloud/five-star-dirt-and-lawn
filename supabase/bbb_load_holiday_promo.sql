@@ -21,7 +21,7 @@ $$;
 -- Last day a new sign-up still gets the free month.
 create or replace function public.bbb_load_promo_last_day()
 returns date language sql immutable set search_path = '' as $$
-  select date '2027-01-08';
+  select date '2027-01-31';
 $$;
 
 -- The free-until date a sign-up made right now would get, or null when no promo is running.

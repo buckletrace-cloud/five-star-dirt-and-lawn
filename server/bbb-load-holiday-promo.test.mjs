@@ -50,7 +50,7 @@ async function as(db, role, user, fn) {
 const setToday = (db, day) => db.exec(`create or replace function public.bbb_load_today() returns date
   language sql stable set search_path = '' as $$ select date '${day}' $$;`);
 
-test("holiday promo: free month for sign-ups through Jan 8, 2027, then paid like everyone else", async () => {
+test("holiday promo: free month for sign-ups through Jan 31, 2027, then paid like everyone else", async () => {
   const db = await setup();
   try {
     const early = u(1), late = u(2);
@@ -61,13 +61,13 @@ test("holiday promo: free month for sign-ups through Jan 8, 2027, then paid like
       db.query("select * from public.bbb_load_company_plan($1)", [company])).then(r => r.rows[0]);
 
     // Signed up on the last promo day: 30 free days, no card, can log.
-    await setToday(db, "2027-01-08");
-    assert.equal((await db.query("select public.bbb_load_promo_free_until()::text as d")).rows[0].d, "2027-02-07");
+    await setToday(db, "2027-01-31");
+    assert.equal((await db.query("select public.bbb_load_promo_free_until()::text as d")).rows[0].d, "2027-03-02");
     const company = await create(early);
     let p = await plan(early, company);
     assert.equal(p.square_status, "NONE");
     assert.equal(p.can_log, true, "free month works with no card");
-    assert.equal(p.free_until.toISOString().slice(0, 10), "2027-02-07");
+    assert.equal(p.free_until.toISOString().slice(0, 10), "2027-03-02");
 
     const crew = (await db.query("select crew_id from public.bbb_load_members where user_id = $1", [early])).rows[0].crew_id;
     await as(db, "authenticated", early, () => db.query(`insert into public.bbb_load_pids (company_id, pid) values ($1, 'J1')`, [company]));
@@ -76,9 +76,9 @@ test("holiday promo: free month for sign-ups through Jan 8, 2027, then paid like
     assert.equal((await submit()).rows[0].n, 1);
 
     // Last free day still works; the day after, it's locked until paid.
-    await setToday(db, "2027-02-07");
+    await setToday(db, "2027-03-02");
     assert.equal((await plan(early, company)).can_log, true);
-    await setToday(db, "2027-02-08");
+    await setToday(db, "2027-03-03");
     p = await plan(early, company);
     assert.equal(p.can_log, false);
     assert.equal(p.free_until, null, "an expired free month isn't shown");
@@ -87,7 +87,7 @@ test("holiday promo: free month for sign-ups through Jan 8, 2027, then paid like
     assert.equal((await plan(early, company)).can_log, true);
 
     // After the promo ends, new sign-ups get no free month.
-    await setToday(db, "2027-01-09");
+    await setToday(db, "2027-02-01");
     assert.equal((await db.query("select public.bbb_load_promo_free_until() as d")).rows[0].d, null);
     const lateCompany = await create(late);
     p = await plan(late, lateCompany);
